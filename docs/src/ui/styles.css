@@ -8,6 +8,14 @@
   font-weight: 300 900;
   font-display: block;
 }
+/* The letters Turkish adds. Only fetched when they are used. */
+@font-face {
+  font-family: Rubik;
+  src: url('../../assets/fonts/rubik-ext.woff2') format('woff2');
+  font-weight: 300 900;
+  font-display: block;
+  unicode-range: U+0100-0130, U+0132-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0;
+}
 
 :root {
   --ink: #1a1430;
@@ -168,7 +176,7 @@ h3 { font-weight: 700; font-size: 1.05em; margin-bottom: 0.7em; }
 .tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 6.8em)); gap: clamp(0.3em, 1vw, 1em); z-index: 1; padding-bottom: 1.42em; }
 .tile {
   position: relative; border: 0; background: none; cursor: pointer; padding: 0; text-align: center; color: var(--word, var(--ink));
-  display: flex; flex-direction: column; align-items: center; gap: 0.3em; font-size: 0.8em; line-height: 1.15; font-weight: 700;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 0.3em; font-size: 0.8em; line-height: 1.15; font-weight: 700;
 }
 .tile .cube { display: grid; place-items: center; width: 3.7em; height: 3.7em; border-radius: 0.7em 0.7em 0.3em 0.3em; font-size: 1.05em; background: var(--primer); color: rgb(26 20 48 / 0.55); box-shadow: inset 0 0.35em 0 rgb(255 255 255 / 0.35), inset 0 -0.35em 0 rgb(26 20 48 / 0.12); transition: transform 120ms; }
 .tile .cube b { font-size: 1.45em; font-weight: 900; }
@@ -179,7 +187,7 @@ h3 { font-weight: 700; font-size: 1.05em; margin-bottom: 0.7em; }
 .tile.boss .cube { background: #0e0b17; box-shadow: inset 0 0.35em 0 rgb(143 107 255 / 0.55), inset 0 -0.35em 0 rgb(143 107 255 / 0.18); }
 .tile.boss:disabled .eyes { opacity: 0.3; }
 .tile.boss.done .cube { background: var(--earth); box-shadow: inset 0 0.55em 0 var(--top), inset 0 -0.35em 0 rgb(26 20 48 / 0.16); }
-.tile .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tile .name { max-width: 100%; line-height: 1.1; }
 .tile .pips { position: absolute; left: 50%; bottom: 0.45em; translate: -50% 0; display: flex; gap: 0.22em; }
 .tile .pips i { width: 0.56em; height: 0.56em; border-radius: 0.16em; background: rgb(26 20 48 / 0.3); }
 .tile .pips i.on { background: var(--c); box-shadow: 0 0 0 1.5px rgb(26 20 48 / 0.35); }
@@ -234,8 +242,7 @@ body.touch #card { bottom: calc(max(1.3em, env(safe-area-inset-bottom)) + clamp(
   .band { grid-template-columns: 1fr; gap: 0.7em; padding-top: 0.9em; }
   .band > div:first-child { padding: 0; }
   .tiles { gap: 0.4em; }
-  .tile { font-size: 0.7em; justify-content: flex-end; }
-  .tile .name { white-space: normal; }
+  .tile { font-size: clamp(0.6em, 2.55vw, 0.7em); }
   #bands { grid-template-rows: repeat(5, auto); }
   .map header p { font-size: 0.8em; }
 }

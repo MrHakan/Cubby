@@ -38,6 +38,7 @@ jobs:
           test -f docs/src/main.js
           test -f docs/src/levels/pars.js
           test -f docs/assets/fonts/rubik.woff2
+          test -f docs/assets/fonts/rubik-ext.woff2
           test -f docs/classic/index.html
           test -f docs/classic/src/main.js
           test "$(ls docs/classic/assets/audio/*.wav | wc -l)" -eq 8

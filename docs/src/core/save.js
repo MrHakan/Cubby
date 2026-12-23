@@ -10,7 +10,7 @@ const FRESH = () => ({
   v: 2,
   levels: {},      // id -> { time, grace, clean, run }
   coat: 'blue',
-  settings: { music: 0.7, sfx: 0.8, speed: 1, shake: true, ghost: true, calm: null, high: null },
+  settings: { lang: null, music: 0.7, sfx: 0.8, speed: 1, shake: true, ghost: true, calm: null, high: null },
 });
 
 export class Save {

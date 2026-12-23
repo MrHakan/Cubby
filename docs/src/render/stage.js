@@ -13,6 +13,7 @@ import { T } from '../sim/level.js';
 import { BIG, SMALL, DT } from '../sim/world.js';
 import { Batch } from './batch.js';
 import { CubbyView, COATS, frame } from './cubby.js';
+import { t } from '../core/i18n.js';
 import { Cast } from './cast.js';
 import { buildDiorama } from './diorama.js';
 import { THEMES, KEY } from './themes.js';
@@ -261,16 +262,24 @@ export class Stage {
     this.cur.labels.push({ x, y, el, show: 0, fixed: true });
   }
 
+  /** Put the words in somebody's bubble, in the language of the moment. */
+  speak(l) {
+    const b = document.createElement('b');
+    b.textContent = t(l.name);
+    l.el.replaceChildren(...(l.name ? [b] : []), t(l.line));
+  }
+
   /** Signs name the buttons you are actually using. */
   relabel(names = this.names || { move: '← →', jump: 'Space', shift: 'Shift' }) {
     this.names = names;
-    for (const l of [this.cur, this.next].flatMap((p) => p?.labels || [])) {
+    for (const l of [this.cur, this.back, this.next].flatMap((p) => p?.labels || [])) {
+      if (l.line) this.speak(l);
       if (l.fixed) continue;
-      l.el.replaceChildren(...l.text.split(/(\{\w+\})/).filter(Boolean).map((part) => {
+      l.el.replaceChildren(...t(l.text).split(/(\{\w+\})/).filter(Boolean).map((part) => {
         const m = part.match(/^\{(\w+)\}$/);
         if (!m) return document.createTextNode(part);
         const k = document.createElement('kbd');
-        k.textContent = names[m[1]] || m[1];
+        k.textContent = t(names[m[1]] || m[1]);
         return k;
       }));
     }

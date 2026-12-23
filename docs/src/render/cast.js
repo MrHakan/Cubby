@@ -74,10 +74,9 @@ export class Cast {
   say(name, text, when, who, up) {
     const el = document.createElement('div');
     el.className = 'say';
-    if (name) { const b = document.createElement('b'); b.textContent = name; el.append(b); }
-    el.append(text);
     this.stage.host.append(el);
-    const label = { x: 0, y: 0, el, show: 0, fixed: true, when, who, up };
+    const label = { x: 0, y: 0, el, show: 0, fixed: true, when, who, up, name, line: text };
+    this.stage.speak(label);
     this.place.labels.push(label);
     return label;
   }

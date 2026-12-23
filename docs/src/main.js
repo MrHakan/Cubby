@@ -4,6 +4,7 @@ import { Stage } from './render/stage.js';
 import { COATS } from './render/cubby.js';
 import { Input } from './core/input.js';
 import { Save, clock } from './core/save.js';
+import { t, setLanguage, preferred } from './core/i18n.js';
 import { Audio } from './audio/audio.js';
 import { Game } from './game.js';
 import { LEVELS, WORLDS } from './levels/index.js';
@@ -20,6 +21,8 @@ const ICON = {
 };
 
 const save = new Save();
+const language = () => save.settings.lang || preferred();
+setLanguage(language());
 let renderer;
 try { renderer = new Renderer($('#view')); } catch (err) {
   console.error(err);
@@ -103,8 +106,8 @@ const nextIndex = () => {
 
 function fillTitle() {
   const i = nextIndex(), fresh = save.cleared === 0, all = save.cleared >= LEVELS.length;
-  $('#play-label').textContent = fresh || all ? 'Play' : 'Continue';
-  $('#play-note').textContent = fresh || all ? '' : `${LEVELS[i].id} ${LEVELS[i].title}`;
+  $('#play-label').textContent = t(fresh || all ? 'Play' : 'Continue');
+  $('#play-note').textContent = fresh || all ? '' : `${LEVELS[i].id} ${t(LEVELS[i].title)}`;
 }
 
 // ------------------------------------------------------------- level select
@@ -137,11 +140,11 @@ function fillLevels() {
     band.style.setProperty('--top', b.top);
     band.style.setProperty('--earth', b.earth);
     if (b.word && open) band.style.setProperty('--word', b.word);
-    band.append(el('div', {}, el('h3', { textContent: world.name }), el('p', { textContent: open ? world.note : `Finish ${LEVELS[world.first - 1].id} to open` })));
+    band.append(el('div', {}, el('h3', { textContent: t(world.name) }), el('p', { textContent: open ? t(world.note) : t('Finish {id} to open', { id: LEVELS[world.first - 1].id }) })));
     const tiles = el('div', { className: 'tiles' });
     world.levels.forEach((_, i) => {
       const index = world.first + i, L = LEVELS[index], rec = save.level(L.id), can = save.isOpen(index, LEVELS);
-      const t = el('button', { className: `tile${can ? ' open' : ''}${rec ? ' done' : ''}${L.boss ? ' boss' : ''}`, disabled: !can });
+      const tile = el('button', { className: `tile${can ? ' open' : ''}${rec ? ' done' : ''}${L.boss ? ' boss' : ''}`, disabled: !can });
       const cube = el('span', { className: 'cube' }, L.boss ? el('span', { className: 'eyes' }) : el('b', { textContent: i + 1 }));
       const wrap = el('span', { className: 'wrap' }, cube);
       if (rec) {
@@ -149,17 +152,18 @@ function fillLevels() {
         for (const [c, on] of marksOf(L)) { const p = el('i', { className: on ? 'on' : '' }); p.style.setProperty('--c', `var(${c})`); pips.append(p); if (on) marks++; }
         wrap.append(pips);
       }
-      t.append(el('span', { className: 'name', textContent: can ? L.title : '' }), wrap);
-      t.setAttribute('aria-label', can ? `${L.id} ${L.title}${rec ? `, best ${clock(rec.time)}` : ''}` : `${L.id}, locked`);
-      if (rec?.time != null) t.title = `Best ${clock(rec.time)}, par ${clock(PARS[L.id]?.par)}`;
-      t.onclick = () => { audio.ui('go'); play(index); };
-      if (index === nextIndex()) t.dataset.next = '';
-      tiles.append(t);
+      const level = `${L.id} ${t(L.title)}`;
+      tile.append(el('span', { className: 'name', textContent: can ? t(L.title) : '' }), wrap);
+      tile.setAttribute('aria-label', !can ? t('{level}, locked', { level: L.id }) : rec ? t('{level}, best {time}', { level, time: clock(rec.time) }) : level);
+      if (rec?.time != null) tile.title = t('Best {time}, par {par}', { time: clock(rec.time), par: clock(PARS[L.id]?.par) });
+      tile.onclick = () => { audio.ui('go'); play(index); };
+      if (index === nextIndex()) tile.dataset.next = '';
+      tiles.append(tile);
     });
     band.append(tiles);
     host.append(band);
   });
-  $('#map-note').textContent = `${save.cleared} of ${LEVELS.length} songs whole, ${marks} of ${LEVELS.length * 3} marks`;
+  $('#map-note').textContent = t('{a} of {b} songs whole, {c} of {d} marks', { a: save.cleared, b: LEVELS.length, c: marks, d: LEVELS.length * 3 });
   requestAnimationFrame(() => { const n = host.querySelector('[data-next]'); n?.focus({ preventScroll: true }); n?.scrollIntoView({ block: 'nearest' }); });
 }
 
@@ -174,12 +178,12 @@ function portrait(c) {
 
 function fillOutfits() {
   const have = save.graces;
-  $('#outfit-note').textContent = `Every level hides one pink grace note. You have found ${have} of ${LEVELS.length}.`;
+  $('#outfit-note').textContent = t('Every level hides one pink grace note. You have found {a} of {b}.', { a: have, b: LEVELS.length });
   $('#coats').replaceChildren(...COATS.map((c) => {
     const ok = have >= c.need;
     const b = el('button', { className: 'coat', disabled: !ok });
     b.innerHTML = portrait(c);
-    b.append(el('span', { textContent: c.name }), el('small', { textContent: ok ? '' : `${c.need} grace notes` }));
+    b.append(el('span', { textContent: t(c.name) }), el('small', { textContent: ok ? '' : t('{n} grace notes', { n: c.need }) }));
     b.setAttribute('aria-pressed', save.coat === c.id);
     b.onclick = () => { save.coat = c.id; stage.setCoat(c.id); audio.ui('go'); fillOutfits(); [...$('#coats').children][COATS.indexOf(c)].focus(); };
     return b;
@@ -187,6 +191,15 @@ function fillOutfits() {
 }
 
 // ---------------------------------------------------------------- settings
+
+/** Change language on the spot, signs and speech bubbles included. */
+function speak(lang) {
+  save.set('lang', lang);
+  setLanguage(lang);
+  disarm();
+  stage.relabel();
+  $('#pause-name').textContent = game.meta === LEVELS[game.index] ? `${game.meta.id} ${t(game.meta.title)}` : '';
+}
 
 const calmDefault = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -200,14 +213,15 @@ function applySettings() {
 
 function fillSettings() {
   const f = $('#options'), s = save.settings;
-  f.music.value = s.music; f.sfx.value = s.sfx; f.speed.value = String(s.speed);
+  f.lang.value = language(); f.music.value = s.music; f.sfx.value = s.sfx; f.speed.value = String(s.speed);
   f.ghost.checked = s.ghost; f.shake.checked = s.shake; f.calm.checked = s.calm ?? calmDefault; f.high.checked = s.high === true;
 }
 $('#options').addEventListener('input', (e) => {
-  const t = e.target;
-  save.set(t.name, t.type === 'checkbox' ? t.checked : Number(t.value));
+  const { name, type, checked, value } = e.target;
+  if (name === 'lang') { speak(value); return; }
+  save.set(name, type === 'checkbox' ? checked : Number(value));
   applySettings();
-  if (t.name === 'sfx') audio.ui('move');
+  if (name === 'sfx') audio.ui('move');
 });
 $('#options').addEventListener('submit', (e) => e.preventDefault());
 
@@ -230,7 +244,7 @@ function fillSlots() {
       ...w.level.graces.map(() => el('i', { className: 'grace', innerHTML: ICON.grace })));
   }
   [...host.children].forEach((k, i) => k.classList.toggle('got', i < n ? i < w.notesTaken : !!w.s.graces));
-  host.setAttribute('aria-label', `${w.notesTaken} of ${n} notes`);
+  host.setAttribute('aria-label', t('{a} of {b} notes', { a: w.notesTaken, b: n }));
 }
 
 function card() {
@@ -238,7 +252,7 @@ function card() {
   c.hidden = true;
   void c.offsetWidth;
   c.querySelector('.num').textContent = game.meta.id;
-  c.querySelector('.name').textContent = game.meta.title;
+  c.querySelector('.name').textContent = t(game.meta.title);
   c.hidden = false;
 }
 
@@ -260,8 +274,8 @@ game.on.frame = () => {
     return;
   }
   if (screen !== null || game.mode !== 'play') return;
-  const t = clock(game.world.time).slice(0, -1);
-  if (t !== shown) { $('#clock').textContent = t; shown = t; }
+  const now = clock(game.world.time).slice(0, -1);
+  if (now !== shown) { $('#clock').textContent = now; shown = now; }
 };
 
 // ----------------------------------------------------------------- results
@@ -286,24 +300,24 @@ function mark(icon, colour, got, title, line) {
 
 function results(r) {
   let line = '';
-  if (r.assisted) line = 'Played slowed down, so the time isn\u2019t kept';
-  else if (r.news.best && r.news.was != null) line = `${(r.news.was - r.time).toFixed(2)} s faster than your best`;
+  if (r.assisted) line = t('Played slowed down, so the time isn’t kept');
+  else if (r.news.best && r.news.was != null) line = t('{n} s faster than your best', { n: (r.news.was - r.time).toFixed(2) });
   const coat = r.news.grace && COATS.find((c) => c.need === save.graces);
-  if (coat) line = `New outfit: ${coat.name}`;
+  if (coat) line = t('New outfit: {name}', { name: t(coat.name) });
   return el('div', { className: 'result' },
-    el('strong', { textContent: r.meta.title }),
+    el('strong', { textContent: t(r.meta.title) }),
     el('ul', {},
-      mark('clock', '--note', r.par != null && r.time <= r.par && !r.assisted, clock(r.time), `par ${clock(r.par)}`),
-      mark('grace', '--grace', r.grace, r.grace ? 'Grace note' : 'Grace note missed'),
-      mark('clean', '--gate', r.deaths === 0, r.deaths === 0 ? 'No deaths' : `${r.deaths} death${r.deaths > 1 ? 's' : ''}`)),
+      mark('clock', '--note', r.par != null && r.time <= r.par && !r.assisted, clock(r.time), t('par {time}', { time: clock(r.par) })),
+      mark('grace', '--grace', r.grace, t(r.grace ? 'Grace note' : 'Grace note missed')),
+      mark('clean', '--gate', r.deaths === 0, r.deaths === 0 ? t('No deaths') : t(r.deaths === 1 ? '{n} death' : '{n} deaths', { n: r.deaths }))),
     ...(line ? [el('p', { textContent: line })] : []));
 }
 
 function fillEnd() {
-  const total = LEVELS.reduce((t, L) => t + (save.level(L.id)?.time || 0), 0);
-  $('#end-line').textContent = `${LEVELS.length} levels, and your best runs add up to ${clock(total)}.`;
+  const total = LEVELS.reduce((sum, L) => sum + (save.level(L.id)?.time || 0), 0);
+  $('#end-line').textContent = t('{n} levels, and your best runs add up to {time}.', { n: LEVELS.length, time: clock(total) });
   const left = LEVELS.length - save.graces;
-  $('#end-more').textContent = left > 0 ? `${left} grace note${left > 1 ? 's are' : ' is'} still out there.` : 'You found every grace note, too.';
+  $('#end-more').textContent = left > 0 ? t(left === 1 ? '{n} grace note is still out there.' : '{n} grace notes are still out there.', { n: left }) : t('You found every grace note, too.');
 }
 
 // ----------------------------------------------------------------- actions
@@ -316,19 +330,19 @@ const ACTIONS = {
   outfits() { show('outfits'); },
   settings() { show('settings'); },
   back() { audio.ui('back'); back(); },
-  pause() { if (game.pause()) { $('#pause-name').textContent = `${game.meta.id} ${game.meta.title}`; show('pause'); } },
+  pause() { if (game.pause()) { $('#pause-name').textContent = `${game.meta.id} ${t(game.meta.title)}`; show('pause'); } },
   resume() { show(null); game.resume(); },
   restart() { restart(); show(null); },
   title() { goTitle(); },
   wipe() {
     const b = $('[data-do="wipe"]');
     if (!erasing) {
-      b.textContent = 'Press again to erase every level, time and outfit';
+      b.textContent = t('Press again to erase every level, time and outfit');
       erasing = setTimeout(disarm, 4000);
       return;
     }
     disarm();
-    b.textContent = 'Progress erased';
+    b.textContent = t('Progress erased');
     save.wipe();
     stage.setCoat(save.coat);
     fillSettings();
@@ -340,7 +354,7 @@ let erasing = 0;
 function disarm() {
   clearTimeout(erasing);
   erasing = 0;
-  $('[data-do="wipe"]').textContent = 'Erase progress';
+  $('[data-do="wipe"]').textContent = t('Erase progress');
 }
 
 document.addEventListener('pointerdown', () => audio.unlock());
@@ -392,8 +406,8 @@ addEventListener('keydown', (e) => {
   }
   const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
   if (!dir) return;
-  const t = document.activeElement?.type;
-  if (dir[0] && (t === 'range' || t === 'select-one')) return;
+  const kind = document.activeElement?.type;
+  if (dir[0] && (kind === 'range' || kind === 'select-one')) return;
   e.preventDefault();
   steer(...dir);
 });

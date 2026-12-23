@@ -41,6 +41,9 @@ is heavy: it presses plates, flattens hushlings and ignores the weather.
 Phones and tablets get on-screen buttons. Settings can slow the game down, calm
 the camera, and set the volume of music and sounds.
 
+The game speaks English and Turkish. It starts in the browser's language and can
+be switched in Settings.
+
 ## What is in it
 
 - **30 levels in five worlds**, over the course of one day.
@@ -78,7 +81,8 @@ docs/                what GitHub Pages serves
   src/levels/          the levels, drawn as text, and what everyone says
   src/render/          the renderer, the scenery, Cubby and the creatures
   src/audio/           the synth and the composer
-  src/ui/ core/        styles, input, saving
+  src/ui/ core/        styles, input, saving, languages
+  src/lang/            translations. The English text is the key
   classic/             the 2021 version, complete
 tools/               the solver and the checks
 Assets/ …            the original Unity 2020.3 project
@@ -109,7 +113,7 @@ node tools/solve.mjs            # finish every level by search; write par times
 node tools/solve.mjs --graces   # and collect every grace note
 node tools/solve.mjs --human    # with buttons changing at most every 0.12 s
 node tools/test.mjs             # demos and ghosts repeat; nothing gets stuck in a wall
-node tools/lint.mjs             # no floating thorns, no way out without a floor
+node tools/lint.mjs             # no floating thorns, no missing translations
 ```
 
 The solver plays the real game, not a model of it, so a level that passes can be

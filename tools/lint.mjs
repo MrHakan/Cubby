@@ -29,5 +29,29 @@ for (const [i, L] of LEVELS.entries()) {
   if (l.boss) stand({ x: l.boss.x, y: l.boss.y + 0.5 }, 'boss');
   if (l.notes.length < 3 || l.notes.length > 5) say(L.id, `${l.notes.length} notes`);
 }
+// Every word in the game has a Turkish one, with the same {blanks} in it.
+{
+  const { TR } = await import('../docs/src/lang/tr.js');
+  const { WORLDS } = await import('../docs/src/levels/index.js');
+  const { FRIENDS, FREED } = await import('../docs/src/levels/friends.js');
+  const { COATS } = await import('../docs/src/render/cubby.js');
+  const { readFileSync } = await import('node:fs');
+  const read = (p) => readFileSync(new URL(`../docs/${p}`, import.meta.url), 'utf8');
+  const blanks = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
+  const main = read('src/main.js'), page = read('index.html').split('<body>')[1].replace(/<script[\s\S]*|<noscript>.*<\/noscript>|<select name="lang"[\s\S]*?<\/select>/g, '');
+  const words = new Set([
+    ...LEVELS.map((l) => l.title), ...LEVELS.flatMap((l) => getLevel(l.index).signs.map((s) => s.text)),
+    ...WORLDS.flatMap((w) => [w.name, w.note]), ...COATS.map((c) => c.name),
+    ...FRIENDS.flatMap((f) => [f.name, ...f.lines]), ...Object.values(FREED), 'jump', 'size', 'stick',
+    ...[...main.matchAll(/\bt\(([^;]*?)\)/g)].flatMap((m) => [...m[1].matchAll(/'([^']+)'/g)].map((k) => k[1])),
+    ...[...page.matchAll(/>([^<>]+)</g)].map((m) => m[1].trim()).filter((s) => /[a-z]{2}/i.test(s) && s !== 'Cubby' && s !== 'Esc'),
+    ...[...page.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]),
+  ]);
+  for (const w of words) {
+    if (!(w in TR)) say('tr', `missing: ${w}`);
+    else if (blanks(w) !== blanks(TR[w])) say('tr', `blanks differ: ${w}`);
+  }
+  for (const k of Object.keys(TR)) if (!words.has(k)) say('tr', `no longer used: ${k}`);
+}
 console.log(bad ? `${bad} problems` : `${LEVELS.length} levels clean`);
 process.exit(bad ? 1 : 0);
