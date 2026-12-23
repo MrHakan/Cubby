@@ -54,7 +54,7 @@ function show(name, { back = false } = {}) {
   if (name === 'title') fillTitle();
   if (name === 'levels') fillLevels();
   if (name === 'outfits') fillOutfits();
-  if (name === 'settings') fillSettings();
+  if (name === 'settings') { disarm(); fillSettings(); }
   if (name && name !== 'title') $(`#s-${name} .go, #s-${name} button:not(:disabled)`)?.focus({ focusVisible: false });
 }
 
@@ -305,12 +305,27 @@ const ACTIONS = {
   next() { play(Math.min(game.index + 1, LEVELS.length - 1)); },
   title() { goTitle(); },
   wipe() {
-    if (!confirm('Erase all progress, times and outfits? This cannot be undone.')) return;
+    const b = $('[data-do="wipe"]');
+    if (!erasing) {
+      b.textContent = 'Press again to erase every level, time and outfit';
+      erasing = setTimeout(disarm, 4000);
+      return;
+    }
+    disarm();
+    b.textContent = 'Progress erased';
     save.wipe();
     stage.setCoat(save.coat);
     fillSettings();
   },
 };
+
+/** Erasing takes two presses, close together. */
+let erasing = 0;
+function disarm() {
+  clearTimeout(erasing);
+  erasing = 0;
+  $('[data-do="wipe"]').textContent = 'Erase progress';
+}
 
 document.addEventListener('pointerdown', () => audio.unlock());
 input.onAny = () => audio.unlock();
