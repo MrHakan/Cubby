@@ -95,7 +95,11 @@ function play(index) {
 
 // -------------------------------------------------------------------- title
 
-const nextIndex = () => Math.min(save.data.unlocked - 1, LEVELS.length - 1);
+/** The first level that is open and not yet done. */
+const nextIndex = () => {
+  const i = LEVELS.findIndex((L, k) => !save.level(L.id) && save.isOpen(k, LEVELS));
+  return i < 0 ? 0 : i;
+};
 
 function fillTitle() {
   const i = nextIndex(), fresh = save.cleared === 0, all = save.cleared >= LEVELS.length;
@@ -127,7 +131,7 @@ function fillLevels() {
   host.replaceChildren();
   let marks = 0;
   WORLDS.forEach((world, w) => {
-    const b = BANDS[w], open = save.isOpen(world.first);
+    const b = BANDS[w], open = save.isOpen(world.first, LEVELS);
     const band = el('div', { className: `band${open ? '' : ' shut'}` });
     b.sky.forEach((c, i) => band.style.setProperty(`--s${i}`, c));
     band.style.setProperty('--top', b.top);
@@ -136,9 +140,9 @@ function fillLevels() {
     band.append(el('div', {}, el('h3', { textContent: world.name }), el('p', { textContent: open ? world.note : `Finish ${LEVELS[world.first - 1].id} to open` })));
     const tiles = el('div', { className: 'tiles' });
     world.levels.forEach((_, i) => {
-      const index = world.first + i, L = LEVELS[index], rec = save.level(L.id), can = save.isOpen(index);
-      const t = el('button', { className: `tile${can ? ' open' : ''}${rec ? ' done' : ''}`, disabled: !can });
-      const cube = el('span', { className: 'cube' }, el('b', { textContent: i + 1 }));
+      const index = world.first + i, L = LEVELS[index], rec = save.level(L.id), can = save.isOpen(index, LEVELS);
+      const t = el('button', { className: `tile${can ? ' open' : ''}${rec ? ' done' : ''}${L.boss ? ' boss' : ''}`, disabled: !can });
+      const cube = el('span', { className: 'cube' }, L.boss ? el('span', { className: 'eyes' }) : el('b', { textContent: i + 1 }));
       const wrap = el('span', { className: 'wrap' }, cube);
       if (rec) {
         const pips = el('span', { className: 'pips' });
@@ -271,7 +275,7 @@ game.on.through = (g, r) => {
 
 game.on.end = (g, r) => {
   fillSlots();
-  setTimeout(() => { if (game.mode === 'won' && screen === null) { fillEnd(r); show('end'); } }, 1500);
+  setTimeout(() => { if (game.mode === 'won' && screen === null) { fillEnd(r); show('end'); } }, 4200);
 };
 
 function mark(icon, colour, got, title, line) {
@@ -406,6 +410,7 @@ input.onPad = (b) => {
   if (b & 4 && screen === 'pause') ACTIONS.resume();
 };
 
+stage.onTalk = (voice, n) => audio.chatter(voice, n);
 input.onDevice = (d) => {
   document.body.classList.toggle('touch', d === 'touch');
   $('#touch').hidden = !((screen === null || screen === 'title') && d === 'touch');

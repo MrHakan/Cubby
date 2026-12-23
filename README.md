@@ -6,7 +6,8 @@ A platformer about a cub who is a cube.
 
 The world has gone quiet, and the colour went with the sound. Every level is a
 song with its notes missing. Find one and an instrument comes back, and paint
-floods out from where you stand. When the song is whole, the gate opens.
+floods out from where you stand. When the song is whole, the way on opens, and
+you walk out of one level and into the next.
 
 **▶ Play: https://mrhakan.github.io/Cubby/**
 
@@ -42,7 +43,17 @@ the camera, and set the volume of music and sounds.
 
 ## What is in it
 
-- **25 levels in five worlds**, over the course of one day, ending in a chase.
+- **30 levels in five worlds**, over the course of one day.
+- **No loading and no menus in between.** A road joins each level to the next.
+  Colour drains out of it as you walk, morning turns to noon, and by the time
+  you reach the first jump the next level is there. The way back closes.
+- **Five bosses**, one to a world. Each is an animal the Hush has covered in ink,
+  and it has swallowed the notes. Wait for it to tire, come down on its head, and
+  it gives one up. It is a friend by the end.
+- **Three kinds of company.** Friends are grey and asleep until the colour
+  reaches them; then they talk, wave and dance to whatever you have put back
+  together. Plodders and whales are nobody's friend and nobody's enemy, and you
+  can ride them. The Hush's own walk, spit on the beat, and want you gone.
 - **Three marks a level:** beat the par time, find the hidden pink grace note,
   finish without dying. Grace notes unlock outfits. The plain cube from 2021 is
   there from the start.
@@ -64,8 +75,8 @@ cd docs && python3 -m http.server 8000
 ```
 docs/                what GitHub Pages serves
   src/sim/             the rules: levels, physics, replays. No DOM, no randomness
-  src/levels/          the levels, drawn as text
-  src/render/          the renderer, the scenery, Cubby
+  src/levels/          the levels, drawn as text, and what everyone says
+  src/render/          the renderer, the scenery, Cubby and the creatures
   src/audio/           the synth and the composer
   src/ui/ core/        styles, input, saving
   classic/             the 2021 version, complete
@@ -98,13 +109,34 @@ node tools/solve.mjs            # finish every level by search; write par times
 node tools/solve.mjs --graces   # and collect every grace note
 node tools/solve.mjs --human    # with buttons changing at most every 0.12 s
 node tools/test.mjs             # demos and ghosts repeat; nothing gets stuck in a wall
-node tools/lint.mjs             # no floating thorns, no gate without a floor
+node tools/lint.mjs             # no floating thorns, no way out without a floor
 ```
 
-The solver is weighted A\* over the real game, not a model of it, so a level
-that passes can be finished. The `--human` pass matters as much: it shows that
+The solver plays the real game, not a model of it, so a level that passes can be
+finished. It finds its way through levels with weighted A\*, and through fights
+by keeping the hundred most promising futures alive at each moment. The `--human` pass matters as much: it shows that
 no level depends on timing only a machine could manage. Run `solve.mjs` after
 editing a level. The last two also run before every deploy.
+
+### Bosses are lists
+
+A boss is a list of moves for each hit it has taken, played in a loop:
+
+```js
+[['rise'], ['hunt', 1.6], ['plunge'], ['rest', 2.4]]
+```
+
+`docs/src/sim/boss.js` knows the moves. Everything is announced before it
+happens and nothing is random, which is fair on the player and lets the solver
+prove each fight can be won.
+
+### Levels stand side by side
+
+The level you are in, the one you came from and the one ahead are all on stage
+at once. The next one's scenery is built in a worker while you play. Crossing
+the line shifts everything over in a single frame, and the only pixels that
+change are Cubby's. A level holds still until he arrives, so times and ghosts are
+the same whether you walked in or picked it from the map.
 
 ### The music follows the game
 

@@ -8,7 +8,6 @@ const KEY = 'cubby.save.v2';
 
 const FRESH = () => ({
   v: 2,
-  unlocked: 1,
   levels: {},      // id -> { time, grace, clean, run }
   coat: 'blue',
   settings: { music: 0.7, sfx: 0.8, speed: 1, shake: true, ghost: true, calm: null, high: null },
@@ -34,13 +33,17 @@ export class Save {
   set(key, value) { this.data.settings[key] = value; this.flush(); }
 
   level(id) { return this.data.levels[id] || null; }
-  isOpen(index) { return index < this.data.unlocked; }
+
+  /** Open once the one before it is done. `levels` is the campaign, in order. */
+  isOpen(index, levels) {
+    return index === 0 || !!this.level(levels[index].id) || !!this.level(levels[index - 1].id);
+  }
 
   /**
    * File a finished run.
    * @returns what was new about it, for the results screen
    */
-  record(id, index, { time, grace, deaths, run, assisted }) {
+  record(id, { time, grace, deaths, run, assisted }) {
     const was = this.data.levels[id];
     const now = was ? { ...was } : { time: null, grace: false, clean: false, run: null };
     const news = { first: !was, best: false, grace: grace && !now.grace, was: now.time };
@@ -53,7 +56,6 @@ export class Save {
     now.grace = now.grace || grace;
     now.clean = now.clean || deaths === 0;
     this.data.levels[id] = now;
-    this.data.unlocked = Math.max(this.data.unlocked, index + 2);
     this.flush();
     return news;
   }

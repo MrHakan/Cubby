@@ -112,6 +112,8 @@ export default [
     title: 'Crosswind',
     legend: {
       a: { sign: 'With the wind behind you, stay small' },
+      b: { sign: 'Even the big ones go where they please up here' },
+      w: { dx: 15, dy: 2, beats: 16, creature: 'whale' },
     },
     rooms: [`
          RRRRRRRRRRRRRR
@@ -147,6 +149,19 @@ export default [
 ####^^^^^^UU^^^^^^^^^^^^^^####
 ##############################
 ##############################`, `
+
+   b
+                *
+
+
+
+
+####                         ####
+####wwwww                    ####
+####wwwww                    ####
+####                         ####
+####^^^^^^^^^^^^^^^^^^^^^^^^^####
+#################################`, `
                +
               ==
 
@@ -261,5 +276,30 @@ export default [
 ##                 G
 ####################
 ####################`],
+  },
+  {
+    title: 'Landslide',
+    boss: {
+      kind: 'tortoise', hw: 2.1, h: 2.3, hits: 3, waves: true,
+      phases: [
+        [['wait', 0.3], ['dash', 2], ['rain', 3], ['rest', 2.6]],
+        [['rain', 3], ['dash', 3], ['rest', 2.4]],
+        [['dash', 2], ['rain', 5], ['leap'], ['rest', 2.2]],
+      ],
+    },
+    legend: {},
+    rooms: [`
+                         +
+            UU                     UU
+            UU          ===        UU
+            UU                     UU
+            UU                     UU
+            UU   ===         ===   UU
+            UU                     UU
+   @        UU             W       UU       G
+#############################################
+#############################################
+#############################################
+#############################################`],
   },
 ];

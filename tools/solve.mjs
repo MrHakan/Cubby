@@ -22,7 +22,7 @@ if (!isMainThread) {
     const t0 = Date.now();
     let res = null;
     // Greedy first; slower and more careful if that runs dry.
-    const tries = human ? [[3, 60000, 14], [2, 120000, 14]] : [[3, 60000, 8], [2, 160000, 8], [2.4, 260000, 6]];
+    const tries = human ? [[3, 60000, 14], [5, 90000, 14], [2, 160000, 14]] : [[3, 60000, 8], [2, 160000, 8], [2.4, 260000, 6]];
     for (const [greed, budget, hold] of tries) {
       res = solve(level, { greed, budget, hold, wantGrace: grace });
       if (res.ok) break;

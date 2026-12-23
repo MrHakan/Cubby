@@ -145,8 +145,10 @@ export class Audio {
 
   setProgress(have, total) {
     const n = have >= total ? ORDER.length : Math.floor((have / total) * ORDER.length + 0.35);
-    this.on = new Set(ORDER.slice(0, n));
-    this.share = total ? have / total : 0;
+    // A fight starts with the rhythm section already in.
+    const fight = this.meta?.boss && !this.quiet;
+    this.on = new Set([...(fight ? ['drums', 'bass'] : []), ...ORDER.slice(0, n)]);
+    this.share = Math.max(fight ? 0.45 : 0, total ? have / total : 0);
     this._mix(0.5);
   }
 
@@ -416,6 +418,21 @@ export class Audio {
         case 'tear': this._sweep(t, 0.13, 2400, 6500, 0.16); break;
         case 'squash': this._sweep(t, 0.14, 1200, 90, 0.4, 'lowpass', 3); this._blip(t, 300, 620, 0.12, 0.2, 'square'); break;
         case 'shell': this._blip(t, hz(c[1] + 12), hz(c[1] + 24), 0.12, 0.17, 'sine', 0.4); this._chime(t + 0.04, c[3] + 12, 0.1, 0.3); break;
+        case 'huff': this._blip(t, 180, 420, 0.16, 0.3, 'sine', 0.2); this._sweep(t, 0.14, 700, 200, 0.2); break;
+        case 'spit': this._blip(t, 520, 190, 0.11, 0.16, 'square'); this._sweep(t, 0.08, 1800, 600, 0.12); break;
+        case 'splat': this._sweep(t, 0.07, 900, 160, 0.1, 'lowpass', 3); break;
+        case 'rain': this._sweep(t, 0.5, 3200, 500, 0.14); break;
+        case 'roar': this._blip(t, 128, 52, 0.9, 0.42, 'sawtooth'); this._blip(t, 133, 57, 0.85, 0.3, 'square'); this._sweep(t, 0.9, 900, 140, 0.4, 'lowpass', 3); break;
+        case 'bossjump': this._sweep(t, 0.25, 160, 700, 0.24, 'lowpass'); this._blip(t, 80, 190, 0.2, 0.25, 'triangle'); break;
+        case 'bossland': this._kick(t, 1, this.sfxGain); this._sweep(t, 0.35, 700, 50, 0.5, 'lowpass'); break;
+        case 'bossdash': this._sweep(t, 0.5, 260, 1300, 0.26); break;
+        case 'bossbump': this._kick(t, 0.9, this.sfxGain); this._wood(t, 140, 0.5, this.sfxGain); this._sweep(t, 0.25, 1500, 90, 0.36, 'lowpass'); break;
+        case 'clank': this._chime(t, 93, 0.1, 0.12); this._wood(t, 520, 0.4, this.sfxGain); break;
+        case 'bosshit':
+          this._kick(t, 1, this.sfxGain); this._sweep(t, 0.4, 5200, 200, 0.42);
+          [0, 1, 2, 3].forEach((k) => this._chime(t + 0.02 + k * 0.025, c[k] + 12, 0.16, 0.7));
+          break;
+        case 'freed': [0, 1, 2, 3, 0, 1, 2, 3].forEach((k, i) => this._chime(t + i * 0.07, c[k] + 12 + (i > 3 ? 12 : 0), 0.14, 0.9)); this._sweep(t, 1.1, 200, 8000, 0.16, 'bandpass', 0.6); break;
         case 'flip': this._blip(t, e.g < 0 ? 260 : 780, e.g < 0 ? 780 : 260, 0.26, 0.24, 'sine', 0.4); break;
         case 'plate': this._wood(t, 190, 0.5, this.sfxGain); this._kick(t, 0.4, this.sfxGain); [0, 2].forEach((k) => this._chime(t + 0.1 + k * 0.05, c[k] + 12, 0.1, 0.4)); break;
         case 'bell': [0, 0.42].forEach((d, i) => this._chime(t + d, c[0] + 24 - (i ? 5 : 0), 0.17, 1)); break;
@@ -436,6 +453,18 @@ export class Audio {
         }
         default: break;
       }
+    }
+  }
+
+  /** Somebody talking: a handful of notes from the chord, in their own register. */
+  chatter(voice, n) {
+    if (!this.ctx || this.ctx.state !== 'running' || !this.song_) return;
+    const c = this.song_.band.chords[0], root = this.song_.band.root + voice;
+    let t = this.ctx.currentTime + 0.02;
+    for (let i = 0; i < n; i++) {
+      const m = root + c[Math.floor(Math.random() * 4)] + (Math.random() < 0.3 ? 12 : 0);
+      this._blip(t, hz(m), hz(m) * (0.92 + Math.random() * 0.22), 0.06, 0.11, 'triangle', 0.15);
+      t += 0.075 + Math.random() * 0.04;
     }
   }
 

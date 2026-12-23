@@ -24,7 +24,7 @@ export const LEVELS = [];
 WORLDS.forEach((world, w) => {
   world.first = LEVELS.length;
   world.levels.forEach((data, i) => {
-    LEVELS.push({ ...data, id: `${w + 1}-${i + 1}`, world: w, bpm: data.bpm || world.bpm, index: LEVELS.length });
+    LEVELS.push({ ...data, nth: i, id: `${w + 1}-${i + 1}`, world: w, bpm: data.bpm || world.bpm, index: LEVELS.length });
   });
 });
 
@@ -45,5 +45,5 @@ export function getLevel(index) {
   const before = { world: last.world, exit: parseLevel(last).exit.y };
   const road = Array.from({ length: entry.y }, () => '#'.repeat(ROAD)).join('\n');
   const chase = data.chase && { ...data.chase, trigger: data.chase.trigger + ROAD, start: data.chase.start + ROAD };
-  return (parsed[index] = parseLevel({ ...data, before, chase, entry: ROAD, rooms: [road, ...data.rooms] }));
+  return (parsed[index] = parseLevel({ ...data, before, chase, entry: ROAD, last: index === LEVELS.length - 1, rooms: [road, ...data.rooms] }));
 }

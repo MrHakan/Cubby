@@ -13,6 +13,7 @@ import { T } from '../sim/level.js';
 import { BIG, SMALL, DT } from '../sim/world.js';
 import { Batch } from './batch.js';
 import { CubbyView, COATS, frame } from './cubby.js';
+import { Cast } from './cast.js';
 import { buildDiorama } from './diorama.js';
 import { THEMES, KEY } from './themes.js';
 import { rgb, clamp, damp, lerp, smooth, mixc, scalec } from './math.js';
@@ -56,12 +57,15 @@ class Place {
     this._index();
     this._labels();
     this.wall = 1;                                   // blocks behind the way in
+    this.world = world;
+    this.cast = new Cast(this);
     this.reset(world);
   }
 
   /** Back to how the level is found. */
   reset(world) {
     this.world = world;
+    this.cast.reset();
     this.spr = new Map();
     this.swing = this.level.bells.map(() => 0);
     this.fade = new Float32Array(world.dynCells.length);
@@ -315,6 +319,20 @@ export class Stage {
           this.burst(e.x, e.y, 10, 5, [KEY.ink], { ink: 1 });
           this.shake(0.55);
           break;
+        case 'huff': this.cubby.kick(9); this.ringOut(e.x, e.y, KEY.white, 12, 6); this.shake(0.15); break;
+        case 'spit': this.ringOut(e.x, e.y, KEY.flip, 8, 4); break;
+        case 'splat': this.burst(e.x, e.y, 5, 4, [KEY.ink], { ink: 1 }); break;
+        case 'roar': this.shake(0.7); this.ringOut(e.x, e.y + 1.5, KEY.flip, 30, 13); break;
+        case 'bossjump': this.shake(0.2); this.puff(e.x, e.y, 16, 1, 0, 5); break;
+        case 'bossland': this.shake(0.55); this.puff(e.x, e.y, 34, 1, 0, 9); break;
+        case 'bossdash': this.shake(0.2); this.puff(e.x, e.y, 14, 1, 0, 5); break;
+        case 'bossbump': this.shake(0.5); this.burst(e.x, e.y, 12, 7, [KEY.idle, KEY.white]); break;
+        case 'clank': this.cubby.kick(8); this.ringOut(e.x, e.y, KEY.flip, 10, 6); break;
+        case 'bosshit':
+          this.cur.cast.boss.flash = 1.2; this.cubby.kick(9); this.shake(0.7);
+          this.burst(e.x, e.y - 0.6, 34, 11, [KEY.ink], { ink: 1 }); this.ringOut(e.x, e.y, KEY.note, 26, 12);
+          break;
+        case 'freed': this.shake(0.4); this.burst(e.x, e.y + 1.4, 46, 12, [KEY.note, KEY.grace, KEY.gateGlow, KEY.cubbySmall, KEY.white], { glow: 0.6 }); this.burst(e.x, e.y + 1.4, 26, 9, [KEY.ink], { ink: 1 }); break;
         case 'spawn': this.cubby.reset(s); this.cubby.kick(8); this.shellIn(s); this._repaint(world); break;
         case 'win': this.burst(e.x, e.y + 0.8, 40, 11, [KEY.note, KEY.grace, KEY.gateGlow, KEY.cubbySmall, KEY.white], { glow: 0.5 }); break;
         default: break;
@@ -437,6 +455,8 @@ export class Stage {
    */
   draw(dt, world, alpha, prev, { ghost = null, camera = null } = {}) {
     this.time += dt;
+    // What the neighbours dance to: the song you can hear, whichever level it is from.
+    this.beat = world.s.started ? world.beat : this.back ? this.back.world.beat : 0;
     const s = world.s, t = this.time;
     const px = lerp(prev.x, s.x, alpha), py = lerp(prev.y, s.y, alpha);
     const b = s.big ? BIG : SMALL;
@@ -465,12 +485,12 @@ export class Stage {
       this.ox = p.x; this.oy = p.y;
       p.sunk = clamp(p.sunk + (p.world.open ? dt * 1.5 : -dt * 3), 0, 1);
       if (p === cur) p.wall = Math.min(1, p.wall + dt * 2.6);
-      if (seen(-2) || seen(p.level.w) || (p.x < vx0 && p.x + p.level.w > vx1)) {
+      if (seen(-2) || seen(p.level.w) || seen(p.level.w + 14) || (p.x < vx0 && p.x + p.level.w > vx1)) {
         this._movers(p, B, K, p === cur ? alpha : 1, seen);
         this._blocks(p, B, K, dt, seen);
         this._pickups(p, B, K, seen);
         this._walls(p, B, seen);
-        this._walkers(p, B, seen);
+        p.cast.draw(B, dt, seen, px - p.x, py - p.y, p === cur ? alpha : 1);
         if (p === cur) {
           if (s.chase && s.chase.on) this._hush(B, world);
           if (ghost) this._ghost(B, ghost);
@@ -512,6 +532,13 @@ export class Stage {
     for (const p of places) this._placeLabels(p, px, py, dt);
   }
 
+  /** A nudge in the right direction. */
+  arrow(x, y) {
+    this.cur.spike.box(x, y, 0.2, 0.34, 0.3, 0.3, KEY.note, { rot: Math.PI, glow: 1, bevel: 0 });
+  }
+
+  burstAt(p, x, y, n) { this.burst(x + p.x, y + p.y, n, 5, [KEY.note, KEY.white, KEY.grace, KEY.gateGlow], { glow: 0.5 }); }
+
   /** How far along the road in the view is, 0 to 1. The day moves on with it. */
   _along() {
     const len = this.cur.level.entry.len;
@@ -529,7 +556,7 @@ export class Stage {
 
   _camera(dt, s, px, py, snap, fixed) {
     const c = this.cam, L = this.cur.level, aspect = this.r.aspect;
-    let viewH = 13.8 * (L.data.zoom || 1);
+    let viewH = 13.8 * (L.boss ? 1.18 : 1);          // step back for a fight
     if (viewH * aspect < 14) viewH = Math.min(25, 14 / aspect);     // phones held upright
     c.zoom = damp(c.zoom, 1, 2.6, dt);
     if (fixed) viewH = fixed.viewH;
@@ -547,7 +574,7 @@ export class Stage {
       if (c.min < x0) tx = Math.max(tx, c.min = Math.max(c.min, Math.min(x0, c.x)));
       else tx = Math.max(tx, x0);
       if (snap) tx = Math.max(tx, x0);
-      if (!this.next) tx = Math.min(tx, Math.max(x0, L.w - halfW + 5));
+      if (!this.next) tx = Math.min(tx, Math.max(x0, L.w - halfW + (L.data.last ? 16 : 5)));
       ty = Math.max(ty, halfH - 3.4);
     }
     if (snap) { c.x = tx; c.y = ty; }
@@ -570,7 +597,8 @@ export class Stage {
 
   _placeLabels(p, px, py, dt) {
     for (const l of p.labels) {
-      const near = Math.abs(px - p.x - l.x - 1) < (l.fixed ? 10 : 8) && Math.abs(py - p.y - l.y) < 7.5;
+      if (l.who) { l.x = l.who.x; l.y = l.who.y + l.up; }
+      const near = l.when ? p === this.cur && l.when() : Math.abs(px - p.x - l.x - 1) < (l.fixed ? 10 : 8) && Math.abs(py - p.y - l.y) < 7.5;
       l.show = damp(l.show, near ? 1 : 0, 7, dt);
       if (l.show < 0.02) { if (l.on) { l.el.style.opacity = 0; l.on = false; } continue; }
       l.on = true;
@@ -578,7 +606,7 @@ export class Stage {
       const half = l.el.offsetWidth / 2 + 10, max = this.r.canvas.clientWidth;
       const x = clamp(q[0], half, Math.max(half, max - half));
       l.el.style.opacity = l.show.toFixed(3);
-      l.el.style.transform = `translate(${x.toFixed(1)}px, ${(q[1] - (1 - l.show) * -8).toFixed(1)}px) translate(-50%, -50%)`;
+      l.el.style.transform = `translate(${x.toFixed(1)}px, ${(q[1] - (1 - l.show) * -8).toFixed(1)}px) translate(-50%, ${l.who ? -100 : -50}%)`;
     }
   }
 
@@ -587,7 +615,7 @@ export class Stage {
   _movers(p, B, K, alpha, seen) {
     const [c0, c1] = p.theme.mover.map(rgb), t = this.time;
     for (const m of p.world.movers) {
-      if (!seen(m.x)) continue;
+      if (m.creature || !seen(m.x)) continue;
       const back = DT * (1 - alpha);
       const x = m.x - m.vx * back, y = m.y - m.vy * back;
       if (m.hazard) {
@@ -698,8 +726,14 @@ export class Stage {
   _pickups(p, B, K, seen) {
     const { world, level: L } = p, s = world.s, t = this.time, day = p.theme.night ? 1 : 0.35;
     const pulse = 0.5 + 0.5 * Math.cos(world.beat * Math.PI * 2);
-    L.notes.forEach((n, i) => {
-      if ((s.notes & (1 << i)) || !seen(n.x)) return;
+    L.notes.forEach((_, i) => {
+      let n = world.noteAt(i);
+      if (!n || (s.notes & (1 << i)) || !seen(n.x)) return;
+      if (n.at && world.tick < n.at) {
+        // On its way from the boss to the floor.
+        const k = 1 - (n.at - world.tick) / 45;
+        n = { x: lerp(n.from, n.x, k), y: n.y + (L.boss.h - 1) * (1 - k) + Math.sin(k * Math.PI) * 2.6 };
+      }
       const yaw = Math.sin(t * 1.6 + i) * 0.75, y = n.y + Math.sin(t * 2.1 + i * 1.3) * 0.1;
       const c = Math.cos(yaw), q = Math.sin(yaw), k = 1 + pulse * 0.07;
       const put = (lx, ly, hx, hy, hz, rot = 0) => B.box(n.x + lx * c * k, y + ly * k, 0.05 - lx * q * k, hx * k, hy * k, hz, KEY.note, { yaw, rot, glow: 0.42 + pulse * 0.3, bevel: 0.05, gloss: 0.5 });
@@ -794,22 +828,6 @@ export class Stage {
           B.box(-0.5 - c, y, -0.55, 0.485, 0.485, 0.92, scalec(KEY.idle, tone), { bevel: 0.08 });
         }
       }
-    }
-  }
-
-  _walkers(p, B, seen) {
-    const t = this.time;
-    for (const k of p.world.s.walkers) {
-      if (k.dead || !seen(k.x)) continue;
-      const hop = Math.abs(Math.sin(t * 6 + k.y)) * 0.12, x = k.x, y = k.y + hop, d = k.dir;
-      const w = 0.36 + hop * -0.25, h = 0.33 + hop * 0.35;
-      B.box(x, y, 0, w, h, 0.34, KEY.ink, { ink: 1, bevel: 0.1 });
-      for (const e of [-0.13, 0.13]) {
-        B.box(x + e + d * 0.09, y + 0.07, 0.34, 0.085, 0.1, 0.03, KEY.white, { glow: 0.9, bevel: 0.03 });
-        B.box(x + e + d * 0.13, y + 0.05, 0.37, 0.035, 0.05, 0.02, KEY.ink, {});
-      }
-      B.box(x - 0.18, y + h + 0.05, -0.05, 0.06, 0.12, 0.06, KEY.ink, { ink: 1, rot: 0.3 });
-      B.box(x + 0.18, y + h + 0.05, -0.05, 0.06, 0.12, 0.06, KEY.ink, { ink: 1, rot: -0.3 });
     }
   }
 

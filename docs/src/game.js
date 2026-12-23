@@ -195,7 +195,9 @@ export class Game {
   step() {
     const w = this.world;
     let mask = 0;
-    if (this.mode === 'play') { mask = this.input.take(); this.recorder?.push(mask); }
+    // After the last level Cubby walks on by himself, to where everyone is waiting.
+    if (this.mode === 'won') mask = w.s.x < w.w + 9 ? 2 : 0;
+    else if (this.mode === 'play') { mask = this.input.take(); this.recorder?.push(mask); }
     else if (this.mode === 'demo') mask = this.demo[this.demoAt++] || 0;
     else if (this.mode === 'title') {
       // Cubby shows you round until you take over.
@@ -243,7 +245,7 @@ export class Game {
     const w = this.world, L = this.meta;
     const time = w.time;
     const grace = w.s.graces !== 0 && w.s.graces === (1 << w.level.graces.length) - 1;
-    const news = this.save.record(L.id, this.index, {
+    const news = this.save.record(L.id, {
       time, grace, deaths: w.s.deaths, assisted: this.assisted,
       run: this.recorder ? { from: this.arrival, keys: this.recorder.toString() } : null,
     });

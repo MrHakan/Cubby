@@ -12,6 +12,7 @@
  */
 
 import { T } from './level.js';
+import { bossAtHome, stepBoss, touchBoss } from './boss.js';
 
 export const DT = 1 / 120;
 
@@ -115,7 +116,10 @@ export class World {
       notes: 0, graces: 0, doors: 0, bell: -1,
       dyn: new Float32Array(this.dynCells.length),   // crack: 1 = gone. paper: >0 load, <0 regrowing
       shells: new Float32Array(this.level.shells.length),
-      walkers: this.level.walkers.map((k) => ({ x: k.x, y: k.y, dir: k.dir, dead: false })),
+      walkers: this.level.walkers.map((k) => ({ kind: k.kind, x: k.x, y: k.y, dir: k.dir, dead: false, beat: 0 })),
+      shots: [],               // drops of ink in the air, and waves along the ground
+      boss: this.level.boss ? bossAtHome(this.level.boss, 0) : null,
+      loose: [],               // notes knocked out of the boss, and where they landed
       chase: this.level.chase ? { on: false, x: this.level.chase.start ?? -8 } : null,
       started: false, dead: 0, won: false, deaths: 0,
     };
@@ -127,6 +131,9 @@ export class World {
       dyn: s.dyn.slice(),
       shells: s.shells.slice(),
       walkers: s.walkers.map((k) => ({ ...k })),
+      shots: s.shots.map((k) => ({ ...k })),
+      boss: s.boss ? { ...s.boss } : null,
+      loose: s.loose.map((k) => ({ ...k })),
       chase: s.chase ? { ...s.chase } : null,
     };
   }
@@ -232,7 +239,13 @@ export class World {
     // Nothing in a level moves until Cubby arrives. That way it is in the same
     // state for everyone who crosses the line, however they got there.
     if (s.started) this.tick++;
-    if (s.won) { this._placeMovers(); return; }
+    if (s.won) {
+      this._placeMovers();
+      if (s.boss) stepBoss(this);         // it is still coming round when you leave
+      // The last level has an epilogue, so Cubby keeps his legs.
+      if (this.level.data.last) { this._player(input); if (s.chase) s.chase.x -= 9 * DT; }
+      return;
+    }
 
     const wasPhase = this._phase;
     this._placeMovers();
@@ -245,7 +258,11 @@ export class World {
       return;
     }
 
-    if (s.started) this._walkers();
+    if (s.started) {
+      this._walkers();
+      if (s.boss) stepBoss(this);
+      this._shots();
+    }
     this._paper();
     for (let i = 0; i < s.shells.length; i++) if (s.shells[i] > 0) s.shells[i] -= DT;
 
@@ -340,6 +357,7 @@ export class World {
     const s = this.s;
     for (const k of s.walkers) {
       if (k.dead) continue;
+      if (k.kind === 'spitter') { this._spitter(k); continue; }
       const nx = k.x + k.dir * WALKER_SPEED * DT;
       const ahead = nx + k.dir * 0.42;
       const foot = this._solidCell(Math.floor(ahead), Math.floor(k.y - 0.6));
@@ -348,6 +366,49 @@ export class World {
       if (!foot || wall || road) k.dir = -k.dir;
       else k.x = nx;
     }
+  }
+
+  /** Every four beats, one drop, lobbed at where you are standing. */
+  _spitter(k) {
+    const s = this.s, n = Math.floor(this.beat / 4);
+    k.dir = s.x < k.x ? -1 : 1;
+    if (n === k.beat) return;
+    k.beat = n;
+    const dx = s.x - k.x;
+    if (Math.abs(dx) > 12 || Math.abs(s.y - k.y) > 8) return;
+    this.lob(k.x + k.dir * 0.3, k.y + 0.4, Math.max(-9, Math.min(9, dx / 0.95)), 9.5);
+    this.emit('spit', { x: k.x, y: k.y + 0.4 });
+  }
+
+  lob(x, y, vx, vy, g = 20) { this.s.shots.push({ kind: 'drop', x, y, vx, vy, g, life: 5 }); }
+  wave(x, y, vx) { this.s.shots.push({ kind: 'wave', x, y, vx, vy: 0, g: 0, life: 1.7 }); }
+
+  _shots() {
+    const list = this.s.shots;
+    if (!list.length) return;
+    let n = 0;
+    for (const k of list) {
+      k.life -= DT;
+      k.vy -= k.g * DT;
+      k.x += k.vx * DT;
+      k.y += k.vy * DT;
+      const cx = Math.floor(k.x), cy = Math.floor(k.y);
+      let gone = k.life <= 0 || k.y < -2;
+      if (!gone && this._solidCell(cx, cy)) {
+        gone = true;
+        if (k.kind === 'drop') this.emit('splat', { x: k.x, y: k.y });
+      }
+      if (!gone && k.kind === 'wave' && !this._solidCell(cx, cy - 1)) gone = true;     // runs out of floor
+      if (!gone) list[n++] = k;
+    }
+    list.length = n;
+  }
+
+  /** Where note i is right now, or null while something is keeping it. */
+  noteAt(i) {
+    const { boss, loose } = this.s;
+    if (!boss) return this.level.notes[i];
+    return loose[i] || null;
   }
 
   _solidCell(cx, cy) {
@@ -590,6 +651,13 @@ export class World {
         s.slam = false; s.charge = true; s.cut = false;
         return false;
       }
+      if (s.slam && best.mover >= 0 && this.movers[best.mover].creature) {
+        // It does not mind being stood on. It does mind that.
+        s.vy = SPRING_BIG * s.g;
+        s.slam = false; s.charge = true; s.cut = false;
+        this.emit('huff', { x: s.x, y: s.y - s.g * b.hh, mover: best.mover });
+        return false;
+      }
       if (s.slam) {
         s.slam = false;
         s.boost = SLAM_WINDOW;
@@ -743,13 +811,23 @@ export class World {
       } else return this._die('ink');
     }
 
+    for (const k of s.shots) {
+      const hit = k.kind === 'wave'
+        ? Math.abs(s.x - k.x) < b.hw + 0.2 && s.y - b.hh < k.y + 0.3 && s.y + b.hh > k.y - 0.4
+        : Math.abs(s.x - k.x) < b.hw + 0.14 && Math.abs(s.y - k.y) < b.hh + 0.14;
+      if (hit) return this._die('ink');
+    }
+    if (s.boss && touchBoss(this, b)) return this._die('boss');
+
     for (let i = 0; i < L.notes.length; i++) {
       if (s.notes & (1 << i)) continue;
-      const n = L.notes[i];
+      const n = this.noteAt(i);
+      if (!n || (n.at && this.tick < n.at)) continue;
       if (Math.abs(s.x - n.x) < b.hw + 0.42 && Math.abs(s.y - n.y) < b.hh + 0.5) {
         s.notes |= 1 << i;
         this.emit('note', { x: n.x, y: n.y, index: i, count: this.notesTaken, total: L.notes.length });
         if (this.open) this.emit('open', { x: L.exit.x, y: L.exit.y });
+        if (s.boss) this._keepProgress();
       }
     }
     for (let i = 0; i < L.graces.length; i++) {
@@ -825,6 +903,15 @@ export class World {
     const speed = c.speed + Math.max(0, gap - (c.leash ?? 13)) * 1.5;
     s.chase.x += speed * DT;
     if (gap < 0.2) this._die('hush');
+  }
+
+  /** Each note won back from a boss stays won. The fight picks up from there. */
+  _keepProgress() {
+    const c = this._copy(this.s), home = this._fresh();
+    for (const k of [...CARRIED, 'x', 'y', 'g', 'mover', 'flipCool', 'ghostBeat']) c[k] = home[k];
+    c.boss = bossAtHome(this.level.boss, c.boss.hits);
+    c.shots = [];
+    this.checkpoint = c;
   }
 
   _die(cause) {

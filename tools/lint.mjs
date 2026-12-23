@@ -26,6 +26,7 @@ for (const [i, L] of LEVELS.entries()) {
   l.bells.forEach((b) => stand(b, 'bell'));
   l.walkers.forEach((b) => stand(b, 'hushling'));
   if (l.graces.length !== 1) say(L.id, `${l.graces.length} grace notes`);
+  if (l.boss) stand({ x: l.boss.x, y: l.boss.y + 0.5 }, 'boss');
   if (l.notes.length < 3 || l.notes.length > 5) say(L.id, `${l.notes.length} notes`);
 }
 console.log(bad ? `${bad} problems` : `${LEVELS.length} levels clean`);

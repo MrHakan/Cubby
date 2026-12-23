@@ -42,6 +42,8 @@ export function buildDiorama(level) {
   const colTop = (x) => { let y = 0; while (y < h && at(x, y) === T.SOLID) y++; return y; };
   const leftTop = colTop(0), rightTop = level.exit.y;
   const cliff = (d, base, salt) => (base ? base + 2 + Math.floor(d * 0.75 + Math.abs(Math.sin(d * 1.9 + salt)) * 2.4) : 0);
+  // After the last level there is no next one, only somewhere to stop and look.
+  const flat = level.data.last ? 18 : 0;
   const PAD = 15, SINK = level.data.sink ?? 7;
   // A road that starts high above its own level needs ground to match.
   const drop = before ? Math.max(0, before.exit - level.entry.y) : 0;
@@ -49,13 +51,14 @@ export function buildDiorama(level) {
   /** Level ground, continued past every edge so the frame is always full. */
   const ground = (x, y) => {
     if (x < 0) return y < Math.min(cliff(-x, leftTop, 1), h + 3);
-    if (x >= w) return y < Math.min(cliff(x - w + 1, rightTop, 4), h + 3);
+    if (x >= w + flat) return y < Math.min(cliff(x - w - flat + 1, rightTop, 4), h + 3);
+    if (x >= w) return y < rightTop;
     if (y < 0) return at(x, 0) === T.SOLID;
     return at(x, y) === T.SOLID;
   };
   const blocks = (x, y) => { const t = at(x, y); return ground(x, y) || t === T.SLICK || t === T.SLAB_LO || t === T.DOOR_A || t === T.DOOR_B; };
 
-  const X0 = -PAD, X1 = w + PAD, Y0 = -SINK - drop, Y1 = h + 3;
+  const X0 = -PAD, X1 = w + PAD + flat, Y0 = -SINK - drop, Y1 = h + 3;
   const W = X1 - X0, H = Y1 - Y0;
   const used = new Uint8Array(W * H);
   const id = (x, y) => (y - Y0) * W + (x - X0);
@@ -324,7 +327,7 @@ export function buildDiorama(level) {
 
   // Rails show where a moving platform is going before it goes.
   for (const m of level.movers) {
-    if (m.hazard) continue;
+    if (m.hazard || m.creature) continue;
     const c = theme.night ? rgb('#8d8fd0') : rgb('#5b5f73');
     const len = Math.hypot(m.dx, m.dy);
     if (!len) continue;

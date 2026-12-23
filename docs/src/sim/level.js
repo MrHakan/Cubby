@@ -13,11 +13,14 @@
  *   U R L  wind up/right/left   F  gravity orb
  *   P D  plate and its door     Q E  a second pair
  *   *  note       +  grace note      o  shell
- *   @  start      B  bell (checkpoint)      H  hushling
+ *   @  start      B  bell (checkpoint)
+ *   H  hushling (walks)      T  spitter (stands, and spits on the beat)
+ *   W  where the boss waits; the level's `boss` says which one
  *   G  the way out: marks which floor carries on past the right-hand edge
  *
  * Lower-case letters look themselves up in the level's `legend`: a mover (the
- * connected cells become one platform) or a sign.
+ * connected cells become one platform, or one large animal that does not mind
+ * being stood on) or a sign.
  */
 
 export const T = {
@@ -79,6 +82,7 @@ export function parseLevel(data) {
     notes: [], graces: [], bells: [], flips: [], shells: [], walkers: [],
     movers: [], signs: [],
     chase: data.chase || null,
+    boss: null,
     skyOpen: !!data.skyOpen,
   };
 
@@ -99,7 +103,9 @@ export function parseLevel(data) {
         case 'B': level.bells.push({ x: x + 0.5, y: y + 0.5 }); break;
         case 'F': level.flips.push(c); break;
         case 'o': level.shells.push(c); break;
-        case 'H': level.walkers.push({ x: x + 0.5, y: y + 0.35, dir: -1 }); break;
+        case 'H': level.walkers.push({ kind: 'hushling', x: x + 0.5, y: y + 0.35, dir: -1 }); break;
+        case 'T': level.walkers.push({ kind: 'spitter', x: x + 0.5, y: y + 0.35, dir: -1 }); break;
+        case 'W': level.boss = { ...data.boss, x: x + 0.5, y }; break;
         default: {
           if (!isLegend(ch)) throw new Error(`${data.id}: unknown tile '${ch}' at ${x},${y}`);
           if (seen[y * w + x]) break;
@@ -125,11 +131,14 @@ export function parseLevel(data) {
             dx: spec.dx || 0, dy: spec.dy || 0,
             beats: spec.beats || 8, phase: spec.phase || 0,
             hazard: !!spec.hazard,
+            creature: spec.creature || null,
           });
         }
       }
     }
   }
+  // A boss has swallowed the notes. Where they turn up depends on the fight.
+  if (level.boss) level.notes = Array.from({ length: level.boss.hits }, () => ({ x: level.boss.x, y: level.boss.y + 1.2 }));
   if (!level.exit) throw new Error(`${data.id}: no way out`);
   while (level.entry.y < h && level.tiles[level.entry.y * w] === T.SOLID) level.entry.y++;
   return level;

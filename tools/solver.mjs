@@ -7,6 +7,7 @@
  * is a list of key presses that finishes the level — a proof, and a par time.
  */
 import { World, IN, DT, BIG, SMALL } from '../docs/src/sim/world.js';
+import { untilRest } from '../docs/src/sim/boss.js';
 import { T } from '../docs/src/sim/level.js';
 
 const { LEFT, RIGHT, JUMP, SHIFT } = IN;
@@ -92,10 +93,33 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
     if (!f) cache.set(k, f = flood(level, t.x, t.y, doors));
     return f;
   };
-  const timed = level.movers.length > 0 || level.tiles.some((t) => t === T.BEAT_A || t === T.BEAT_B || t === T.PISTON);
+  const timed = level.movers.length > 0 || level.walkers.length > 0 || level.tiles.some((t) => t === T.BEAT_A || t === T.BEAT_B || t === T.PISTON);
 
   // Rough length of the tour still to do: nearest remaining note, then on.
+  // In a fight there is no map to follow. Survive until it rests, be near it
+  // when it does, and pick up what it drops.
+  const fight = (s) => {
+    let left = 0, best = Infinity;
+    for (let i = 0; i < N; i++) {
+      if (s.notes & (1 << i)) continue;
+      left++;
+      const n = s.loose[i];
+      if (n) best = Math.min(best, Math.abs(n.x - s.x) + Math.abs(n.y - s.y));
+    }
+    const owed = N - s.boss.hits;
+    if (best === Infinity) {
+      const b = s.boss, wait = untilRest(world), dx = Math.abs(b.x - s.x), feet = s.y - (s.big ? BIG.hh : SMALL.hh);
+      const over = Math.max(0, b.y + level.boss.h + 0.3 - feet);
+      // Somebody has to wake it up.
+      best = b.mode === 'sleep' ? 250 + dx : 12 + wait * 11 + dx * (wait < 1 ? 0.9 : 0.12) + (wait < 0.6 && !(s.vy < 0 && over === 0) ? over * 0.8 : 0)
+        // Standing on a ledge right above it is close, and no use at all.
+        + (wait < 0.6 && over === 0 && s.ground ? 14 : 0);
+    }
+    return best + owed * 70 + left * 70;
+  };
+
   const hfun = (s) => {
+    if (s.boss && s.notes !== (1 << N) - 1) return fight(s);
     const cx = Math.min(w - 1, Math.max(0, Math.floor(s.x)));
     const cy = Math.min(H - 1, Math.max(0, Math.floor(s.y)));
     const idx = cy * w + cx;
@@ -127,9 +151,78 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
     const q = 3;
     let k = `${Math.round(s.x * q)},${Math.round(s.y * q)},${Math.round(s.vx / 5)},${Math.round(s.vy / 5)},` +
       `${s.big ? 1 : 0}${s.charge ? 1 : 0}${s.slam ? 1 : 0}${s.ground ? 1 : 0}${s.g > 0 ? 1 : 0},${s.notes},${s.doors},${s.graces}`;
+    if (s.boss) k += `,${s.boss.hits}${s.boss.mode[0]}${s.boss.i},${Math.floor(s.boss.t * 7)},${Math.round(s.boss.x)},${s.shots.length}`;
+    else if (s.shots.length) k += `,s${s.shots.length}`;
     if (timed) k += ',' + (Math.floor(tick * DT * level.bpm / 60 * 1) & 15);
     return k;
   };
+
+  /** Every press worth trying from here, as [first step, the rest, fresh jump]. */
+  const choices = (s) => {
+    const canJump = s.ground || s.coyote > 0 || s.wall !== 0 || s.wcoyote > 0;
+    const jumpHeld = (s.prev & JUMP) !== 0, opts = [];
+    for (const d of DIRS) {
+      opts.push([d, d]);
+      if (jumpHeld && s.vy * s.g > 0) opts.push([d | JUMP, d | JUMP]);
+      if (canJump) opts.push([d | JUMP, d | JUMP, true]);
+      opts.push([d | SHIFT, d]);
+      if (jumpHeld && s.vy * s.g > 0) opts.push([d | SHIFT | JUMP, d | JUMP]);
+    }
+    return opts;
+  };
+  /** Play one choice from a snapshot. Null if it ends badly. */
+  const play = (snap, [first, rest, fresh]) => {
+    world.load(snap);
+    // A new press needs the button to have come up first.
+    const lift = ((fresh ? JUMP : 0) | (first & SHIFT)) & world.s.prev;
+    const masks = [];
+    if (lift) masks.push(rest & ~lift);
+    masks.push(first);
+    while (masks.length < hold) masks.push(rest);
+    for (let i = 0; i < masks.length; i++) {
+      world.step(masks[i]);
+      if (world.s.dead > 0) return null;
+      if (world.s.won) { masks.length = i + 1; break; }
+    }
+    return masks;
+  };
+
+  if (level.boss) return brawl();
+
+  /**
+   * Fights are searched by time instead of by distance: at every moment, keep
+   * the most promising futures that are still alive, and drop the rest.
+   */
+  function brawl() {
+    const WIDTH = budget >= 100000 ? 260 : 110;
+    let layer = [{ snap: world.save(), parent: null, seg: null }], expanded = 0;
+    for (let depth = 0; depth < (150 * 120) / hold && layer.length; depth++) {
+      const born = new Map();
+      for (const node of layer) {
+        for (const c of choices(node.snap.s)) {
+          const seg = play(node.snap, c);
+          if (!seg) continue;
+          expanded++;
+          if (world.s.won) return { ok: true, expanded, inputs: trace({ parent: node, seg }), time: world.tick * DT };
+          const k = key(world.s, 0), h = hfun(world.s), was = born.get(k);
+          if (!was || h < was.h) born.set(k, { snap: world.save(), parent: node, seg, h });
+        }
+      }
+      // Spread the bets across the floor: if everyone stands in the best spot,
+      // one landing ends every future at once.
+      const crowd = new Map();
+      layer = [];
+      for (const n of [...born.values()].sort((a, b) => a.h - b.h)) {
+        const spot = Math.floor(n.snap.s.x / 2.5), here = crowd.get(spot) || 0;
+        if (here >= WIDTH / 7) continue;
+        crowd.set(spot, here + 1);
+        layer.push(n);
+        if (layer.length >= WIDTH) break;
+      }
+    }
+    const b = layer[0]?.snap.s;
+    return { ok: false, expanded, stuckAt: b ? { x: +b.x.toFixed(1), notes: b.notes, hits: b.boss.hits, mode: b.boss.mode } : 'no survivors' };
+  }
 
   const open = new Heap();
   const start = { snap: world.save(), f: hfun(world.s) * greed / 9, t: 0, parent: null, input: 0 };
@@ -139,34 +232,9 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
   while (open.size && expanded < budget) {
     const node = open.pop();
     expanded++;
-    const { s } = node.snap;
-    // Only consider presses that would do something from here.
-    const canJump = s.ground || s.coyote > 0 || s.wall !== 0 || s.wcoyote > 0;
-    const jumpHeld = (s.prev & JUMP) !== 0;
-    const opts = [];
-    for (const d of DIRS) {
-      opts.push([d, d]);
-      if (jumpHeld && s.vy * s.g > 0) opts.push([d | JUMP, d | JUMP]);
-      if (canJump) opts.push([d | JUMP, d | JUMP, true]);
-      opts.push([d | SHIFT, d]);
-      if (jumpHeld && s.vy * s.g > 0) opts.push([d | SHIFT | JUMP, d | JUMP]);
-    }
-    for (const [first, rest, fresh] of opts) {
-      world.load(node.snap);
-      // A new press needs the button to have come up first.
-      const lift = ((fresh ? JUMP : 0) | (first & SHIFT)) & world.s.prev;
-      const masks = [];
-      if (lift) masks.push(rest & ~lift);
-      masks.push(first);
-      while (masks.length < hold) masks.push(rest);
-      let dead = false, i = 0;
-      for (; i < masks.length; i++) {
-        world.step(masks[i]);
-        if (world.s.dead > 0) { dead = true; break; }
-        if (world.s.won) { masks.length = i + 1; break; }
-      }
-      if (dead) continue;
-      const seg = masks;
+    for (const c of choices(node.snap.s)) {
+      const seg = play(node.snap, c);
+      if (!seg) continue;
       if (world.s.won) {
         return { ok: true, expanded, inputs: trace({ parent: node, seg }), time: world.tick * DT };
       }
