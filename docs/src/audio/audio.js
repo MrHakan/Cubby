@@ -25,6 +25,8 @@ export class Audio {
     this.rate = 1;
     this.on = new Set();
     this.chain = 0;             // consecutive jumps climb the chord
+    this.tail = null;           // the last level's song, on its way out
+    this.vol = 1;
   }
 
   // -------------------------------------------------------------- plumbing
@@ -94,6 +96,7 @@ export class Audio {
 
   /** Start a level's song from its first beat. */
   song(meta, world, quiet = false) {
+    this.tail = null;
     this.meta = meta;
     this.bpm = meta.bpm;
     this.song_ = compose(meta.world, meta.index + 1);
@@ -103,6 +106,41 @@ export class Audio {
     this.ticks = world.level.tiles.some((t) => t === T.BEAT_A || t === T.BEAT_B || t === T.PISTON) ? world.level.swap : 0;
     this.setProgress(world.notesTaken, world.notesTotal);
     if (this.ctx) this.delay.delayTime.setTargetAtTime((60 / meta.bpm) * 0.75, this.ctx.currentTime, 0.05);
+  }
+
+  /**
+   * On to the next level without stopping. The finished song plays on while
+   * Cubby walks, further away with every bar; the new one waits for the line.
+   */
+  walkOn(meta, world) {
+    let tail = null;
+    if (this.ctx && this.anchor != null) {
+      const six = 60 / this.bpm / 4 / this.rate;
+      tail = {
+        song: this.song_, on: this.on, six, step: this.next, at: this.anchor + this.next * six,
+        from: this.ctx.currentTime, long: 4.2,
+      };
+    }
+    this.song(meta, world);
+    this.tail = tail;
+    if (this.ctx) this.tone.frequency.cancelScheduledValues(this.ctx.currentTime);
+    if (this.ctx) this.tone.frequency.setTargetAtTime(750, this.ctx.currentTime + 0.6, 1.3);
+  }
+
+  _playTail(now) {
+    const k = this.tail;
+    if (k.at < now - 0.02) k.at = now;               // paused on the road
+    while (k.at < now + AHEAD) {
+      const left = 1 - (k.at - k.from) / k.long;
+      if (left <= 0) { this.tail = null; return; }
+      const mine = [this.song_, this.on, this.ticks];
+      this.song_ = k.song; this.on = k.on; this.ticks = 0; this.vol = left ** 1.3;
+      this.playStep(k.step, k.at + (k.step & 1 ? k.song.band.swing * k.six : 0), k.six);
+      [this.song_, this.on, this.ticks] = mine;
+      this.vol = 1;
+      k.step++;
+      k.at += k.six;
+    }
   }
 
   setProgress(have, total) {
@@ -125,6 +163,8 @@ export class Audio {
   frame(world, speed) {
     if (!this.ctx || !this.song_ || speed <= 0 || this.ctx.state !== 'running') { this.anchor = null; return; }
     const now = this.ctx.currentTime;
+    if (this.tail) this._playTail(now);
+    if (!world.s.started) { this.anchor = null; this.next = 0; return; }
     const lag = Math.min(0.06, this.ctx.outputLatency || 0);
     const seen = now - lag - world.time / speed;
     // Follow the simulation gently, unless it has jumped.
@@ -195,6 +235,7 @@ export class Audio {
   _env(t, a, peak, d, sus, len, r, to) {
     const g = this.ctx.createGain(), p = g.gain;
     p.setValueAtTime(0.0001, t);
+    peak *= this.vol;
     p.linearRampToValueAtTime(peak, t + a);
     p.setTargetAtTime(peak * sus, t + a, d);
     p.setTargetAtTime(0.0001, t + Math.max(a, len), r);
@@ -368,7 +409,7 @@ export class Audio {
           [0, 1, 2, 3].forEach((k) => this._chime(t + k * 0.055, c[k] + 12, 0.15, 0.55));
           this._sweep(t, 0.7, 300, 7000, 0.1, 'bandpass', 0.7);
           break;
-        case 'open': [0, 1, 2, 3, 4].forEach((k) => this._chime(t + 0.3 + k * 0.07, c[k % 4] + 12 + (k > 3 ? 12 : 0), 0.14, 0.9)); break;
+        case 'open': this._sweep(t, 0.7, 240, 60, 0.5, 'lowpass', 2); [0, 1, 2, 3, 4].forEach((k) => this._chime(t + 0.3 + k * 0.07, c[k % 4] + 12 + (k > 3 ? 12 : 0), 0.14, 0.9)); break;
         case 'grace': [0, 2, 1, 3, 2, 3].forEach((k, i) => this._chime(t + i * 0.05, c[k] + 24, 0.09, 0.35)); break;
         case 'break': for (let i = 0; i < 4; i++) this._sweep(t + i * 0.03, 0.12, 1500 - i * 240, 200, 0.26); this._kick(t, 0.5, this.sfxGain); break;
         case 'creak': this._sweep(t, 0.05, 3000, 2200, 0.08); break;
@@ -385,6 +426,8 @@ export class Audio {
           break;
         case 'spawn': this.setProgress(world.notesTaken, world.notesTotal); this._blip(t, 300, 640, 0.12, 0.13, 'sine'); break;
         case 'win': {
+          // The blocks come up behind.
+          for (let i = 0; i < 3; i++) { this._kick(t + 0.05 + i * 0.09, 0.5, this.sfxGain); this._sweep(t + 0.05 + i * 0.09, 0.12, 700, 90, 0.2, 'lowpass'); }
           const k = this.song_.band;
           [0, 1, 2, 3].forEach((i) => this._chime(t + i * 0.08, k.root + 12 + k.chords[0][i], 0.17, 1.1));
           this._chime(t + 0.36, k.root + 24 + k.chords[0][0], 0.2, 1.6);

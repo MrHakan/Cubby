@@ -112,7 +112,7 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
       const d = field('g' + i, gr[i], s.doors)[idx];
       if (d < best) best = d;
     }
-    if (left === 0) best = field('gate', level.gate, s.doors)[idx];
+    if (left === 0) best = field('exit', { x: w - 0.5, y: level.exit.y + 0.5 }, s.doors)[idx];
     if (best === Infinity) {
       for (const p of plates) if (!(s.doors & p.bit)) best = Math.min(best, 30 + field('p' + p.bit, p, s.doors)[idx]);
     }

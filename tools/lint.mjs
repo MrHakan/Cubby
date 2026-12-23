@@ -15,13 +15,18 @@ for (const [i, L] of LEVELS.entries()) {
   }
   const stand = (p, what) => { const t = at(Math.floor(p.x), Math.floor(p.y) - 1); if (!firm(t) && t !== T.PLANK) say(L.id, `${what} at ${p.x},${p.y} has no floor`); };
   stand(l.spawn, 'start');
-  stand({ x: l.gate.x, y: l.gate.y - 0.5 }, 'gate');
+  // The way out: floor at the right-hand edge, solid underneath, clear above.
+  const X = w - 1, E = l.exit.y;
+  if (!firm(at(X, E - 1))) say(L.id, 'nothing to stand on at the way out');
+  if (firm(at(X, E)) || firm(at(X, E + 1)) || firm(at(X, E + 2))) say(L.id, 'the way out is walled up');
+  // The way in: a level road, with nothing on it, onto the floor Cubby starts on.
+  for (let x = 0; x < l.entry.len; x++) if (!firm(at(x, l.entry.y - 1)) || at(x, l.entry.y)) say(L.id, `the road in is broken at ${x}`);
+  if (Math.floor(l.spawn.y) !== l.entry.y) say(L.id, `starts at height ${Math.floor(l.spawn.y)} but the road comes in at ${l.entry.y}`);
+  for (let x = l.entry.len; x < l.spawn.x; x++) if (firm(at(x, l.entry.y)) || firm(at(x, l.entry.y + 1))) say(L.id, 'the road in is blocked');
   l.bells.forEach((b) => stand(b, 'bell'));
   l.walkers.forEach((b) => stand(b, 'hushling'));
   if (l.graces.length !== 1) say(L.id, `${l.graces.length} grace notes`);
   if (l.notes.length < 3 || l.notes.length > 5) say(L.id, `${l.notes.length} notes`);
-  const tall = (x, y) => firm(at(x, y));
-  if (tall(Math.floor(l.gate.x), Math.floor(l.gate.y)) || tall(Math.floor(l.gate.x) - 1, Math.floor(l.gate.y))) say(L.id, 'gate is walled in');
 }
 console.log(bad ? `${bad} problems` : `${LEVELS.length} levels clean`);
 process.exit(bad ? 1 : 0);

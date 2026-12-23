@@ -13,8 +13,8 @@
  *   U R L  wind up/right/left   F  gravity orb
  *   P D  plate and its door     Q E  a second pair
  *   *  note       +  grace note      o  shell
- *   @  start      G  gate (stands on this cell)      B  bell (checkpoint)
- *   H  hushling
+ *   @  start      B  bell (checkpoint)      H  hushling
+ *   G  the way out: marks which floor carries on past the right-hand edge
  *
  * Lower-case letters look themselves up in the level's `legend`: a mover (the
  * connected cells become one platform) or a sign.
@@ -73,7 +73,9 @@ export function parseLevel(data) {
     bpm: data.bpm || 112,
     swap: data.swap || 4,
     spawn: { x: 1.5, y: 1.5 },
-    gate: null,
+    startX: 1.9,                 // the clock starts when Cubby passes this
+    entry: { len: data.entry || 0, y: 0 },
+    exit: null,
     notes: [], graces: [], bells: [], flips: [], shells: [], walkers: [],
     movers: [], signs: [],
     chase: data.chase || null,
@@ -90,8 +92,8 @@ export function parseLevel(data) {
       if (CHARS[ch]) { level.tiles[y * w + x] = CHARS[ch]; continue; }
       const c = { x: x + 0.5, y: y + 0.5 };
       switch (ch) {
-        case '@': level.spawn = c; break;
-        case 'G': level.gate = { x: x + 0.5, y: y + 1 }; break;
+        case '@': level.spawn = c; level.startX = c.x + 0.4; break;
+        case 'G': level.exit = { x: w, y }; break;
         case '*': level.notes.push(c); break;
         case '+': level.graces.push(c); break;
         case 'B': level.bells.push({ x: x + 0.5, y: y + 0.5 }); break;
@@ -128,6 +130,7 @@ export function parseLevel(data) {
       }
     }
   }
-  if (!level.gate) throw new Error(`${data.id}: no gate`);
+  if (!level.exit) throw new Error(`${data.id}: no way out`);
+  while (level.entry.y < h && level.tiles[level.entry.y * w] === T.SOLID) level.entry.y++;
   return level;
 }

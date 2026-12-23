@@ -9,6 +9,7 @@ import world2 from './world2.js';
 import world3 from './world3.js';
 import world4 from './world4.js';
 import world5 from './world5.js';
+import { TITLE } from './title.js';
 
 export const WORLDS = [
   { name: 'Morning Side', note: 'Learn to be two sizes at once', bpm: 104, levels: world1 },
@@ -27,7 +28,22 @@ WORLDS.forEach((world, w) => {
   });
 });
 
+/**
+ * Levels are joined by a road. It belongs to the level it leads to, starts at
+ * the height the last one ended, and is long enough that by the time you reach
+ * the first jump, the place you came from has left the screen.
+ */
+export const ROAD = 30;
+
 const parsed = [];
 export function getLevel(index) {
-  return (parsed[index] ||= parseLevel(LEVELS[index]));
+  if (parsed[index]) return parsed[index];
+  const data = LEVELS[index];
+  const { entry } = parseLevel(data);
+  // What the road leads away from, so the ground can change from one to the other.
+  const last = index > 0 ? LEVELS[index - 1] : TITLE;
+  const before = { world: last.world, exit: parseLevel(last).exit.y };
+  const road = Array.from({ length: entry.y }, () => '#'.repeat(ROAD)).join('\n');
+  const chase = data.chase && { ...data.chase, trigger: data.chase.trigger + ROAD, start: data.chase.start + ROAD };
+  return (parsed[index] = parseLevel({ ...data, before, chase, entry: ROAD, rooms: [road, ...data.rooms] }));
 }

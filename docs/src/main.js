@@ -33,7 +33,7 @@ const game = new Game({ stage, renderer, input, audio, save });
 
 // ------------------------------------------------------------------ screens
 
-const SCREENS = ['title', 'levels', 'pause', 'win', 'end', 'outfits', 'settings'];
+const SCREENS = ['title', 'levels', 'pause', 'end', 'outfits', 'settings'];
 let screen = null;
 const trail = [];              // where Back goes
 
@@ -44,6 +44,7 @@ function show(name, { back = false } = {}) {
   for (const s of SCREENS) $(`#s-${s}`).hidden = s !== name;
   const playing = name === null;
   document.body.classList.toggle('on-title', name === 'title');
+  $('#s-title').style.opacity = 1;
   $('#hud').hidden = !playing;
   $('#touch').hidden = !((playing || name === 'title') && input.device === 'touch');
   if (!playing) $('#card').hidden = true;
@@ -89,7 +90,7 @@ function wipe(change) {
 function goTitle() { wipe(() => { game.title(save.cleared > 0); show('title'); }); }
 
 function play(index) {
-  wipe(() => { game.load(index); show(null); });
+  wipe(() => { walkedIn = false; game.load(index); show(null); });
 }
 
 // -------------------------------------------------------------------- title
@@ -237,11 +238,23 @@ function card() {
   c.hidden = false;
 }
 
-game.on.level = () => { if (game.mode === 'play') { fillSlots(); card(); } };
+let walkedIn = false;            // the card waits for the start line when Cubby is on foot
+game.first = nextIndex;
+game.on.level = () => {
+  if (game.mode !== 'play') return;
+  fillSlots();
+  if (walkedIn) $('#card').hidden = true; else card();
+};
+game.on.begin = () => { if (walkedIn) card(); walkedIn = false; };
 game.on.note = () => { if (game.mode === 'play') fillSlots(); };
-game.on.through = () => { if (screen === 'title') ACTIONS.play(); };
 let shown = '';
 game.on.frame = () => {
+  if (screen === 'title') {
+    // Run off the end of the name and the menu lets you go.
+    const x = game.world.s.x, o = Math.min(1, Math.max(0, 1 - (x - 41) / 7));
+    $('#s-title').style.opacity = o;
+    return;
+  }
   if (screen !== null || game.mode !== 'play') return;
   const t = clock(game.world.time).slice(0, -1);
   if (t !== shown) { $('#clock').textContent = t; shown = t; }
@@ -249,39 +262,37 @@ game.on.frame = () => {
 
 // ----------------------------------------------------------------- results
 
-game.on.win = (g, r) => {
+game.on.through = (g, r) => {
+  walkedIn = true;
+  if (!r) { show(null); return; }
+  // How it went, hung over the road to be read on the way past.
+  stage.post(12.5, game.world.level.entry.y + 5.6, results(r));
+};
+
+game.on.end = (g, r) => {
   fillSlots();
-  const token = g.world;
-  setTimeout(() => {
-    if (game.world !== token) return;
-    if (r.last) { fillEnd(); show('end'); return; }
-    fillWin(r);
-    show('win');
-  }, 1050);
+  setTimeout(() => { if (game.mode === 'won' && screen === null) { fillEnd(r); show('end'); } }, 1500);
 };
 
 function mark(icon, colour, got, title, line) {
-  const li = el('li', { className: got ? 'got' : '' }, el('i', { innerHTML: ICON[icon] }), el('span', {}, el('b', { textContent: title }), ` ${line}`));
+  const li = el('li', { className: got ? 'got' : '' }, el('i', { innerHTML: ICON[icon] }), el('span', {}, el('b', { textContent: title }), line ? ` ${line}` : ''));
   li.style.setProperty('--c', `var(${colour})`);
   return li;
 }
 
-function fillWin(r) {
-  $('#win-name').textContent = game.meta.title;
-  const items = [
-    mark('clock', '--note', r.par != null && r.time <= r.par && !r.assisted, clock(r.time), `par ${clock(r.par)}`),
-    mark('grace', '--grace', r.grace, 'Grace note', r.grace ? 'found' : 'still hidden'),
-    mark('clean', '--gate', r.deaths === 0, r.deaths === 0 ? 'No deaths' : `${r.deaths} death${r.deaths > 1 ? 's' : ''}`, ''),
-  ];
-  items.forEach((li, i) => li.style.setProperty('--i', i));
-  $('#marks').replaceChildren(...items);
+function results(r) {
   let line = '';
-  if (r.assisted) line = 'Played slowed down, so the time isn\u2019t kept.';
-  else if (r.news.best && r.news.was != null) line = `${(r.news.was - r.time).toFixed(2)} s faster than your best.`;
+  if (r.assisted) line = 'Played slowed down, so the time isn\u2019t kept';
+  else if (r.news.best && r.news.was != null) line = `${(r.news.was - r.time).toFixed(2)} s faster than your best`;
   const coat = r.news.grace && COATS.find((c) => c.need === save.graces);
-  if (coat) line = `New outfit: ${coat.name}.`;
-  $('#win-line').textContent = line;
-  $('#win-line').hidden = !line;
+  if (coat) line = `New outfit: ${coat.name}`;
+  return el('div', { className: 'result' },
+    el('strong', { textContent: r.meta.title }),
+    el('ul', {},
+      mark('clock', '--note', r.par != null && r.time <= r.par && !r.assisted, clock(r.time), `par ${clock(r.par)}`),
+      mark('grace', '--grace', r.grace, r.grace ? 'Grace note' : 'Grace note missed'),
+      mark('clean', '--gate', r.deaths === 0, r.deaths === 0 ? 'No deaths' : `${r.deaths} death${r.deaths > 1 ? 's' : ''}`)),
+    ...(line ? [el('p', { textContent: line })] : []));
 }
 
 function fillEnd() {
@@ -293,6 +304,8 @@ function fillEnd() {
 
 // ----------------------------------------------------------------- actions
 
+function restart() { walkedIn = false; game.restart(); }
+
 const ACTIONS = {
   play() { if (save.cleared >= LEVELS.length) show('levels'); else play(nextIndex()); },
   levels() { show('levels'); },
@@ -301,8 +314,7 @@ const ACTIONS = {
   back() { audio.ui('back'); back(); },
   pause() { if (game.pause()) { $('#pause-name').textContent = `${game.meta.id} ${game.meta.title}`; show('pause'); } },
   resume() { show(null); game.resume(); },
-  restart() { game.restart(); show(null); },
-  next() { play(Math.min(game.index + 1, LEVELS.length - 1)); },
+  restart() { restart(); show(null); },
   title() { goTitle(); },
   wipe() {
     const b = $('[data-do="wipe"]');
@@ -362,7 +374,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && !e.repeat) { mute(); return; }
   if (screen === null) {
     if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) ACTIONS.pause();
-    else if (e.code === 'KeyR' && !e.repeat && game.mode === 'play') game.restart();
+    else if (e.code === 'KeyR' && !e.repeat && game.mode === 'play') restart();
     return;
   }
   if (e.code === 'Escape' && !e.repeat) {

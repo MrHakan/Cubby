@@ -1,8 +1,13 @@
 /**
  * The stage: turns a running simulation into a picture.
  *
+ * Up to three levels stand on it side by side: the one being played, the one
+ * Cubby came from, and the one the road leads to. The current level is always
+ * at the origin. When Cubby walks out of it everything shifts over by one, in
+ * a single frame and without a pixel moving.
+ *
  * It owns the camera, the paint, the particles and every moving block. It
- * reads the world and listens to its events; it never changes either.
+ * reads the worlds and listens to their events; it never changes them.
  */
 import { T } from '../sim/level.js';
 import { BIG, SMALL, DT } from '../sim/world.js';
@@ -25,82 +30,90 @@ const RELEASE = {
   6: [[1], [2], [], [3], [0], []],
 };
 
-export class Stage {
-  constructor(renderer, labelHost) {
-    this.r = renderer;
-    this.host = labelHost;
-    this.block = new Batch(1500);
-    this.fine = new Batch(80);
-    this.spike = new Batch(300);
-    this.cubby = new CubbyView();
-    this.setCoat('blue');
-    this.particles = Array.from({ length: MAX_PARTICLES }, () => ({ life: 0 }));
-    this.cursor = 0;
-    this.time = 0;
-    this.shakeOn = true;
-    this.calm = false;              // reduced motion
-    this.cam = { x: 0, y: 0, lx: 0, ly: 0, zoom: 1, shake: 0 };
-    this.paint = new Float32Array(12);
-    this.paintOrigin = Array.from({ length: 4 }, () => [0, 0]);
-    this.paintOn = [false, false, false, false];   // 0 sky, 1..3 groups
-    this.view = {
-      eye: [0, 0, 0], at: [0, 0], fov: FOV, theme: null, dist: 30, viewH: 15, time: 0,
-      paint: this.paint, skyPaint: new Float32Array(3), lightN: 0, ripple: [0, 0, 0, 0], hush: [0, 0, 0, 0],
-    };
-    this.labels = [];
-  }
-
-  setCoat(id) {
-    const c = COATS.find((k) => k.id === id) || COATS[0];
-    this.coat = c;
-    this.cubby.setCoat({ body: rgb(c.body), small: rgb(c.small), belly: rgb(c.belly), ears: c.ears ? rgb(c.ears) : null, plain: !!c.plain });
-  }
-
-  // --------------------------------------------------------------- loading
-
-  load(level, world, { fresh = true } = {}) {
-    const same = this.level === level;
+/** One level on the stage: its blocks, its paint, and everything mid-motion. */
+class Place {
+  constructor(stage, level, world, scenery) {
+    this.stage = stage;
     this.level = level;
     this.theme = THEMES[level.world] || THEMES[0];
-    if (level.data.sink) this.theme = { ...this.theme, pit: [-level.data.sink + 14, -level.data.sink] };
-    if (!same) {
-      const t0 = performance.now();
-      const d = buildDiorama(level, this.theme);
-      this.lamps = d.lamps;
-      this.r.layer('far', 'block', d.far, { cast: false });
-      this.r.layer('near', 'block', d.near, { sliced: true });
-      this.r.layer('thorns', 'spike', d.thorns, { sliced: true });
-      this.r.setOcclusion(d.occ, level.w, level.h);
-      this.buildMs = performance.now() - t0;
-      this._index(level);
-      this._labels(level);
-    }
-    this.cubby.reset(world.s);
+    this.x = 0; this.y = 0;
+    this.lamps = scenery.lamps;
+    this.scenery = scenery;
+    this.block = new Batch(400);
+    this.spike = new Batch(120);
+
+    const r = stage.r, g = this.g = r.group();
+    r.layer(g, 'far', 'block', scenery.far, { cast: false, sliced: true, wide: true });
+    r.layer(g, 'near', 'block', scenery.near, { sliced: true });
+    r.layer(g, 'thorns', 'spike', scenery.thorns, { sliced: true });
+    r.setOcclusion(g, scenery.occ, level.w, level.h);
+    const sink = level.data.sink;
+    g.pit = sink ? [14 - sink, -sink, 0, 0] : [this.theme.pit[0], this.theme.pit[1], 0, 0];
+    g.carry = [3, Math.max(4, level.entry.len - 5), 0];
+
+    this.sky = new Float32Array(3);
+    this.paintOn = [false, false, false, false];     // 0 sky, 1..3 groups
+    this._index();
+    this._labels();
+    this.wall = 1;                                   // blocks behind the way in
+    this.reset(world);
+  }
+
+  /** Back to how the level is found. */
+  reset(world) {
+    this.world = world;
     this.spr = new Map();
-    this.swing = level.bells.map(() => 0);
+    this.swing = this.level.bells.map(() => 0);
     this.fade = new Float32Array(world.dynCells.length);
     this.doorT = [0, 0];
     this.swapT = world.swapPhase();
-    this.shutter = 0;
-    this.gust = 0;
-    this.ripple = 0;
-    this.rippleAt = [0, 0];
-    this.winT = 0;
-    for (const p of this.particles) p.life = 0;
-    if (fresh) {
-      this.paintOn.fill(false);
-      this.paint.fill(0);
-      this.view.skyPaint.fill(0);
+    this.sunk = 0;                                   // blocks in front of the way out
+    this.paintOn.fill(false);
+    this.g.paint.fill(0);
+    this.sky.fill(0);
+  }
+
+  /** Show what lies past an end that has no neighbour. */
+  edge(side) {
+    const p = this.scenery[side];
+    this.stage.r.layer(this.g, `${side}Far`, 'block', p.far, { cast: false, sliced: true, wide: true });
+    this.stage.r.layer(this.g, `${side}Near`, 'block', p.near, { sliced: true });
+  }
+
+  /** Stand this level at an offset from the current one. */
+  at(x, y) { this.x = this.g.x = x; this.y = this.g.y = y; }
+
+  /** Line up with the level whose way out leads here. */
+  follow(from) {
+    const drop = from.level.exit.y - this.level.entry.y;
+    this.at(from.x + from.level.w, from.y + drop);
+    this.g.pit[2] = drop;
+    this.g.pit[3] = this.level.entry.len;
+  }
+
+  release() {
+    this.stage.r.release(this.g);
+    for (const l of this.labels) l.el.remove();
+  }
+
+  paintOf(g) { return g === 0 ? this.sky : this.g.paint.subarray((g - 1) * 3, g * 3); }
+
+  paintAll(on = true) {
+    this.paintOn.fill(on);
+    for (let g = 0; g < 4; g++) this.paintOf(g)[2] = on ? 500 : 0;
+  }
+
+  spread(dt) {
+    for (let g = 0; g < 4; g++) {
+      const o = this.paintOf(g);
+      if (this.paintOn[g]) o[2] = Math.min(600, o[2] + (13 + o[2] * 1.5) * dt);
+      else if (o[2] > 0) { o[2] = Math.min(o[2], 34); o[2] = Math.max(0, o[2] - 70 * dt); }
     }
-    const s = world.s;
-    this.cam.x = s.x; this.cam.y = s.y + 1.5; this.cam.lx = 2; this.cam.ly = 0; this.cam.shake = 0;
-    this.cam.zoom = this.calm ? 1 : 0.82;
-    this.intro = 1;
-    this._camera(0, s, s.x, s.y, true);
   }
 
   /** Cells with moving parts, gathered once. */
-  _index(level) {
+  _index() {
+    const { level } = this;
     const pickCells = (...types) => {
       const out = [];
       level.tiles.forEach((t, i) => { if (types.includes(t)) out.push({ x: i % level.w, y: (i / level.w) | 0, t, i }); });
@@ -116,21 +129,139 @@ export class Stage {
     };
   }
 
-  _labels(level) {
-    for (const l of this.labels) l.el.remove();
-    this.labels = level.signs.map((g) => {
+  _labels() {
+    this.labels = this.level.signs.map((g) => {
       const el = document.createElement('div');
       el.className = 'sign';
-      this.host.append(el);
+      this.stage.host.append(el);
       return { ...g, el, show: 0 };
     });
+  }
+}
+
+/** Everything about the light, part way from one place to the next. */
+function blend(a, b, t) {
+  if (t <= 0 || a === b) return a;
+  if (t >= 1) return b;
+  const out = { ...b };
+  for (const k of ['sunCol', 'ambUp', 'ambDown', 'sky', 'glowCol', 'primer', 'primerSky', 'edge', 'fog']) {
+    out[k] = Float32Array.from(b[k], (v, i) => lerp(a[k][i], v, t));
+  }
+  for (const k of ['sunDir', 'glowDir']) {
+    const v = [0, 1, 2].map((i) => lerp(a[k][i], b[k][i], t)), l = Math.hypot(...v);
+    out[k] = v.map((c) => c / l);
+  }
+  for (const k of ['bloom', 'vignette', 'exposure', 'stars', 'night']) out[k] = lerp(a[k] || 0, b[k] || 0, t);
+  return out;
+}
+
+export class Stage {
+  constructor(renderer, labelHost) {
+    this.r = renderer;
+    this.host = labelHost;
+    this.fine = new Batch(80);
+    this.fx = new Batch(700);
+    this.front = renderer.group();      // Cubby and the particles
+    this.cubby = new CubbyView();
+    this.setCoat('blue');
+    this.particles = Array.from({ length: MAX_PARTICLES }, () => ({ life: 0 }));
+    this.cursor = 0;
+    this.time = 0;
+    this.shakeOn = true;
+    this.calm = false;                  // reduced motion
+    this.cam = { x: 0, y: 0, lx: 0, ly: 0, zoom: 1, shake: 0, viewH: 0, min: -Infinity };
+    /** The current level, its neighbours, and nothing else. */
+    this.cur = this.back = this.next = null;
+    this.view = {
+      eye: [0, 0, 0], at: [0, 0], fov: FOV, theme: null, dist: 30, viewH: 15, time: 0,
+      skyPaint: new Float32Array(3), skyBack: [0, 0, 0, 0], origin: [0, 0], lightN: 0, ripple: [0, 0, 0, 0], hush: [0, 0, 0, 0],
+    };
+  }
+
+  setCoat(id) {
+    const c = COATS.find((k) => k.id === id) || COATS[0];
+    this.coat = c;
+    this.cubby.setCoat({ body: rgb(c.body), small: rgb(c.small), belly: rgb(c.belly), ears: c.ears ? rgb(c.ears) : null, plain: !!c.plain });
+  }
+
+  // --------------------------------------------------------------- staging
+
+  /** Clear the stage and set up one level. */
+  begin(level, world, scenery = buildDiorama(level)) {
+    for (const p of [this.cur, this.back, this.next]) p?.release();
+    this.back = this.next = null;
+    this.cur = new Place(this, level, world, scenery);
+    this.cur.edge('left');
+    this.view.origin = [0, 0];
     this.relabel();
+    this._settle(world);
+  }
+
+  /** Same level, from the top. The neighbours stay where they are. */
+  restart(world) {
+    this.cur.reset(world);
+    this._settle(world);
+  }
+
+  _settle(world) {
+    const s = world.s, c = this.cam;
+    this.cubby.reset(s);
+    this.gust = 0;
+    this.ripple = 0;
+    this.rippleAt = [0, 0];
+    this.winT = 0;
+    for (const p of this.particles) p.life = 0;
+    c.lx = 2; c.ly = 0; c.shake = 0; c.viewH = 0;
+    c.zoom = this.calm ? 1 : 0.82;
+    c.min = -Infinity;
+    this._camera(0, s, s.x, s.y, true);
+  }
+
+  /** Put up the level at the end of the road. */
+  attach(level, world, scenery = buildDiorama(level)) {
+    this.next?.release();
+    this.next = new Place(this, level, world, scenery);
+    this.next.follow(this.cur);
+    this.next.wall = 0;                              // it rises once Cubby is through
+    this.relabel();
+  }
+
+  /** There is nothing after this one. */
+  close() { this.cur.edge('right'); }
+
+  /** Cubby has walked out of one level and into the next. */
+  advance() {
+    this.back?.release();
+    const from = this.back = this.cur, to = this.cur = this.next;
+    this.next = null;
+    const dx = to.x - from.x, dy = to.y - from.y;
+    from.at(-dx, -dy);
+    to.at(0, 0);
+    to.wall = 0;
+    const c = this.cam;
+    c.x -= dx; c.y -= dy;
+    c.min = c.x;
+    this.rippleAt[0] -= dx; this.rippleAt[1] -= dy;
+    this.view.origin[0] += dx; this.view.origin[1] += dy;
+    for (const p of this.particles) { p.x -= dx; p.y -= dy; if (p.home) p.life = 0; }
+    this.winT = 0;
+    this.shake(0.22);
+    const y = to.level.entry.y;
+    for (let i = 0; i < 3; i++) this.puff(-0.5 - i * 0.5, y, 6, 1, 0, 4);
+  }
+
+  /** Hang something in the current level, to be read in passing. */
+  post(x, y, el) {
+    el.classList.add('sign');
+    this.host.append(el);
+    this.cur.labels.push({ x, y, el, show: 0, fixed: true });
   }
 
   /** Signs name the buttons you are actually using. */
   relabel(names = this.names || { move: '← →', jump: 'Space', shift: 'Shift' }) {
     this.names = names;
-    for (const l of this.labels || []) {
+    for (const l of [this.cur, this.next].flatMap((p) => p?.labels || [])) {
+      if (l.fixed) continue;
       l.el.replaceChildren(...l.text.split(/(\{\w+\})/).filter(Boolean).map((part) => {
         const m = part.match(/^\{(\w+)\}$/);
         if (!m) return document.createTextNode(part);
@@ -163,9 +294,9 @@ export class Stage {
           break;
         case 'bonk': this.cubby.kick(3); this.shake(0.08); break;
         case 'bump': this.cubby.kick(-3); break;
-        case 'spring': this.spr.set(e.cell, 1); this.cubby.kick(8); this.ringOut(e.x, e.y, KEY.spring, e.hard ? 18 : 10, e.hard ? 9 : 6); if (e.hard) this.shake(0.25); break;
+        case 'spring': this.cur.spr.set(e.cell, 1); this.cubby.kick(8); this.ringOut(e.x, e.y, KEY.spring, e.hard ? 18 : 10, e.hard ? 9 : 6); if (e.hard) this.shake(0.25); break;
         case 'note': this._note(e, world); break;
-        case 'open': this.ringOut(e.x, e.y, KEY.gateGlow, 26, 9); break;
+        case 'open': this.shake(0.3); break;
         case 'grace': this.burst(e.x, e.y, 26, 8, [KEY.grace, KEY.white], { glow: 1 }); this.shake(0.15); this.cubby.flash = 1; break;
         case 'break':
           for (const c of e.cells) this.rubble((c % world.w) + 0.5, ((c / world.w) | 0) + 0.5, 6);
@@ -177,7 +308,7 @@ export class Stage {
         case 'shell': this.shellIn(s); this.cubby.flash = 1; this.ringOut(e.x, e.y, KEY.cubbySmall, 16, 6); break;
         case 'flip': this.ringOut(e.x, e.y, KEY.flip, 22, 8); this.shake(0.2); this.cubby.kick(6); break;
         case 'plate': this.shake(0.25); this.ringOut(e.x, e.y, e.door === 1 ? KEY.plate : KEY.plate2, 14, 6); break;
-        case 'bell': this.swing[e.index] = 1; this.ringOut(e.x, e.y + 0.7, KEY.brass, 18, 6); break;
+        case 'bell': this.cur.swing[e.index] = 1; this.ringOut(e.x, e.y + 0.7, KEY.brass, 18, 6); break;
         case 'chase': this.shake(0.8); break;
         case 'die':
           this.burst(e.x, e.y, 26, 9, [this.cubby.coat.body, this.cubby.coat.small, this.cubby.coat.belly], {});
@@ -185,7 +316,7 @@ export class Stage {
           this.shake(0.55);
           break;
         case 'spawn': this.cubby.reset(s); this.cubby.kick(8); this.shellIn(s); this._repaint(world); break;
-        case 'win': this.winT = 0.0001; this.cubby.cheer = 9; this.burst(e.x, e.y + 0.6, 46, 11, [KEY.note, KEY.grace, KEY.gateGlow, KEY.cubbySmall, KEY.white], { glow: 0.5 }); this.shake(0.25); break;
+        case 'win': this.burst(e.x, e.y + 0.8, 40, 11, [KEY.note, KEY.grace, KEY.gateGlow, KEY.cubbySmall, KEY.white], { glow: 0.5 }); break;
         default: break;
       }
     }
@@ -195,7 +326,7 @@ export class Stage {
     const steps = RELEASE[world.notesTotal] || RELEASE[5];
     for (const g of steps[Math.min(e.count, steps.length) - 1] || []) this._release(g, e.x, e.y);
     // However many notes there are, the last one finishes the picture.
-    if (e.count === e.total) for (let g = 0; g < 4; g++) if (!this.paintOn[g]) this._release(g, e.x, e.y);
+    if (e.count === e.total) for (let g = 0; g < 4; g++) if (!this.cur.paintOn[g]) this._release(g, e.x, e.y);
     this.burst(e.x, e.y, 24, 8, [KEY.note, KEY.white, KEY.note], { glow: 1.4 });
     this.ringOut(e.x, e.y, KEY.note, 20, 10);
     this.ripple = 1; this.rippleAt = [e.x, e.y];
@@ -204,9 +335,9 @@ export class Stage {
   }
 
   _release(g, x, y) {
-    if (this.paintOn[g]) return;
-    this.paintOn[g] = true;
-    const o = g === 0 ? this.view.skyPaint : this.paint.subarray((g - 1) * 3, g * 3);
+    if (this.cur.paintOn[g]) return;
+    this.cur.paintOn[g] = true;
+    const o = this.cur.paintOf(g);
     o[0] = x; o[1] = y; o[2] = 0.5;
   }
 
@@ -215,15 +346,14 @@ export class Stage {
     const steps = RELEASE[world.notesTotal] || RELEASE[5];
     const have = new Set();
     for (let k = 0; k < world.notesTaken; k++) for (const g of steps[k] || []) have.add(g);
-    for (let g = 0; g < 4; g++) this.paintOn[g] = have.has(g) || world.open;
+    for (let g = 0; g < 4; g++) this.cur.paintOn[g] = have.has(g) || world.open;
   }
 
   /** Everything in colour, at once. For the title and for finished levels. */
-  paintAll(on = true) {
-    this.paintOn.fill(on);
-    for (let g = 0; g < 3; g++) this.paint[g * 3 + 2] = on ? 500 : 0;
-    this.view.skyPaint[2] = on ? 500 : 0;
-  }
+  paintAll(on = true) { this.cur.paintAll(on); }
+
+  /** The last level is done: stay and celebrate. */
+  cheer() { this.cubby.cheer = 9; }
 
   shake(k) { if (this.shakeOn && !this.calm) this.cam.shake = Math.min(1, this.cam.shake + k); }
 
@@ -257,7 +387,7 @@ export class Stage {
   }
 
   puff(x, y, n, g, side = 0, speed = 3) {
-    const c = mixc(rgb(this.theme.top[0]), KEY.white, 0.55);
+    const c = mixc(rgb(this.cur.theme.top[0]), KEY.white, 0.55);
     for (let i = 0; i < n; i++) {
       const p = this._p(), d = side || (i % 2 ? 1 : -1);
       p.x = x + (Math.random() - 0.5) * 0.5; p.y = y; p.z = -0.4 + Math.random() * 0.8;
@@ -293,7 +423,7 @@ export class Stage {
       const p = this._p();
       p.x = x + (Math.random() - 0.5) * 0.7; p.y = y + (Math.random() - 0.5) * 0.7; p.z = -0.6 + Math.random();
       p.vx = (Math.random() - 0.5) * 9; p.vy = Math.random() * 7; p.vz = Math.random() * 5;
-      p.max = p.life = 0.6 + Math.random() * 0.4; p.size = 0.1 + Math.random() * 0.15; p.col = rgb(this.theme.crack[i % 2]); p.grav = 26; p.drag = 0.6;
+      p.max = p.life = 0.6 + Math.random() * 0.4; p.size = 0.1 + Math.random() * 0.15; p.col = rgb(this.cur.theme.crack[i % 2]); p.grav = 26; p.drag = 0.6;
     }
   }
 
@@ -312,59 +442,66 @@ export class Stage {
     const b = s.big ? BIG : SMALL;
     this.cubby.update(dt, s);
 
-    // --- paint
-    for (let g = 0; g < 4; g++) {
-      const o = g === 0 ? this.view.skyPaint : this.paint.subarray((g - 1) * 3, g * 3);
-      if (this.paintOn[g]) o[2] = Math.min(600, o[2] + (13 + o[2] * 1.5) * dt);
-      else if (o[2] > 0) { o[2] = Math.min(o[2], 34); o[2] = Math.max(0, o[2] - 70 * dt); }
-    }
+    const { cur, back, next } = this, places = [cur, back, next].filter(Boolean);
+    for (const p of places) p.spread(dt);
     this.ripple = Math.max(0, this.ripple - dt * 1.1);
+    // The song being whole spills over onto the road ahead.
+    if (next) next.g.carry[2] = damp(next.g.carry[2], world.open ? 1 : 0, 2.2, dt);
+    if (back) cur.g.carry[2] = damp(cur.g.carry[2], 1, 2.2, dt);
 
     this._camera(dt, s, px, py, false, camera);
 
-    const B = this.block, F = this.fine, K = this.spike;
-    B.clear(); F.clear(); K.clear();
+    const F = this.fine, X = this.fx;
+    F.clear(); X.clear();
     const halfW = this.view.viewH * 0.5 * this.r.aspect + 3;
     const vx0 = this.cam.x - halfW, vx1 = this.cam.x + halfW;
-    const seen = (x) => x > vx0 && x < vx1;
 
     this.lightN = 0;
-    this._movers(B, K, world, alpha, seen);
-    this._blocks(B, K, world, dt, seen);
-    this._pickups(B, K, world, seen);
-    this._gate(B, world, dt);
-    this._walkers(B, world, alpha, seen);
-    if (s.chase && s.chase.on) this._hush(B, world);
-    this._wind(dt, seen);
-    if (ghost) this._ghost(B, ghost);
-
-    if (s.dead <= 0) {
-      const win = this.winT;
-      if (win === 0) this.cubby.draw(F, px, py, s, b.hh);
-      else {
-        this.winT += dt;
-        const k = smooth((win - 0.7) / 0.5);
-        if (k < 1) this.cubby.draw(F, lerp(px, this.level.gate.x, smooth(win * 3)), py + k * 0.4, { ...s, ground: true, vx: 0 }, b.hh * (1 - k * 0.6));
+    if (s.dead <= 0) this._light(px, py + 0.2, 1.5, 4.5, scalec(this.cubby.coat.small, 0.12 + (this._theme().night || 0) * 0.75));
+    for (const p of places) {
+      const B = p.block, K = p.spike;
+      B.clear(); K.clear();
+      const seen = (x) => x + p.x > vx0 && x + p.x < vx1;
+      this.ox = p.x; this.oy = p.y;
+      p.sunk = clamp(p.sunk + (p.world.open ? dt * 1.5 : -dt * 3), 0, 1);
+      if (p === cur) p.wall = Math.min(1, p.wall + dt * 2.6);
+      if (seen(-2) || seen(p.level.w) || (p.x < vx0 && p.x + p.level.w > vx1)) {
+        this._movers(p, B, K, p === cur ? alpha : 1, seen);
+        this._blocks(p, B, K, dt, seen);
+        this._pickups(p, B, K, seen);
+        this._walls(p, B, seen);
+        this._walkers(p, B, seen);
+        if (p === cur) {
+          if (s.chase && s.chase.on) this._hush(B, world);
+          if (ghost) this._ghost(B, ghost);
+        }
+        this._wind(p, dt, seen);
+        const night = p.theme.night || 0;
+        if (night) {
+          const on = p.paintOn[2] ? 1 : 0.15;
+          for (const l of p.lamps) if (seen(l.x) && this.lightN < 10) this._light(l.x, l.y, l.z, l.radius, scalec(l.col, on));
+        }
       }
+      this.r.layer(p.g, 'dyn', 'block', B, { dynamic: true });
+      this.r.layer(p.g, 'spikes', 'spike', K, { dynamic: true });
     }
-    this._drawParticles(B, dt);
+    this.ox = this.oy = 0;
 
-    // --- lights: notes first, then lamps nearest the camera
-    const L = this.level, th = this.theme, night = th.night || 0;
-    if (s.dead <= 0) this._light(px, py + 0.2, 1.5, 4.5, scalec(this.cubby.coat.small, 0.12 + night * 0.75));
-    if (night) {
-      const on = this.paintOn[2] ? 1 : 0.15;
-      for (const l of this.lamps) if (seen(l.x) && this.lightN < 10) this._light(l.x, l.y, l.z, l.radius, scalec(l.col, on));
-    }
+    if (s.dead <= 0) this.cubby.draw(F, px, py, s, b.hh);
+    this._drawParticles(X, dt);
+    this.front.paint = cur.g.paint;
+    this.front.carry = cur.g.carry;
+    this.front.pit = cur.g.pit;
+    this.r.layer(this.front, 'cubby', 'fine', F, { dynamic: true });
+    this.r.layer(this.front, 'fx', 'block', X, { dynamic: true });
 
-    this.r.layer('dyn', 'block', B, { dynamic: true });
-    this.r.layer('cubby', 'fine', F, { dynamic: true });
-    this.r.layer('spikes', 'spike', K, { dynamic: true });
-
-    const v = this.view;
+    const v = this.view, th = this._theme();
     v.theme = th; v.time = t; v.lightN = this.lightN;
+    v.skyPaint = cur.sky;
+    if (back) v.skyBack = [back.sky[0] + back.x, back.sky[1] + back.y, back.sky[2], 1 - this._along()];
+    else v.skyBack[3] = 0;
     v.gust = Math.sin(t * 0.7) * 0.02;
-    v.saturation = world.open || this.paintOn.every(Boolean) ? 1.1 : 1.02;
+    v.saturation = lerp(1.02, 1.1, Math.max(back ? v.skyBack[3] * Math.min(1, back.sky[2] / 60) : 0, cur.paintOn.every(Boolean) ? Math.min(1, cur.sky[2] / 60) : 0));
     if (this.ripple > 0 && !this.calm) {
       const q = this.r.project(this.rippleAt[0], this.rippleAt[1]);
       v.ripple[0] = q[0] / this.r.canvas.clientWidth; v.ripple[1] = 1 - q[1] / this.r.canvas.clientHeight;
@@ -372,33 +509,45 @@ export class Stage {
     } else v.ripple[3] = 0;
     v.hush[0] = s.chase ? s.chase.x : 0; v.hush[1] = s.chase && s.chase.on ? 1 : 0; v.hush[2] = t;
     this.r.render(v);
-    this._placeLabels(px, py, dt);
-    void L;
+    for (const p of places) this._placeLabels(p, px, py, dt);
   }
+
+  /** How far along the road in the view is, 0 to 1. The day moves on with it. */
+  _along() {
+    const len = this.cur.level.entry.len;
+    return this.back ? smooth((this.cam.x - 6) / (len - 8)) : 1;
+  }
+
+  _theme() { return this.back ? blend(this.back.theme, this.cur.theme, this._along()) : this.cur.theme; }
 
   _light(x, y, z, radius, col) {
     if (this.lightN >= 10) return;
     const i = this.lightN++;
-    this.r.lights.set([x, y, z, radius], i * 4);
+    this.r.lights.set([x + this.ox, y + this.oy, z, radius], i * 4);
     this.r.lightCols.set(col, i * 3);
   }
 
   _camera(dt, s, px, py, snap, fixed) {
-    const c = this.cam, L = this.level, aspect = this.r.aspect;
+    const c = this.cam, L = this.cur.level, aspect = this.r.aspect;
     let viewH = 13.8 * (L.data.zoom || 1);
     if (viewH * aspect < 14) viewH = Math.min(25, 14 / aspect);     // phones held upright
-    if (this.intro > 0) this.intro = Math.max(0, this.intro - dt * 0.9);
     c.zoom = damp(c.zoom, 1, 2.6, dt);
+    if (fixed) viewH = fixed.viewH;
+    viewH = c.viewH = snap || !c.viewH ? viewH : damp(c.viewH, viewH, 3, dt);
     viewH *= c.zoom;
 
     c.lx = damp(c.lx, clamp(s.vx * 0.3, -3.2, 3.2) + s.face * 0.9, 2.6, dt);
     c.ly = damp(c.ly, clamp(s.vy * 0.12, -2.4, 0.6), 4, dt);
     const halfH = viewH / 2, halfW = halfH * aspect;
     let tx = px + c.lx, ty = py + 1.4 + c.ly;
-    if (fixed) { tx = fixed.x; ty = fixed.y; viewH = fixed.viewH; }
+    if (fixed) { tx = fixed.x; ty = fixed.y; }
     else {
-      const x0 = halfW - 4, x1 = L.w - halfW + 4;
-      tx = x0 > x1 ? L.w / 2 : clamp(tx, x0, x1);
+      // It never shows what is behind the blocks, and it never scrolls back to them.
+      const x0 = halfW - 3;
+      if (c.min < x0) tx = Math.max(tx, c.min = Math.max(c.min, Math.min(x0, c.x)));
+      else tx = Math.max(tx, x0);
+      if (snap) tx = Math.max(tx, x0);
+      if (!this.next) tx = Math.min(tx, Math.max(x0, L.w - halfW + 5));
       ty = Math.max(ty, halfH - 3.4);
     }
     if (snap) { c.x = tx; c.y = ty; }
@@ -419,13 +568,13 @@ export class Stage {
     v.at[2] = 0.3;
   }
 
-  _placeLabels(px, py, dt) {
-    for (const l of this.labels) {
-      const near = Math.abs(px - l.x - 1) < 8 && Math.abs(py - l.y) < 7.5;
+  _placeLabels(p, px, py, dt) {
+    for (const l of p.labels) {
+      const near = Math.abs(px - p.x - l.x - 1) < (l.fixed ? 10 : 8) && Math.abs(py - p.y - l.y) < 7.5;
       l.show = damp(l.show, near ? 1 : 0, 7, dt);
       if (l.show < 0.02) { if (l.on) { l.el.style.opacity = 0; l.on = false; } continue; }
       l.on = true;
-      const q = this.r.project(l.x, l.y, 0.2);
+      const q = this.r.project(l.x + p.x, l.y + p.y, 0.2);
       const half = l.el.offsetWidth / 2 + 10, max = this.r.canvas.clientWidth;
       const x = clamp(q[0], half, Math.max(half, max - half));
       l.el.style.opacity = l.show.toFixed(3);
@@ -435,9 +584,9 @@ export class Stage {
 
   // --------------------------------------------------------------- drawing
 
-  _movers(B, K, world, alpha, seen) {
-    const [c0, c1] = this.theme.mover.map(rgb), t = this.time;
-    for (const m of world.movers) {
+  _movers(p, B, K, alpha, seen) {
+    const [c0, c1] = p.theme.mover.map(rgb), t = this.time;
+    for (const m of p.world.movers) {
       if (!seen(m.x)) continue;
       const back = DT * (1 - alpha);
       const x = m.x - m.vx * back, y = m.y - m.vy * back;
@@ -460,17 +609,17 @@ export class Stage {
     }
   }
 
-  _blocks(B, K, world, dt, seen) {
-    const s = world.s, t = this.time, C = this.cells, th = this.theme;
+  _blocks(p, B, K, dt, seen) {
+    const { world, cells: C, theme: th } = p, s = world.s, t = this.time;
     const beat = world.beat, phase = world.swapPhase(), prog = world.swapProgress();
     const last = 1 - 1 / world.level.swap;         // the final beat of a swap warns you
     const warn = prog > last ? Math.abs(Math.sin((prog - last) * world.level.swap * Math.PI * 2)) : 0;
 
-    this.swapT = damp(this.swapT, phase, 26, dt);
+    p.swapT = damp(p.swapT, phase, 26, dt);
     for (const c of C.swap) {
       if (!seen(c.x)) continue;
       const a = c.t === T.BEAT_A;
-      const on = a ? 1 - this.swapT : this.swapT;
+      const on = a ? 1 - p.swapT : p.swapT;
       const live = a ? phase === 0 : phase === 1;
       const col = a ? KEY.swapA : KEY.swapB;
       const z = lerp(-2.05, -0.35, on), half = lerp(0.36, 0.485, on);
@@ -508,7 +657,7 @@ export class Stage {
         ]) B.box(x + lx, y + ly, -0.85 + d, hw - g, hh - g, 1.3, scalec(c, 1 - d), { bevel: 0.05, rot: (d - 0.02) * 0.5 });
         B.box(x + 0.5, y + 0.5, -0.9, 0.46, 0.46, 1.2, scalec(c, 0.35), { bevel: 0.02 });
       } else {
-        const show = this.fade[i] = damp(this.fade[i], v < 0 ? 0 : 1, 14, dt);
+        const show = p.fade[i] = damp(p.fade[i], v < 0 ? 0 : 1, 14, dt);
         if (show < 0.04) { frame(B, x + 0.5, y + 0.5, -0.2, 0.42, 0.012, KEY.paper, {}); return; }
         const shiver = v > 0 ? Math.sin(t * 90 + x) * 0.05 : 0, h = 0.48 * show;
         B.box(x + 0.5 + shiver, y + 0.5, -0.3, h, h, 0.78 * show, KEY.paper, { bevel: 0.03, glow: th.night ? 0.25 : 0.06 });
@@ -519,8 +668,8 @@ export class Stage {
 
     for (const c of C.spring) {
       if (!seen(c.x)) continue;
-      const k = this.spr.get(c.i) || 0;
-      if (k > 0) this.spr.set(c.i, Math.max(0, k - dt * 3.2));
+      const k = p.spr.get(c.i) || 0;
+      if (k > 0) p.spr.set(c.i, Math.max(0, k - dt * 3.2));
       const up = Math.sin(k * 9) * k * 0.28;
       const x = c.x + 0.5, y = c.y;
       B.box(x, y + 0.06, -0.25, 0.46, 0.07, 0.6, KEY.springBase, { bevel: 0.03 });
@@ -535,10 +684,10 @@ export class Stage {
       B.box(c.x + 0.5, c.y + 0.04, -0.25, 0.5, 0.05, 0.66, KEY.dark, { bevel: 0.03 });
       B.box(c.x + 0.5, c.y + (down ? 0.07 : 0.15), -0.25, 0.4, 0.07, 0.52, col, { bevel: 0.05, glow: down ? 1.1 : 0.2 + 0.15 * Math.sin(beat * Math.PI) });
     }
-    for (const bit of [1, 2]) this.doorT[bit - 1] = damp(this.doorT[bit - 1], s.doors & bit ? 1 : 0, 6, dt);
+    for (const bit of [1, 2]) p.doorT[bit - 1] = damp(p.doorT[bit - 1], s.doors & bit ? 1 : 0, 6, dt);
     for (const c of C.door) {
       if (!seen(c.x)) continue;
-      const bit = c.t === T.DOOR_A ? 1 : 2, k = this.doorT[bit - 1];
+      const bit = c.t === T.DOOR_A ? 1 : 2, k = p.doorT[bit - 1];
       if (k > 0.985) continue;
       const col = bit === 1 ? KEY.plate : KEY.plate2;
       B.box(c.x + 0.5, c.y + 0.5, -0.35 - k * 2.4, 0.47, 0.47, 0.85, KEY.dark, { bevel: 0.07, gloss: 0.3 });
@@ -546,8 +695,8 @@ export class Stage {
     }
   }
 
-  _pickups(B, K, world, seen) {
-    const s = world.s, L = this.level, t = this.time, day = this.theme.night ? 1 : 0.35;
+  _pickups(p, B, K, seen) {
+    const { world, level: L } = p, s = world.s, t = this.time, day = p.theme.night ? 1 : 0.35;
     const pulse = 0.5 + 0.5 * Math.cos(world.beat * Math.PI * 2);
     L.notes.forEach((n, i) => {
       if ((s.notes & (1 << i)) || !seen(n.x)) return;
@@ -590,54 +739,67 @@ export class Stage {
     L.bells.forEach((n, i) => {
       if (!seen(n.x)) return;
       const on = i <= s.bell;
-      this.swing[i] = this.swing[i] > 0 ? Math.max(0, this.swing[i] - 1 / 150) : 0;
-      const a = Math.sin(t * 9) * this.swing[i] * 0.7;
+      p.swing[i] = p.swing[i] > 0 ? Math.max(0, p.swing[i] - 1 / 150) : 0;
+      const a = Math.sin(t * 9) * p.swing[i] * 0.7;
       const c = on ? KEY.brass : KEY.idle, y = n.y - 0.5;
       B.box(n.x - 0.5, y + 0.95, -0.95, 0.06, 0.95, 0.06, KEY.dark, {});
       B.box(n.x + 0.5, y + 0.95, -0.95, 0.06, 0.95, 0.06, KEY.dark, {});
       B.box(n.x, y + 1.88, -0.95, 0.62, 0.07, 0.1, KEY.dark, {});
-      const put = (d, hw, hh, col) => B.box(n.x + Math.sin(a) * d, y + 1.8 - Math.cos(a) * d, -0.95, hw, hh, hw, col, { rot: a, bevel: 0.06, gloss: 0.9, glow: on ? 0.18 + this.swing[i] : 0 });
+      const put = (d, hw, hh, col) => B.box(n.x + Math.sin(a) * d, y + 1.8 - Math.cos(a) * d, -0.95, hw, hh, hw, col, { rot: a, bevel: 0.06, gloss: 0.9, glow: on ? 0.18 + p.swing[i] : 0 });
       put(0.28, 0.17, 0.14, c); put(0.52, 0.25, 0.16, c); put(0.72, 0.33, 0.06, c); put(0.84, 0.07, 0.07, KEY.dark);
       if (on) this._light(n.x, y + 1.2, 0.2, 3, scalec([1.2, 0.7, 0.2], day * 0.7));
     });
   }
 
-  _gate(B, world, dt) {
-    const g = this.level.gate, t = this.time, open = world.open;
-    const got = world.notesTaken / Math.max(1, world.notesTotal);
-    this.shutter = damp(this.shutter, open ? 1 : got * 0.42, 5, dt);
-    const x = g.x, y = g.y - 1, c = open ? KEY.gate : mixc(KEY.idle, KEY.gate, got * 0.7);
-    B.box(x - 0.78, y + 1.12, -0.5, 0.2, 1.12, 0.4, c, { bevel: 0.07 });
-    B.box(x + 0.78, y + 1.12, -0.5, 0.2, 1.12, 0.4, c, { bevel: 0.07 });
-    B.box(x, y + 2.42, -0.5, 1.12, 0.22, 0.48, c, { bevel: 0.08 });
-    B.box(x, y + 2.72, -0.5, 0.8, 0.1, 0.4, open ? KEY.gateDeep : scalec(c, 0.7), { bevel: 0.05 });
-    B.box(x, y + 1.1, -1.05, 0.62, 1.1, 0.06, open ? KEY.gateGlow : KEY.dark, { glow: open ? 1.5 + Math.sin(t * 3) * 0.25 : 0 });
-    // Shutters roll up a little with every note.
-    const slats = 6;
-    for (let i = 0; i < slats; i++) {
-      const yy = y + 0.19 + i * 0.37 + this.shutter * 2.25;
-      if (yy > y + 2.2) continue;
-      B.box(x, yy, -0.5, 0.58, 0.165, 0.1, scalec(KEY.idle, i & 1 ? 0.8 : 1), { bevel: 0.04 });
+  /**
+   * The only two things that close a road: blocks in front of the way out until
+   * the song is whole, and blocks behind the way in from the moment you are
+   * through it. The first carries a lamp for each note still to be found.
+   */
+  _walls(p, B, seen) {
+    const { level: L, world } = p, HIGH = 13;
+    if (seen(L.w + 1) && p.sunk < 1) {
+      const n = world.notesTotal, got = world.notesTaken, whole = world.open;
+      for (let c = 0; c < 2; c++) {
+        // Down they go, the near row first.
+        const k = smooth(clamp(p.sunk * 1.35 - c * 0.3, 0, 1)), shiver = p.sunk > 0 && !this.calm ? Math.sin(this.time * 70 + c) * 0.03 : 0;
+        for (let i = 0; i < HIGH; i++) {
+          const y = L.exit.y + 0.5 + i - k * (HIGH + 0.6);
+          if (y < L.exit.y - 0.6) continue;
+          const tone = 0.86 + ((i * 7 + c * 3) % 5) * 0.05;
+          B.box(L.w + 0.5 + c + shiver, y, -0.55, 0.485, 0.485, 0.92, scalec(KEY.idle, tone), { bevel: 0.08 });
+          const lamp = i - 1;
+          if (c === 0 && lamp >= 0 && lamp < n) {
+            const lit = lamp < got;
+            B.box(L.w + 0.5, y, 0.4, 0.27, 0.27, 0.04, KEY.dark, { bevel: 0.05 });
+            B.box(L.w + 0.5, y, 0.44, 0.17, 0.17, 0.05, lit ? KEY.note : scalec(KEY.idle, 0.55), { bevel: 0.05, glow: lit ? 1.1 : 0 });
+          }
+        }
+      }
+      if (!whole && got) this._light(L.w, L.exit.y + 2, 1.2, 4, scalec([1.5, 1.0, 0.25], 0.25 + 0.5 * (got / n)));
     }
-    // One lamp per note.
-    const n = world.notesTotal;
-    for (let i = 0; i < n; i++) {
-      const lit = i < world.notesTaken;
-      B.box(x + (i - (n - 1) / 2) * 0.34, y + 2.42, 0.02, 0.11, 0.11, 0.05, lit ? KEY.note : KEY.dark, { bevel: 0.035, glow: lit ? 1.2 : 0 });
-    }
-    if (open) {
-      this._light(x, y + 1.2, 0.8, 6, [0.35, 1.3, 0.6]);
-      if (Math.random() < dt * 14) {
-        const p = this._p();
-        p.x = x + (Math.random() - 0.5) * 1.1; p.y = y + Math.random(); p.z = -0.3; p.vx = 0; p.vy = 1.6 + Math.random() * 1.5;
-        p.max = p.life = 0.9; p.size = 0.05; p.col = KEY.gateGlow; p.glow = 1.2; p.drag = 0.2;
+    if (seen(-1) && p.wall > 0) {
+      const roof = p === this.cur && this.back ? this.back.level : null;
+      for (let c = 0; c < 2; c++) {
+        const k = smooth(clamp(p.wall * 1.4 - c * 0.35, 0, 1));
+        for (let i = 0; i < HIGH; i++) {
+          const y = L.entry.y + 0.5 + i - (1 - k) * (HIGH + 0.6);
+          if (y < L.entry.y - 0.6) continue;
+          if (roof) {
+            // Where the last level has a ceiling, stop at it.
+            const cx = roof.w - 1 - c, cy = Math.floor(y - this.back.y);
+            if (cy >= 0 && cy < roof.h && roof.tiles[cy * roof.w + cx] === T.SOLID) continue;
+          }
+          const tone = 0.8 + ((i * 5 + c * 3) % 5) * 0.05;
+          B.box(-0.5 - c, y, -0.55, 0.485, 0.485, 0.92, scalec(KEY.idle, tone), { bevel: 0.08 });
+        }
       }
     }
   }
 
-  _walkers(B, world, alpha, seen) {
+  _walkers(p, B, seen) {
     const t = this.time;
-    for (const k of world.s.walkers) {
+    for (const k of p.world.s.walkers) {
       if (k.dead || !seen(k.x)) continue;
       const hop = Math.abs(Math.sin(t * 6 + k.y)) * 0.12, x = k.x, y = k.y + hop, d = k.dir;
       const w = 0.36 + hop * -0.25, h = 0.33 + hop * 0.35;
@@ -670,19 +832,19 @@ export class Stage {
     }
   }
 
-  _wind(dt, seen) {
-    const C = this.cells.wind;
+  _wind(p, dt, seen) {
+    const C = p.cells.wind;
     if (!C.length) return;
-    this.windAcc = (this.windAcc || 0) + dt * Math.min(60, C.length * 0.9);
-    while (this.windAcc > 1) {
-      this.windAcc--;
+    p.gusts = (p.gusts || 0) + dt * Math.min(60, C.length * 0.9);
+    while (p.gusts > 1) {
+      p.gusts--;
       const c = C[Math.floor(Math.random() * C.length)];
       if (!seen(c.x)) continue;
-      const p = this._p();
-      p.x = c.x + Math.random(); p.y = c.y + Math.random(); p.z = -1 + Math.random() * 1.6;
-      p.vx = c.t === T.WIND_R ? 8 : c.t === T.WIND_L ? -8 : 0; p.vy = c.t === T.WIND_U ? 7 : 0;
-      p.long = 0.26; p.rot = c.t === T.WIND_U ? Math.PI / 2 : 0; p.spin = 0; p.drag = 0;
-      p.max = p.life = 0.38; p.size = 0.022; p.col = KEY.wind; p.glow = 0.35;
+      const q = this._p();
+      q.x = p.x + c.x + Math.random(); q.y = p.y + c.y + Math.random(); q.z = -1 + Math.random() * 1.6;
+      q.vx = c.t === T.WIND_R ? 8 : c.t === T.WIND_L ? -8 : 0; q.vy = c.t === T.WIND_U ? 7 : 0;
+      q.long = 0.26; q.rot = c.t === T.WIND_U ? Math.PI / 2 : 0; q.spin = 0; q.drag = 0;
+      q.max = q.life = 0.38; q.size = 0.022; q.col = KEY.wind; q.glow = 0.35;
     }
   }
 

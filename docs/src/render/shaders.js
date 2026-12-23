@@ -9,6 +9,7 @@ const SKY = `
 uniform vec3 u_sky[3];       // top, middle, horizon
 uniform vec3 u_primerSky;
 uniform vec3 u_skyPaint;     // x, y, radius of the sky's paint
+uniform vec4 u_skyBack;      // the last level's sky, still fading: x, y, radius, how much
 uniform vec3 u_glowDir;      // where the sun or moon hangs
 uniform vec3 u_glowCol;
 vec3 skyAt(vec3 dir, float paint) {
@@ -32,7 +33,9 @@ layout(location=6) in vec4 i_misc;
 uniform mat4 u_vp;
 uniform float u_time;
 uniform float u_gust;
+uniform vec2 u_off;          // where this level sits next to the current one
 out vec3 v_pos;
+out vec3 v_lp;               // position within its own level
 out vec3 v_n;
 out vec3 v_local;
 flat out vec3 v_col;
@@ -51,6 +54,8 @@ void main() {
     float s = sin(u_time * 1.7 + i_pos.x * 0.6 + i_pos.z) * 0.6 + sin(u_time * 3.1 + i_pos.x * 1.7) * 0.4;
     w.x += (s * 0.08 + u_gust) * i_misc.z * (0.5 + 0.5 * a_corner.y);
   }
+  v_lp = w;
+  w.xy += u_off;
   v_pos = w;
   v_col = i_col.rgb;
   v_ge = vec2(i_col.a, i_half.w);
@@ -63,6 +68,7 @@ export const SHADOW_FS = HEAD + `void main() {}`;
 export const BLOCK_FS = HEAD + SKY + `
 precision highp sampler2DShadow;
 in vec3 v_pos;
+in vec3 v_lp;
 in vec3 v_n;
 in vec3 v_local;
 flat in vec3 v_col;
@@ -80,7 +86,9 @@ uniform mat4 u_shadowVP;
 uniform sampler2DShadow u_shadow;
 uniform sampler2D u_occ;
 uniform vec4 u_occRect;      // 1/w, 1/h, on/off
-uniform vec4 u_fog;          // start, density, pit top, pit bottom
+uniform vec2 u_fog;          // start, density
+uniform vec4 u_pit;          // mist in the depths: top, bottom, then how far down it sits along the road in, and the road's length
+uniform vec3 u_carry;        // paint that follows Cubby in: fades from x to y, by z
 uniform vec2 u_focus;        // where blur starts, how fast it grows
 uniform int u_lightN;
 uniform vec4 u_light[10];    // xyz, radius
@@ -121,10 +129,13 @@ void main() {
   float paint = 1.0, edge = 0.0;
   if (group > 0) {
     vec3 w = u_paint[group - 1];
-    float wob = noise(v_pos.xy * 0.55 + v_pos.z * 0.3) * 3.0 + noise(v_pos.xy * 2.3) * 0.7;
-    float d = length(v_pos.xy - w.xy) + wob + v_misc.w;
+    float wob = noise(v_lp.xy * 0.55 + v_lp.z * 0.3) * 3.0 + noise(v_lp.xy * 2.3) * 0.7;
+    float d = length(v_lp.xy - w.xy) + wob + v_misc.w;
     paint = smoothstep(w.z, w.z - 0.7, d);
     edge = smoothstep(w.z + 0.25, w.z - 0.3, d) * smoothstep(w.z - 2.6, w.z - 0.5, d);
+    float carried = u_carry.z * (1.0 - smoothstep(u_carry.x, u_carry.y, v_lp.x + wob * 1.6 + v_misc.w * 0.8));
+    edge *= 1.0 - carried;
+    paint = max(paint, carried);
   }
   vec3 base = v_col;
   float lum = dot(v_col, vec3(0.3, 0.59, 0.11));
@@ -136,11 +147,11 @@ void main() {
   float sh = ndl > 0.0 ? shadowAt(v_pos, ndl) : 0.0;
   float ao = 1.0;
   if (u_occRect.z > 0.5 && v_pos.z < 1.2 && v_pos.z > -4.0) {
-    vec2 at = v_pos.xy + n.xy * 0.62;
+    vec2 at = v_lp.xy + n.xy * 0.62;
     float o1 = texture(u_occ, at * u_occRect.xy).r;
     float inside = clamp(1.0 - max(n.z, 0.0), 0.0, 1.0);
     ao = 1.0 - o1 * mix(0.12, 0.62, inside);
-    if (v_pos.z < -1.0) ao *= 1.0 - 0.45 * texture(u_occ, v_pos.xy * u_occRect.xy).r;
+    if (v_pos.z < -1.0) ao *= 1.0 - 0.45 * texture(u_occ, v_lp.xy * u_occRect.xy).r;
   }
   // Blocks darken a little toward their underside; it grounds them.
   ao *= 0.9 + 0.1 * smoothstep(-1.0, 0.6, v_local.y);
@@ -166,7 +177,7 @@ void main() {
   col = mix(col, vec3(0.010, 0.007, 0.018) + vec3(0.42, 0.18, 0.95) * (pow(1.0 - max(dot(n, v), 0.0), 1.7) * 0.7 + 0.04 * max(n.y, 0.0)), ink);
 
   col += base * v_ge.y * mix(0.15, 1.0, paint);
-  col += u_edgeCol * edge * (0.55 + 0.7 * noise(v_pos.xy * 5.0));
+  col += u_edgeCol * edge * (0.55 + 0.7 * noise(v_lp.xy * 5.0));
 
   // --- the front of the Hush eats colour before it arrives
   if (u_hush.y > 0.5) {
@@ -181,10 +192,12 @@ void main() {
 
   // --- air
   vec3 dir = -v;
-  float skyP = smoothstep(u_skyPaint.z, u_skyPaint.z - 6.0, length(v_pos.xy - u_skyPaint.xy));
+  float skyP = max(u_skyBack.w * smoothstep(u_skyBack.z, u_skyBack.z - 6.0, length(v_pos.xy - u_skyBack.xy)),
+    smoothstep(u_skyPaint.z, u_skyPaint.z - 6.0, length(v_pos.xy - u_skyPaint.xy)));
   vec3 haze = skyAt(vec3(dir.x, max(dir.y, -0.02) * 0.35, dir.z), skyP);
   float f = 1.0 - exp(-max(dist - u_fog.x, 0.0) * u_fog.y);
-  float pit = smoothstep(u_fog.z, u_fog.w, v_pos.y) * step(-20.0, v_pos.z);
+  float deep = v_lp.y + (u_pit.w > 0.0 ? u_pit.z * (1.0 - smoothstep(0.0, u_pit.w, v_lp.x)) : 0.0);
+  float pit = smoothstep(u_pit.x, u_pit.y, deep) * step(-20.0, v_pos.z);
   col = mix(col, haze, clamp(max(f, pit * 0.92), 0.0, 1.0));
 
   o = vec4(col, clamp((dist - u_focus.x) * u_focus.y, 0.0, 1.0));
@@ -203,6 +216,7 @@ in vec2 v_uv;
 uniform vec3 u_right, u_up, u_fwd;
 uniform vec3 u_eye;
 uniform float u_stars, u_time;
+uniform vec2 u_origin;       // how far Cubby has come, so the stars stay put
 out vec4 o;
 float h21(vec2 p) { p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
 void main() {
@@ -211,9 +225,10 @@ void main() {
   // The sky takes its paint as a wipe spreading from the note.
   vec2 at = u_eye.xy + dir.xy / max(-dir.z, 0.05) * 40.0;
   float p = smoothstep(u_skyPaint.z * 2.2, u_skyPaint.z * 2.2 - 12.0, length(at - u_skyPaint.xy));
+  p = max(p, u_skyBack.w * smoothstep(u_skyBack.z * 2.2, u_skyBack.z * 2.2 - 12.0, length(at - u_skyBack.xy)));
   vec3 c = skyAt(dir, p);
   if (u_stars > 0.0) {
-    vec2 g = dir.xy * 95.0 + u_eye.xy * 0.02;
+    vec2 g = dir.xy * 95.0 + (u_eye.xy + u_origin) * 0.02;
     vec2 id = floor(g);
     float r = h21(id);
     vec2 c0 = fract(g) - 0.5 - (vec2(h21(id + 7.1), h21(id + 3.7)) - 0.5) * 0.7;

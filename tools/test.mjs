@@ -10,7 +10,7 @@ const check = (name, ok, detail = '') => { if (!ok) { failed++; console.log(`  F
 const rand = (seed) => { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
 const fingerprint = (w) => JSON.stringify([w.tick, w.s.x, w.s.y, w.s.vx, w.s.vy, w.s.big, w.s.notes, w.s.deaths]);
 
-/** Mash buttons, in human-length bursts, drifting toward the gate. */
+/** Mash buttons, in human-length bursts, drifting toward the way out. */
 function mash(r, steps) {
   const out = [];
   while (out.length < steps) {
@@ -60,6 +60,28 @@ for (const [i, L] of LEVELS.entries()) {
       check(`${L.id} ghost ${seed}`, fingerprint(g) === fingerprint(w));
     }
   }
+}
+
+// The road between levels: walking right is enough, turning back is not possible,
+// and the clock only starts at the line.
+for (let i = 0; i + 1 < LEVELS.length; i++) {
+  const from = new World(getLevel(i));
+  for (const m of decodeInputs(PARS[LEVELS[i].id].demo)) from.step(m);
+  const id = `${LEVELS[i].id} to ${LEVELS[i + 1].id}`;
+  const back = new World(getLevel(i + 1));
+  back.enter(from);
+  for (let k = 0; k < 600; k++) back.step(k % 90 < 20 ? 1 | 4 : 1);
+  check(`${id} no way back`, back.s.x > 0 && !back.s.started && back.s.deaths === 0, `x ${back.s.x}`);
+  const on = new World(getLevel(i + 1));
+  on.enter(from);
+  let n = 0;
+  while (!on.s.started && n < 1200) { on.step(2); n++; }
+  check(`${id} walks in`, on.s.started && on.time === 0 && on.s.deaths === 0, `x ${on.s.x} after ${n}`);
+  // Arriving on the run has to replay exactly, too.
+  const a = new World(getLevel(i + 1)), keys = mash(rand(i + 77), 1200);
+  a.arrive(JSON.parse(JSON.stringify(on.arrival())));
+  for (const m of keys) { on.step(m); a.step(m); }
+  check(`${id} ghost from the road`, fingerprint(a) === fingerprint(on));
 }
 
 // Paper: holds the small, drops the big.

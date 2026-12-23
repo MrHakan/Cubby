@@ -97,10 +97,10 @@ export class Renderer {
 
     this.meshes = { block: this._mesh(blockMesh(1)), fine: this._mesh(blockMesh(3)), spike: this._mesh(spikeMesh()) };
     this.empty = gl.createVertexArray();
-    this.layers = {};
+    /** One group per level on show, each at its own offset with its own paint. */
+    this.groups = [];
     this._shadowTarget();
-    this.occ = this._texture(1, 1, gl.R8, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([0]), gl.LINEAR);
-    this.occRect = [1, 1, 0, 0];
+    this.noOcc = this._texture(1, 1, gl.R8, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([0]), gl.LINEAR);
     this.lights = new Float32Array(40);
     this.lightCols = new Float32Array(30);
   }
@@ -216,12 +216,31 @@ export class Renderer {
 
   // ------------------------------------------------------------- layers
 
-  /** Upload instances under a name. `mesh` is block, fine or spike. */
-  layer(name, mesh, batch, { cast = true, dynamic = false, sliced = false } = {}) {
+  group() {
+    const g = {
+      layers: {}, x: 0, y: 0,
+      paint: new Float32Array(12), carry: [0, 1, 0], pit: [0.6, -5, 0, 0],
+      occ: this.noOcc, occRect: [1, 1, 0, 0],
+    };
+    this.groups.push(g);
+    return g;
+  }
+
+  /** Give everything a group holds back to the graphics card. */
+  release(g) {
     const gl = this.gl;
-    let L = this.layers[name];
+    this.groups = this.groups.filter((k) => k !== g);
+    for (const L of Object.values(g.layers)) { gl.deleteVertexArray(L.vao); gl.deleteBuffer(L.buf); }
+    if (g.occ !== this.noOcc) gl.deleteTexture(g.occ);
+    g.layers = {};
+  }
+
+  /** Upload instances under a name. `mesh` is block, fine or spike. */
+  layer(g, name, mesh, batch, { cast = true, dynamic = false, sliced = false, wide = false } = {}) {
+    const gl = this.gl;
+    let L = g.layers[name];
     if (!L) {
-      L = this.layers[name] = { vao: gl.createVertexArray(), buf: gl.createBuffer(), size: 0 };
+      L = g.layers[name] = { vao: gl.createVertexArray(), buf: gl.createBuffer(), size: 0 };
       const m = this.meshes[mesh];
       gl.bindVertexArray(L.vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, m.vb);
@@ -237,7 +256,7 @@ export class Renderer {
       L.count = m.count;
       L.offset = 0;
     }
-    L.cast = cast; L.sliced = sliced;
+    L.cast = cast; L.sliced = sliced; L.wide = wide;
     L.n = batch.n;
     if (sliced) {
       L.xs = new Float32Array(batch.n);
@@ -272,11 +291,11 @@ export class Renderer {
   }
 
   /** The level grid, softened, for ambient occlusion. */
-  setOcclusion(grid, w, h) {
+  setOcclusion(g, grid, w, h) {
     const gl = this.gl;
-    gl.deleteTexture(this.occ);
-    this.occ = this._texture(w, h, gl.R8, gl.RED, gl.UNSIGNED_BYTE, grid, gl.LINEAR);
-    this.occRect = [1 / w, 1 / h, 1, 0];
+    if (g.occ !== this.noOcc) gl.deleteTexture(g.occ);
+    g.occ = this._texture(w, h, gl.R8, gl.RED, gl.UNSIGNED_BYTE, grid, gl.LINEAR);
+    g.occRect = [1 / w, 1 / h, 1, 0];
   }
 
   // -------------------------------------------------------------- frame
@@ -323,7 +342,10 @@ export class Renderer {
     gl.uniformMatrix4fv(P.u.u_vp, false, this.shadowVP);
     gl.uniform1f(P.u.u_time, v.time);
     gl.uniform1f(P.u.u_gust, v.gust || 0);
-    for (const k in this.layers) { const L = this.layers[k]; if (L.cast) this._drawLayer(L, x0 - 8, x1 + 8); }
+    for (const g of this.groups) {
+      gl.uniform2f(P.u.u_off, g.x, g.y);
+      for (const k in g.layers) { const L = g.layers[k]; if (L.cast) this._drawLayer(L, x0 - 8 - g.x, x1 + 8 - g.x); }
+    }
     gl.disable(gl.POLYGON_OFFSET_FILL);
 
     // --- scene
@@ -345,19 +367,30 @@ export class Renderer {
     gl.uniform3fv(u.u_ambUp, theme.ambUp);
     gl.uniform3fv(u.u_ambDown, theme.ambDown);
     gl.uniform3fv(u.u_primer, theme.primer);
-    gl.uniform3fv(u.u_paint, v.paint);
     gl.uniform3fv(u.u_edgeCol, theme.edge);
-    gl.uniform4fv(u.u_fog, [v.dist + theme.fog[0], theme.fog[1], theme.pit[0], theme.pit[1]]);
+    gl.uniform2fv(u.u_fog, [v.dist + theme.fog[0], theme.fog[1]]);
     gl.uniform2fv(u.u_focus, [v.dist + 4.5, 0.034]);
-    gl.uniform4fv(u.u_occRect, this.occRect);
     gl.uniform4fv(u.u_hush, v.hush || [0, 0, 0, 0]);
     gl.uniform1i(u.u_lightN, v.lightN);
     gl.uniform4fv(u.u_light, this.lights);
     gl.uniform3fv(u.u_lightCol, this.lightCols);
     this._sky(u, v);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.uniform1i(u.u_shadow, 0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.occ); gl.uniform1i(u.u_occ, 1);
-    for (const k in this.layers) this._drawLayer(this.layers[k], x0 - 6, x1 + 6);
+    gl.activeTexture(gl.TEXTURE1); gl.uniform1i(u.u_occ, 1);
+    // What is far away fills more of the frame than its width suggests.
+    const far = halfW * 2.4 + 12;
+    for (const g of this.groups) {
+      gl.uniform2f(u.u_off, g.x, g.y);
+      gl.uniform3fv(u.u_paint, g.paint);
+      gl.uniform3fv(u.u_carry, g.carry);
+      gl.uniform4fv(u.u_pit, g.pit);
+      gl.uniform4fv(u.u_occRect, g.occRect);
+      gl.bindTexture(gl.TEXTURE_2D, g.occ);
+      for (const k in g.layers) {
+        const L = g.layers[k], more = L.wide ? far : 6;
+        this._drawLayer(L, x0 - more - g.x, x1 + more - g.x);
+      }
+    }
 
     // Sky last, behind everything.
     P = this.programs.sky;
@@ -370,6 +403,7 @@ export class Renderer {
     gl.uniform3fv(P.u.u_eye, eye);
     gl.uniform1f(P.u.u_stars, theme.stars || 0);
     gl.uniform1f(P.u.u_time, v.time);
+    gl.uniform2fv(P.u.u_origin, v.origin);
     this._sky(P.u, v);
     gl.depthMask(false);
     gl.depthFunc(gl.LEQUAL);
@@ -422,6 +456,7 @@ export class Renderer {
     gl.uniform3fv(u.u_sky, t.sky);
     gl.uniform3fv(u.u_primerSky, t.primerSky);
     gl.uniform3fv(u.u_skyPaint, v.skyPaint);
+    gl.uniform4fv(u.u_skyBack, v.skyBack);
     gl.uniform3fv(u.u_glowDir, t.glowDir);
     gl.uniform3fv(u.u_glowCol, t.glowCol);
   }

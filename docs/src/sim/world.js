@@ -57,6 +57,10 @@ const WALKER_SPEED = 2.1;
 const SKIN = 0.045;
 const EPS = 1e-4;
 
+/** What Cubby brings along when one level becomes the next. */
+const CARRIED = ['vx', 'vy', 'big', 'face', 'ground', 'wall', 'coyote', 'wcoyote', 'wdir', 'buf', 'lock', 'lockDir',
+  'charge', 'slam', 'boost', 'cut', 'prev'];
+
 const isThorn = (t) => t >= T.THORN_U && t <= T.PISTON;
 
 function approach(v, target, d) {
@@ -113,7 +117,7 @@ export class World {
       shells: new Float32Array(this.level.shells.length),
       walkers: this.level.walkers.map((k) => ({ x: k.x, y: k.y, dir: k.dir, dead: false })),
       chase: this.level.chase ? { on: false, x: this.level.chase.start ?? -8 } : null,
-      dead: 0, won: false, deaths: 0,
+      started: false, dead: 0, won: false, deaths: 0,
     };
   }
 
@@ -158,7 +162,11 @@ export class World {
   // ------------------------------------------------------------ solids
 
   tile(cx, cy) {
-    if (cx < 0 || cx >= this.w) return T.SLICK;          // the edges of the world
+    if (cx < 0) return T.SLICK;                          // no way back
+    if (cx >= this.w) {                                  // and no way on, until the song is whole
+      if (!this.open) return T.SLICK;
+      return cy < this.level.exit.y ? T.SOLID : T.EMPTY;
+    }
     if (cy < 0 || cy >= this.h) return T.EMPTY;
     return this.tiles[cy * this.w + cx];
   }
@@ -220,8 +228,10 @@ export class World {
   /** Advance one 1/120 s step with the given input bits. */
   step(input) {
     this.events.length = 0;
-    this.tick++;
     const s = this.s;
+    // Nothing in a level moves until Cubby arrives. That way it is in the same
+    // state for everyone who crosses the line, however they got there.
+    if (s.started) this.tick++;
     if (s.won) { this._placeMovers(); return; }
 
     const wasPhase = this._phase;
@@ -235,7 +245,7 @@ export class World {
       return;
     }
 
-    this._walkers();
+    if (s.started) this._walkers();
     this._paper();
     for (let i = 0; i < s.shells.length; i++) if (s.shells[i] > 0) s.shells[i] -= DT;
 
@@ -243,7 +253,28 @@ export class World {
     if (s.dead > 0) return;
     this._player(input);
     this._triggers();
+    if (!s.started && s.x > this.level.startX) { s.started = true; this.emit('start', {}); }
   }
+
+  /** Walk in from the level before, keeping every bit of momentum. */
+  enter(from) {
+    const a = from.s, s = this.s;
+    for (const k of CARRIED) s[k] = a[k];
+    s.x = a.x - from.w;
+    s.y = a.y - from.level.exit.y + this.level.entry.y;
+    s.mover = -1;
+    if (a.g < 0) { s.g = 1; s.vy = 0; s.ground = false; }
+  }
+
+  /** Everything about Cubby at this instant, for the start of a recording. */
+  arrival() {
+    const out = {};
+    for (const k of [...CARRIED, 'x', 'y', 'g']) out[k] = this.s[k];
+    return out;
+  }
+
+  /** Begin from a recorded arrival instead of from standing still. */
+  arrive(state) { Object.assign(this.s, state, { started: true, mover: -1 }); }
 
   _placeMovers() {
     this._phase = this._phase ?? this.swapPhase();
@@ -313,7 +344,8 @@ export class World {
       const ahead = nx + k.dir * 0.42;
       const foot = this._solidCell(Math.floor(ahead), Math.floor(k.y - 0.6));
       const wall = this._solidCell(Math.floor(ahead), Math.floor(k.y));
-      if (!foot || wall) k.dir = -k.dir;
+      const road = ahead < this.level.entry.len;       // they keep to their own level
+      if (!foot || wall || road) k.dir = -k.dir;
       else k.x = nx;
     }
   }
@@ -717,7 +749,7 @@ export class World {
       if (Math.abs(s.x - n.x) < b.hw + 0.42 && Math.abs(s.y - n.y) < b.hh + 0.5) {
         s.notes |= 1 << i;
         this.emit('note', { x: n.x, y: n.y, index: i, count: this.notesTaken, total: L.notes.length });
-        if (this.open) this.emit('open', { x: L.gate.x, y: L.gate.y });
+        if (this.open) this.emit('open', { x: L.exit.x, y: L.exit.y });
       }
     }
     for (let i = 0; i < L.graces.length; i++) {
@@ -774,9 +806,10 @@ export class World {
 
     if (s.chase) this._chase();
 
-    if (this.open && Math.abs(s.x - L.gate.x) < b.hw + 0.1 && Math.abs(s.y - L.gate.y) < b.hh + 0.9) {
+    // Through, once all of Cubby is past the edge.
+    if (s.x - b.hw > this.w && this.open) {
       s.won = true;
-      this.emit('win', { x: L.gate.x, y: L.gate.y });
+      this.emit('win', { x: s.x, y: s.y });
     }
   }
 
@@ -806,6 +839,7 @@ export class World {
     const deaths = this.s.deaths;
     this.s = this._copy(this.checkpoint);
     this.s.deaths = deaths;
+    this.s.started = true;                // the clock does not wait twice
     if (this.s.chase && this.s.chase.on) this.s.chase.x = this.s.x - (this.level.chase.lead ?? 9);
     this.emit('spawn', { x: this.s.x, y: this.s.y });
   }

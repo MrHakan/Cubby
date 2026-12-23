@@ -47,7 +47,7 @@ export class Save {
     // A slowed-down run still opens the next level; it just doesn't set times.
     if (!assisted && (now.time == null || time < now.time)) {
       now.time = Math.round(time * 1000) / 1000;
-      now.run = run.length < 24000 ? run : null;
+      now.run = run && run.keys.length < 24000 ? run : null;
       news.best = true;
     }
     now.grace = now.grace || grace;

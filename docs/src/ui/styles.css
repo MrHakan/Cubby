@@ -76,6 +76,17 @@ kbd {
 }
 .sign kbd { -webkit-text-stroke: 0; }
 
+/* How the last level went, hung over the road out of it. */
+.result { max-width: none; display: grid; justify-items: center; gap: 0.55em; }
+.result strong { font-weight: 900; font-size: 1.75em; line-height: 1; letter-spacing: -0.02em; -webkit-text-stroke-width: 0.22em; }
+.result ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4em 1.5em; }
+.result li { display: flex; align-items: center; gap: 0.5em; font-weight: 500; white-space: nowrap; }
+.result b { font-weight: 700; }
+.result i { width: 1.8em; height: 1.8em; flex: none; border-radius: 0.45em; display: grid; place-items: center; background: rgb(26 20 48 / 0.5); }
+.result i svg { width: 62%; fill: rgb(255 255 255 / 0.45); }
+.result .got i { background: var(--c); box-shadow: 0 0.2em 0 rgb(26 20 48 / 0.45); }
+.result .got i svg { fill: var(--ink); }
+
 #hud { position: fixed; inset: 0; pointer-events: none; }
 #slots { position: absolute; left: max(1.1em, env(safe-area-inset-left)); top: max(1em, env(safe-area-inset-top)); display: flex; gap: 0.42em; align-items: center; }
 #slots i {
@@ -124,15 +135,6 @@ h3 { font-weight: 700; font-size: 1.05em; margin-bottom: 0.7em; }
 @keyframes slide { from { opacity: 0; transform: translateX(-1.2em); } }
 .side h2 { font-size: clamp(2em, 5.4vw, 3.4em); max-width: 9em; }
 .side p { max-width: 24em; font-size: 1.05em; }
-
-#marks { list-style: none; padding: 0; display: grid; gap: 0.7em; }
-#marks li { display: flex; align-items: center; gap: 0.8em; color: rgb(255 255 255 / 0.62); }
-#marks li b { font-weight: 700; color: inherit; }
-#marks li i { width: 2.1em; height: 2.1em; flex: none; border-radius: 0.5em; display: grid; place-items: center; background: rgb(255 255 255 / 0.14); }
-#marks li i svg { width: 60%; fill: rgb(255 255 255 / 0.45); }
-#marks li.got { color: #fff; }
-#marks li.got i { background: var(--c); box-shadow: 0 0.22em 0 rgb(0 0 0 / 0.35); animation: hop 480ms cubic-bezier(.2, 1.6, .4, 1) both; animation-delay: calc(var(--i) * 130ms + 200ms); }
-#marks li.got i svg { fill: var(--ink); }
 
 /* ---------------------------------------------------------- level select */
 
@@ -213,6 +215,7 @@ select { border: 0; border-radius: 0.4em; padding: 0.4em 0.6em; background: #fff
 body.touch #card { bottom: calc(max(1.3em, env(safe-area-inset-bottom)) + clamp(62px, 17vmin, 92px) + 1em); }
 
 @media (max-width: 640px) {
+  .result { max-width: 92vw; font-size: 0.95em; }
   .side { background: linear-gradient(0deg, rgb(26 20 48 / 0.96), rgb(26 20 48 / 0.82) 75%, rgb(26 20 48 / 0.4)); padding-inline: 1.4em; justify-content: flex-end; }
   .band { grid-template-columns: 1fr; gap: 0.7em; padding-top: 0.9em; }
   .band > div:first-child { padding: 0; }
@@ -228,4 +231,4 @@ body.touch #card { bottom: calc(max(1.3em, env(safe-area-inset-bottom)) + clamp(
   .side { gap: 0.9em; } .side h2 { font-size: 1.7em; } .stack { gap: 0.8em; }
   .side .stack { grid-auto-flow: row; }
 }
-@media (prefers-reduced-motion: reduce) { .side, #slots i.got, #marks li.got i { animation: none; } #wipe::before { display: none; } }
+@media (prefers-reduced-motion: reduce) { .side, #slots i.got { animation: none; } #wipe::before { display: none; } }
