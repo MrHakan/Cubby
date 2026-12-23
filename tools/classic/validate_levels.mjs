@@ -8,10 +8,10 @@
  * parameterisations are tried per level and the level passes if any of them
  * gets through, so "passes" means a real player has plenty of room.
  *
- * Usage:  node tools/validate_levels.mjs [--search] [--port 8099]
+ * Usage:  node tools/classic/validate_levels.mjs [--search] [--port 8099]
  *
  * With --search, failing levels are re-seeded and retried, and the winning
- * seeds are written to tools/level_seeds.json.
+ * seeds are written to tools/classic/level_seeds.json.
  */
 
 import { chromium } from 'playwright';
@@ -21,7 +21,7 @@ import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = dirname(HERE);
+const ROOT = dirname(dirname(HERE));
 const SEEDS = join(HERE, 'level_seeds.json');
 
 const args = process.argv.slice(2);
@@ -207,7 +207,7 @@ async function main() {
   page.on('pageerror', (e) => errs.push(e.message));
 
   const load = async () => {
-    await page.goto(`http://localhost:${PORT}/index.html`, { waitUntil: 'networkidle' });
+    await page.goto(`http://localhost:${PORT}/classic/index.html`, { waitUntil: 'networkidle' });
     await page.evaluate(BOT);
     return page.evaluate(() => ({
       total: window.cubby.game.levelCount,

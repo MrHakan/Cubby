@@ -1,571 +1,462 @@
 /**
- * Canvas renderer.
+ * The WebGL2 renderer.
  *
- * Everything is drawn procedurally in world units — no sprite sheet — so the
- * game stays crisp on any display and the whole build is a handful of text
- * files. The palette follows the original: pale-blue cube, white platforms,
- * yellow points, green gate, deep teal background.
+ * Everything in the game is a block, so there is one mesh (a bevelled cube
+ * whose corners stay the same size at any scale), one spike for thorns, and
+ * one material. The rest of the look is light: a sun with soft shadows,
+ * occlusion read straight out of the level grid, coloured point lights on the
+ * notes, haze, a miniature-photograph blur on the distance, and bloom.
  */
+import { perspective, ortho, lookAt, mul } from './math.js';
+import { STRIDE } from './batch.js';
+import * as SH from './shaders.js';
 
-const COLORS = {
-  bgTop: '#071219',
-  bgBottom: '#0e2a36',
-  grid: 'rgba(111, 242, 255, 0.045)',
-  star: 'rgba(180, 232, 245, 0.55)',
-  ground: '#eef8ff',
-  groundEdge: 'rgba(111, 242, 255, 0.55)',
-  wall: '#8fa9b6',
-  wallStripe: 'rgba(214, 240, 250, 0.35)',
-  point: '#ffea55',
-  pointGlow: 'rgba(255, 234, 85, 0.45)',
-  gate: '#88ff7c',
-  gateLocked: '#3d6a52',
-  cubby: '#c2e3ff',
-  cubbyEdge: '#ffffff',
-  eye: '#0a1c26',
-  boost: 'rgba(255, 122, 89, 0.5)',
-  spring: '#8affc4',
-  conveyor: '#ffd27a',
-  blink: '#b48bff',
-  spike: '#ff6b7f',
-};
+const SHADOW = 2048;
 
-const POWERUP_STYLE = {
-  small: { color: '#6ff2ff', label: 'S' },
-  normal: { color: '#eef8ff', label: 'N' },
-  big: { color: '#ff9de0', label: 'B' },
-  antigravity: { color: '#b48bff', label: '↑' },
-  gravity: { color: '#ffb15c', label: '↓' },
-};
-
-/** Deterministic per-level star field, so the sky doesn't reshuffle on retry. */
-function makeStars(seed, count = 130) {
-  let s = seed >>> 0 || 1;
-  const rnd = () => {
-    s ^= s << 13; s >>>= 0;
-    s ^= s >> 17;
-    s ^= s << 5; s >>>= 0;
-    return s / 4294967296;
+/** Bevelled cube. `k` is how many segments round each edge gets. */
+function blockMesh(k) {
+  const verts = [], idx = [];
+  const side = 2 * (k + 1);
+  const arc = (i) => {
+    const left = i <= k;
+    const t = left ? (k - i) / k : (i - k - 1) / k;
+    return [left ? -1 : 1, (left ? -1 : 1) * Math.tan((Math.PI / 4) * t)];
   };
-  return Array.from({ length: count }, () => ({
-    x: rnd() * 2 - 1,
-    y: rnd() * 2 - 1,
-    r: 0.4 + rnd() * 1.4,
-    depth: 0.15 + rnd() * 0.5,
-    twinkle: rnd() * Math.PI * 2,
-  }));
+  for (let axis = 0; axis < 3; axis++) {
+    for (const sgn of [1, -1]) {
+      const start = verts.length / 6;
+      const u = (axis + 1) % 3, v = (axis + 2) % 3;
+      for (let j = 0; j < side; j++) {
+        for (let i = 0; i < side; i++) {
+          const [cu, nu] = arc(i), [cv, nv] = arc(j);
+          const c = [0, 0, 0], n = [0, 0, 0];
+          c[axis] = sgn; c[u] = cu; c[v] = cv;
+          n[axis] = sgn; n[u] = nu; n[v] = nv;
+          const l = Math.hypot(...n);
+          verts.push(...c, n[0] / l, n[1] / l, n[2] / l);
+        }
+      }
+      for (let j = 0; j < side - 1; j++) {
+        for (let i = 0; i < side - 1; i++) {
+          const a = start + j * side + i, b = a + 1, c = a + side, d = c + 1;
+          if (sgn > 0) idx.push(a, b, d, a, d, c);
+          else idx.push(a, d, b, a, c, d);
+        }
+      }
+    }
+  }
+  return { verts: new Float32Array(verts), idx: new Uint16Array(idx) };
 }
 
-/** Blend two #rrggbb colours, t in 0..1. */
-function mix(a, b, t) {
-  const pa = parseInt(a.slice(1), 16);
-  const pb = parseInt(b.slice(1), 16);
-  const ch = (shift) => {
-    const va = (pa >> shift) & 255;
-    const vb = (pb >> shift) & 255;
-    return Math.round(va + (vb - va) * t);
-  };
-  return `rgb(${ch(16)}, ${ch(8)}, ${ch(0)})`;
-}
-
-function roundRect(ctx, x, y, w, h, r) {
-  const rad = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + rad, y);
-  ctx.arcTo(x + w, y, x + w, y + h, rad);
-  ctx.arcTo(x + w, y + h, x, y + h, rad);
-  ctx.arcTo(x, y + h, x, y, rad);
-  ctx.arcTo(x, y, x + w, y, rad);
-  ctx.closePath();
-}
-
-/** Draw text in a y-up world transform without it coming out mirrored. */
-function worldText(ctx, text, x, y, size, color, weight = '700') {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(1, -1);
-  ctx.fillStyle = color;
-  ctx.font = `${weight} ${size}px system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, 0, 0);
-  ctx.restore();
+function spikeMesh() {
+  const verts = [], idx = [];
+  const tip = [0, 1, 0];
+  const base = [[-1, -1, 1], [1, -1, 1], [1, -1, -1], [-1, -1, -1]];
+  const out = [[0, 0.45, 0.9], [0.9, 0.45, 0], [0, 0.45, -0.9], [-0.9, 0.45, 0]];
+  for (let i = 0; i < 4; i++) {
+    const s = verts.length / 6;
+    verts.push(...base[i], ...out[i], ...base[(i + 1) % 4], ...out[i], ...tip, ...out[i]);
+    idx.push(s, s + 1, s + 2);
+  }
+  return { verts: new Float32Array(verts), idx: new Uint16Array(idx) };
 }
 
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d', { alpha: false });
-    this.dpr = 1;
-    this.width = 0;
-    this.height = 0;
-    this.stars = makeStars(1);
-    this.resize();
+    const gl = canvas.getContext('webgl2', {
+      alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance',
+    });
+    if (!gl) throw new Error('webgl2-unavailable');
+    this.gl = gl;
+    // Phones reclaim graphics memory from background tabs. Progress is saved, so start over.
+    canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+    canvas.addEventListener('webglcontextrestored', () => location.reload());
+    this.float = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
+    gl.getExtension('OES_texture_float_linear');
+
+    this.programs = {};
+    this.quality = 1;             // 0 low, 1 high
+    this.scale = 1;               // dynamic resolution
+    this.w = 0; this.h = 0;
+    this.vp = new Float32Array(16);
+    this.proj = new Float32Array(16);
+    this.view = new Float32Array(16);
+    this.shadowVP = new Float32Array(16);
+    this._a = new Float32Array(16);
+    this._b = new Float32Array(16);
+
+    this._program('block', SH.BLOCK_VS, SH.BLOCK_FS);
+    this._program('depth', SH.BLOCK_VS, SH.SHADOW_FS);
+    this._program('sky', SH.FULL_VS, SH.SKY_FS);
+    this._program('dof', SH.FULL_VS, SH.DOF_FS);
+    this._program('blur', SH.FULL_VS, SH.BLUR_FS);
+    this._program('down', SH.FULL_VS, SH.DOWN_FS);
+    this._program('up', SH.FULL_VS, SH.UP_FS);
+    this._program('final', SH.FULL_VS, SH.FINAL_FS);
+
+    this.meshes = { block: this._mesh(blockMesh(1)), fine: this._mesh(blockMesh(3)), spike: this._mesh(spikeMesh()) };
+    this.empty = gl.createVertexArray();
+    this.layers = {};
+    this._shadowTarget();
+    this.occ = this._texture(1, 1, gl.R8, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([0]), gl.LINEAR);
+    this.occRect = [1, 1, 0, 0];
+    this.lights = new Float32Array(40);
+    this.lightCols = new Float32Array(30);
   }
 
-  setLevelSeed(seed) {
-    this.stars = makeStars(seed * 2654435761);
+  // ------------------------------------------------------------- set-up
+
+  _program(name, vs, fs) {
+    const gl = this.gl;
+    const make = (type, src) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      return s;
+    };
+    const p = gl.createProgram();
+    const a = make(gl.VERTEX_SHADER, vs), b = make(gl.FRAGMENT_SHADER, fs);
+    gl.attachShader(p, a); gl.attachShader(p, b);
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      throw new Error(`${name}: ${gl.getShaderInfoLog(a) || ''}${gl.getShaderInfoLog(b) || ''}${gl.getProgramInfoLog(p) || ''}`);
+    }
+    const u = {};
+    const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) {
+      const info = gl.getActiveUniform(p, i);
+      u[info.name.replace('[0]', '')] = gl.getUniformLocation(p, info.name);
+    }
+    this.programs[name] = { p, u };
+  }
+
+  _mesh({ verts, idx }) {
+    const gl = this.gl;
+    const vb = gl.createBuffer(), ib = gl.createBuffer();
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+    gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+    return { vb, ib, count: idx.length };
+  }
+
+  _texture(w, h, internal, format, type, data, filter) {
+    const gl = this.gl;
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, data);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+
+  _shadowTarget() {
+    const gl = this.gl;
+    this.shadowTex = this._texture(SHADOW, SHADOW, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+    this.shadowFB = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFB);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shadowTex, 0);
+    gl.drawBuffers([gl.NONE]);
+    gl.readBuffer(gl.NONE);
+  }
+
+  _target(w, h) {
+    const gl = this.gl;
+    const tex = this.float
+      ? this._texture(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, null, gl.LINEAR)
+      : this._texture(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null, gl.LINEAR);
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    return { tex, fb, w, h };
   }
 
   resize() {
-    const rect = this.canvas.getBoundingClientRect();
-    // Cap the backing store on very dense displays; the art is flat colour and
-    // 2× is already past the point of visible difference.
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(1, Math.round(rect.width * this.dpr));
-    const h = Math.max(1, Math.round(rect.height * this.dpr));
-    if (w !== this.canvas.width || h !== this.canvas.height) {
-      this.canvas.width = w;
-      this.canvas.height = h;
-    }
-    this.width = w;
-    this.height = h;
+    const gl = this.gl;
+    const dpr = Math.min(window.devicePixelRatio || 1, this.quality ? 2 : 1.5);
+    const w = Math.max(2, Math.round(this.canvas.clientWidth * dpr));
+    const h = Math.max(2, Math.round(this.canvas.clientHeight * dpr));
+    if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
+    // Past about 2.4 megapixels the extra detail is invisible under the blur.
+    const cap = Math.min(1, Math.sqrt(2.4e6 / (w * h)));
+    const rw = Math.max(2, Math.round(w * this.scale * cap)), rh = Math.max(2, Math.round(h * this.scale * cap));
+    if (rw === this.w && rh === this.h && this.samplesFor === this.quality) return;
+    this.w = rw; this.h = rh; this.samplesFor = this.quality;
+
+    for (const t of this.targets || []) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); }
+    if (this.msaa) { gl.deleteRenderbuffer(this.msaa.color); gl.deleteRenderbuffer(this.msaa.depth); gl.deleteFramebuffer(this.msaa.fb); }
+
+    const samples = Math.min(this.quality ? 4 : 2, gl.getParameter(gl.MAX_SAMPLES));
+    const color = gl.createRenderbuffer(), depth = gl.createRenderbuffer(), fb = gl.createFramebuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, color);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, this.float ? gl.RGBA16F : gl.RGBA8, rw, rh);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT24, rw, rh);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    this.msaa = { fb, color, depth };
+
+    const q = (d) => [Math.max(2, Math.ceil(rw / d)), Math.max(2, Math.ceil(rh / d))];
+    this.scene = this._target(rw, rh);
+    this.softA = this._target(...q(4));
+    this.softB = this._target(...q(4));
+    this.bloom = [2, 4, 8, 16, 32].map((d) => this._target(...q(d)));
+    this.targets = [this.scene, this.softA, this.softB, ...this.bloom];
   }
 
-  get aspect() {
-    return this.width / this.height;
-  }
+  get aspect() { return this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight); }
 
-  draw(world, player, camera, particles, time) {
-    const ctx = this.ctx;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // ------------------------------------------------------------- layers
 
-    this._background(ctx, camera, time);
-
-    camera.apply(ctx, this.width, this.height);
-    ctx.lineJoin = 'round';
-
-    this._zones(ctx, world, time);
-    this._solids(ctx, world, time);
-    this._decor(ctx, world, time);
-    this._spikes(ctx, world, time);
-    this._goal(ctx, world, time);
-    this._coins(ctx, world, time);
-    this._powerups(ctx, world, time);
-    particles.draw(ctx);
-    if (player && !player.dead) this._player(ctx, player, time);
-
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    this._vignette(ctx);
-  }
-
-  // ---------------------------------------------------------------- layers
-
-  _background(ctx, camera, time) {
-    const { width: w, height: h } = this;
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, COLORS.bgTop);
-    grad.addColorStop(1, COLORS.bgBottom);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
-
-    // Stars drift against the camera at a few different depths.
-    ctx.save();
-    for (const s of this.stars) {
-      const px = ((s.x * 0.5 + 0.5) * w - camera.x * s.depth * 26) % w;
-      const py = ((s.y * 0.5 + 0.5) * h + camera.y * s.depth * 26) % h;
-      const x = px < 0 ? px + w : px;
-      const y = py < 0 ? py + h : py;
-      const tw = 0.55 + 0.45 * Math.sin(time * 1.6 + s.twinkle);
-      ctx.globalAlpha = tw * s.depth * 1.5;
-      ctx.fillStyle = COLORS.star;
-      ctx.fillRect(x, y, s.r * this.dpr, s.r * this.dpr);
-    }
-    ctx.restore();
-
-    // A slow grid, parallaxed behind the level.
-    const cell = (h / camera.viewH) * 4;
-    if (cell > 12) {
-      const ox = (-camera.x * (h / camera.viewH) * 0.35) % cell;
-      const oy = (camera.y * (h / camera.viewH) * 0.35) % cell;
-      ctx.save();
-      ctx.strokeStyle = COLORS.grid;
-      ctx.lineWidth = Math.max(1, this.dpr);
-      ctx.beginPath();
-      for (let x = ox % cell; x < w; x += cell) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
-      for (let y = oy % cell; y < h; y += cell) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
-
-  _zones(ctx, world, time) {
-    for (const z of world.zones) {
-      if (z.type === 'speed') {
-        ctx.save();
-        ctx.globalAlpha = 0.5;
-        const g = ctx.createLinearGradient(0, z.y - z.h / 2, 0, z.y + z.h / 2);
-        g.addColorStop(0, 'rgba(255, 122, 89, 0)');
-        g.addColorStop(1, COLORS.boost);
-        ctx.fillStyle = g;
-        ctx.fillRect(z.x - z.w / 2, z.y - z.h / 2, z.w, z.h);
-        ctx.strokeStyle = 'rgba(255, 160, 120, 0.8)';
-        ctx.lineWidth = 0.05;
-        for (let i = 0; i < 4; i++) {
-          const t = ((time * 1.7 + i * 0.25) % 1);
-          const x = z.x - z.w / 2 + t * z.w;
-          ctx.globalAlpha = 0.55 * Math.sin(t * Math.PI);
-          ctx.beginPath();
-          ctx.moveTo(x - 0.25, z.y - 0.3);
-          ctx.lineTo(x + 0.1, z.y);
-          ctx.lineTo(x - 0.25, z.y + 0.3);
-          ctx.stroke();
-        }
-        ctx.restore();
-      } else {
-        // The easter-egg doors: a faint shimmer, easy to miss on purpose.
-        ctx.save();
-        ctx.globalAlpha = 0.16 + 0.1 * Math.sin(time * 2);
-        ctx.fillStyle = COLORS.cubby;
-        ctx.fillRect(z.x - z.w / 2, z.y - z.h / 2, z.w, z.h);
-        ctx.restore();
+  /** Upload instances under a name. `mesh` is block, fine or spike. */
+  layer(name, mesh, batch, { cast = true, dynamic = false, sliced = false } = {}) {
+    const gl = this.gl;
+    let L = this.layers[name];
+    if (!L) {
+      L = this.layers[name] = { vao: gl.createVertexArray(), buf: gl.createBuffer(), size: 0 };
+      const m = this.meshes[mesh];
+      gl.bindVertexArray(L.vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.vb);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib);
+      gl.bindBuffer(gl.ARRAY_BUFFER, L.buf);
+      for (let i = 0; i < 5; i++) {
+        gl.enableVertexAttribArray(2 + i);
+        gl.vertexAttribDivisor(2 + i, 1);
+        gl.vertexAttribPointer(2 + i, 4, gl.FLOAT, false, STRIDE * 4, i * 16);
       }
+      L.count = m.count;
+      L.offset = 0;
     }
+    L.cast = cast; L.sliced = sliced;
+    L.n = batch.n;
+    if (sliced) {
+      L.xs = new Float32Array(batch.n);
+      L.reach = 0;
+      for (let i = 0; i < batch.n; i++) { L.xs[i] = batch.data[i * STRIDE]; L.reach = Math.max(L.reach, batch.data[i * STRIDE + 4]); }
+    }
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, L.buf);
+    const bytes = batch.n * STRIDE;
+    if (bytes > L.size || !dynamic) {
+      gl.bufferData(gl.ARRAY_BUFFER, dynamic ? batch.data : batch.data.subarray(0, bytes), dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+      L.size = dynamic ? batch.data.length : bytes;
+    } else if (bytes) gl.bufferSubData(gl.ARRAY_BUFFER, 0, batch.data.subarray(0, bytes));
   }
 
-  _solids(ctx, world, time) {
-    for (const s of world.solids) {
-      if (s.kind === 'invisible') continue;
-      const b = s.box;
-      const w = b.hw * 2;
-      const h = b.hh * 2;
-      const isWall = s.kind === 'wall';
-
-      // A plank under too much weight shudders before it lets go, then falls.
-      const strain = s.brittle && !s.gone ? s.brittle.load / s.brittle.creak : 0;
-      if (s.gone && s.box.y < world.killY - 6) continue;
-
-      ctx.save();
-      if (strain > 0) {
-        ctx.translate((Math.random() - 0.5) * strain * 0.14, 0);
-      }
-      if (s.gone) ctx.globalAlpha = 0.75;
-      else if (s.blink) ctx.globalAlpha = s.fade;
-      ctx.translate(b.x, b.y);
-      ctx.rotate(b.angle);
-      if (s.spring && s.compress > 0) ctx.scale(1 + s.compress * 0.12, 1 - s.compress * 0.4);
-
-      const radius = Math.min(0.14, Math.min(w, h) * 0.35);
-
-      const accent = s.spring ? COLORS.spring
-        : s.conveyor ? COLORS.conveyor
-        : s.blink ? COLORS.blink
-        : null;
-
-      ctx.shadowColor = isWall ? 'rgba(143,169,182,0.55)'
-        : strain > 0 ? 'rgba(255,140,110,0.9)'
-        : accent ? accent + 'cc' : COLORS.groundEdge;
-      ctx.shadowBlur = 14 + strain * 18;
-      ctx.fillStyle = isWall ? COLORS.wall
-        : strain > 0 ? mix(COLORS.ground, '#ff9a7a', strain)
-        : accent ? mix(COLORS.ground, accent, 0.5) : COLORS.ground;
-      roundRect(ctx, -b.hw, -b.hh, w, h, radius);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-
-      if (isWall) {
-        // Diagonal hatching marks the surfaces you can climb.
-        ctx.save();
-        ctx.clip();
-        ctx.strokeStyle = COLORS.wallStripe;
-        ctx.lineWidth = 0.1;
-        ctx.beginPath();
-        for (let x = -b.hw - h; x < b.hw + h; x += 0.5) {
-          ctx.moveTo(x, -b.hh);
-          ctx.lineTo(x + h, b.hh);
-        }
-        ctx.stroke();
-        ctx.restore();
-      } else {
-        // A brighter lip on top reads as the surface you land on.
-        ctx.fillStyle = 'rgba(255,255,255,0.9)';
-        roundRect(ctx, -b.hw, b.hh - Math.min(0.09, h * 0.3), w, Math.min(0.09, h * 0.3), 0.04);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(10, 32, 42, 0.28)';
-        ctx.fillRect(-b.hw, -b.hh, w, Math.min(0.1, h * 0.3));
-      }
-
-      // Anything that moves under you gets an outline, so it reads as special.
-      if (s.move || s.pulse || s.brittle) {
-        ctx.strokeStyle = strain > 0 ? 'rgba(255, 150, 110, 0.95)' : 'rgba(111, 242, 255, 0.7)';
-        ctx.lineWidth = 0.045;
-        roundRect(ctx, -b.hw, -b.hh, w, h, radius);
-        ctx.stroke();
-        ctx.fillStyle = strain > 0 ? 'rgba(255, 150, 110, 0.95)' : 'rgba(111, 242, 255, 0.8)';
-        for (const end of [-1, 1]) {
-          ctx.fillRect(end * b.hw - 0.05, -b.hh - 0.02, 0.1, h + 0.04);
-        }
-      }
-
-      // Chevrons pointing the way a belt drags you.
-      if (s.conveyor) {
-        const dir = Math.sign(s.conveyor.speed) || 1;
-        ctx.strokeStyle = 'rgba(10, 32, 42, 0.55)';
-        ctx.lineWidth = 0.07;
-        ctx.beginPath();
-        const step = 0.55;
-        const slide = (time * s.conveyor.speed * 0.5) % step;
-        for (let x = -b.hw - step; x < b.hw + step; x += step) {
-          const px = x + slide * dir;
-          if (px < -b.hw + 0.05 || px > b.hw - 0.15) continue;
-          ctx.moveTo(px, -b.hh + 0.05);
-          ctx.lineTo(px + 0.14 * dir, 0);
-          ctx.lineTo(px, b.hh - 0.05);
-        }
-        ctx.stroke();
-      }
-
-      // A spring reads as a coiled pad.
-      if (s.spring) {
-        ctx.strokeStyle = 'rgba(10, 40, 30, 0.6)';
-        ctx.lineWidth = 0.06;
-        ctx.beginPath();
-        for (let i = -2; i <= 2; i++) {
-          const x = (i / 2.4) * b.hw;
-          ctx.moveTo(x, -b.hh + 0.04);
-          ctx.lineTo(x, b.hh - 0.04);
-        }
-        ctx.stroke();
-      }
-
-      // A blinking platform flashes just before it vanishes.
-      if (s.blink && s.warn) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-        ctx.lineWidth = 0.06;
-        roundRect(ctx, -b.hw, -b.hh, w, h, radius);
-        ctx.stroke();
-      }
-
-      // Cracks opening up across a plank that is about to go.
-      if (strain > 0.25) {
-        ctx.strokeStyle = `rgba(20, 12, 10, ${0.3 + strain * 0.5})`;
-        ctx.lineWidth = 0.05 + strain * 0.05;
-        ctx.beginPath();
-        for (let i = -2; i <= 2; i++) {
-          const x = (i / 2.6) * b.hw;
-          ctx.moveTo(x, -b.hh);
-          ctx.lineTo(x + 0.18 * strain, b.hh);
-        }
-        ctx.stroke();
-      }
-
-      ctx.restore();
+  _drawLayer(L, x0, x1) {
+    if (!L.n) return;
+    const gl = this.gl;
+    let from = 0, to = L.n;
+    if (L.sliced) {
+      from = bound(L.xs, x0 - L.reach);
+      to = bound(L.xs, x1 + L.reach);
+      if (to <= from) return;
     }
+    gl.bindVertexArray(L.vao);
+    if (from !== L.offset) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, L.buf);
+      for (let i = 0; i < 5; i++) gl.vertexAttribPointer(2 + i, 4, gl.FLOAT, false, STRIDE * 4, from * STRIDE * 4 + i * 16);
+      L.offset = from;
+    }
+    gl.drawElementsInstanced(gl.TRIANGLES, L.count, gl.UNSIGNED_SHORT, 0, to - from);
   }
 
-  _spikes(ctx, world, time) {
-    for (const h of world.spikes) {
-      const teeth = Math.max(2, Math.round(h.w / 0.5));
-      const up = h.dir !== 'down';
-      ctx.save();
-      ctx.shadowColor = 'rgba(255,107,127,0.8)';
-      ctx.shadowBlur = 12 + Math.sin(time * 3 + h.x) * 4;
-      ctx.fillStyle = COLORS.spike;
-      ctx.beginPath();
-      const x0 = h.x - h.w / 2;
-      const base = up ? h.y - h.h / 2 : h.y + h.h / 2;
-      const tip = up ? h.y + h.h / 2 : h.y - h.h / 2;
-      ctx.moveTo(x0, base);
-      for (let i = 0; i < teeth; i++) {
-        const a = x0 + (i * h.w) / teeth;
-        const b = x0 + ((i + 1) * h.w) / teeth;
-        ctx.lineTo((a + b) / 2, tip);
-        ctx.lineTo(b, base);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = 'rgba(255, 210, 215, 0.7)';
-      ctx.fillRect(x0, base - (up ? 0.06 : -0.06), h.w, 0.06);
-      ctx.restore();
-    }
+  /** The level grid, softened, for ambient occlusion. */
+  setOcclusion(grid, w, h) {
+    const gl = this.gl;
+    gl.deleteTexture(this.occ);
+    this.occ = this._texture(w, h, gl.R8, gl.RED, gl.UNSIGNED_BYTE, grid, gl.LINEAR);
+    this.occRect = [1 / w, 1 / h, 1, 0];
   }
 
-  _decor(ctx, world, time) {
-    for (const d of world.decor) {
-      if (d.type !== 'arrow') continue;
-      const dir = d.flip ? -1 : 1;
-      const bob = Math.sin(time * 2.2) * 0.18;
-      ctx.save();
-      ctx.translate(d.x + bob * dir, d.y);
-      ctx.scale(dir, 1);
-      ctx.globalAlpha = 0.4;
-      ctx.fillStyle = COLORS.gate;
-      ctx.beginPath();
-      ctx.moveTo(-0.5, 0.28);
-      ctx.lineTo(0.15, 0.28);
-      ctx.lineTo(0.15, 0.62);
-      ctx.lineTo(0.85, 0);
-      ctx.lineTo(0.15, -0.62);
-      ctx.lineTo(0.15, -0.28);
-      ctx.lineTo(-0.5, -0.28);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
+  // -------------------------------------------------------------- frame
+
+  /**
+   * @param {object} v everything about this frame: camera, theme, paint, lights
+   */
+  render(v) {
+    const gl = this.gl;
+    this.resize();
+    const { eye, at, fov, theme } = v;
+    const aspect = this.w / this.h;
+    perspective(this.proj, fov, aspect, 4, 220);
+    lookAt(this.view, eye[0], eye[1], eye[2], at[0], at[1], at[2], v.roll || 0, 1, 0);
+    mul(this.vp, this.proj, this.view);
+
+    const halfH = v.viewH / 2, halfW = halfH * aspect;
+    const x0 = at[0] - halfW - 4, x1 = at[0] + halfW + 4;
+
+    // --- shadows
+    const sd = theme.sunDir;
+    // Work in light space and snap to texels, or the edges crawl as you run.
+    const ext = Math.max(halfW, halfH) + 5;
+    const texel = (ext * 2) / SHADOW;
+    lookAt(this._a, sd[0] * 50, sd[1] * 50, sd[2] * 50, 0, 0, 0);
+    const cx = this._a[0] * at[0] + this._a[4] * at[1];
+    const cy = this._a[1] * at[0] + this._a[5] * at[1];
+    const sx = Math.round(cx / texel) * texel, sy = Math.round(cy / texel) * texel;
+    const cz = this._a[2] * at[0] + this._a[6] * at[1] + this._a[14];
+    ortho(this._b, sx - ext, sx + ext, sy - ext, sy + ext, -cz - 45, -cz + 45);
+    mul(this.shadowVP, this._b, this._a);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFB);
+    gl.viewport(0, 0, SHADOW, SHADOW);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1.5, 2);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    let P = this.programs.depth;
+    gl.useProgram(P.p);
+    gl.uniformMatrix4fv(P.u.u_vp, false, this.shadowVP);
+    gl.uniform1f(P.u.u_time, v.time);
+    gl.uniform1f(P.u.u_gust, v.gust || 0);
+    for (const k in this.layers) { const L = this.layers[k]; if (L.cast) this._drawLayer(L, x0 - 8, x1 + 8); }
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+
+    // --- scene
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.msaa.fb);
+    gl.viewport(0, 0, this.w, this.h);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+
+    P = this.programs.block;
+    gl.useProgram(P.p);
+    const u = P.u;
+    gl.uniformMatrix4fv(u.u_vp, false, this.vp);
+    gl.uniformMatrix4fv(u.u_shadowVP, false, this.shadowVP);
+    gl.uniform1f(u.u_shadowTexel, 1.35 / SHADOW);
+    gl.uniform1f(u.u_time, v.time);
+    gl.uniform1f(u.u_gust, v.gust || 0);
+    gl.uniform3fv(u.u_eye, eye);
+    gl.uniform3fv(u.u_sunDir, sd);
+    gl.uniform3fv(u.u_sunCol, theme.sunCol);
+    gl.uniform3fv(u.u_ambUp, theme.ambUp);
+    gl.uniform3fv(u.u_ambDown, theme.ambDown);
+    gl.uniform3fv(u.u_primer, theme.primer);
+    gl.uniform3fv(u.u_paint, v.paint);
+    gl.uniform3fv(u.u_edgeCol, theme.edge);
+    gl.uniform4fv(u.u_fog, [v.dist + theme.fog[0], theme.fog[1], theme.pit[0], theme.pit[1]]);
+    gl.uniform2fv(u.u_focus, [v.dist + 4.5, 0.034]);
+    gl.uniform4fv(u.u_occRect, this.occRect);
+    gl.uniform4fv(u.u_hush, v.hush || [0, 0, 0, 0]);
+    gl.uniform1i(u.u_lightN, v.lightN);
+    gl.uniform4fv(u.u_light, this.lights);
+    gl.uniform3fv(u.u_lightCol, this.lightCols);
+    this._sky(u, v);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.uniform1i(u.u_shadow, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.occ); gl.uniform1i(u.u_occ, 1);
+    for (const k in this.layers) this._drawLayer(this.layers[k], x0 - 6, x1 + 6);
+
+    // Sky last, behind everything.
+    P = this.programs.sky;
+    gl.useProgram(P.p);
+    const t = Math.tan(fov / 2);
+    const m = this.view;
+    gl.uniform3f(P.u.u_right, m[0] * t * aspect, m[4] * t * aspect, m[8] * t * aspect);
+    gl.uniform3f(P.u.u_up, m[1] * t, m[5] * t, m[9] * t);
+    gl.uniform3f(P.u.u_fwd, -m[2], -m[6], -m[10]);
+    gl.uniform3fv(P.u.u_eye, eye);
+    gl.uniform1f(P.u.u_stars, theme.stars || 0);
+    gl.uniform1f(P.u.u_time, v.time);
+    this._sky(P.u, v);
+    gl.depthMask(false);
+    gl.depthFunc(gl.LEQUAL);
+    this._full();
+
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.msaa.fb);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.scene.fb);
+    gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+
+    // --- post
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    this._pass('dof', this.scene, this.softA, (q) => gl.uniform2f(q.u_texel, 1 / this.w, 1 / this.h));
+    const rounds = this.quality ? 2 : 1;
+    for (let i = 0; i < rounds; i++) {
+      const k = 1 + i * 0.7;
+      this._pass('blur', this.softA, this.softB, (q) => gl.uniform2f(q.u_step, k / this.softA.w, 0));
+      this._pass('blur', this.softB, this.softA, (q) => gl.uniform2f(q.u_step, 0, k / this.softA.h));
     }
+    let src = this.scene;
+    this.bloom.forEach((b, i) => {
+      this._pass('down', src, b, (q) => { gl.uniform2f(q.u_texel, 1 / src.w, 1 / src.h); gl.uniform1f(q.u_first, i === 0 ? 1 : 0); });
+      src = b;
+    });
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    for (let i = this.bloom.length - 1; i > 0; i--) {
+      const a = this.bloom[i], b = this.bloom[i - 1];
+      this._pass('up', a, b, (q) => gl.uniform2f(q.u_texel, 1 / a.w, 1 / a.h));
+    }
+    gl.disable(gl.BLEND);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    P = this.programs.final;
+    gl.useProgram(P.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.scene.tex); gl.uniform1i(P.u.u_scene, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.softA.tex); gl.uniform1i(P.u.u_soft, 1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.bloom[0].tex); gl.uniform1i(P.u.u_bloom, 2);
+    gl.uniform4fv(P.u.u_grade, [theme.bloom, theme.vignette, v.saturation ?? 1.06, theme.exposure]);
+    gl.uniform4fv(P.u.u_ripple, v.ripple || [0, 0, 0, 0]);
+    gl.uniform1f(P.u.u_aspect, aspect);
+    gl.uniform1f(P.u.u_time, v.time);
+    gl.uniform1f(P.u.u_dim, v.dim ?? 1);
+    this._full();
   }
 
-  _goal(ctx, world, time) {
-    const g = world.goal;
-    if (!g) return;
-    const open = world.coinsLeft === 0;
-    const w = Math.max(g.w, 0.42);
-    const h = g.h;
-
-    ctx.save();
-    ctx.translate(g.x, g.y);
-
-    ctx.shadowColor = open ? 'rgba(136,255,124,0.85)' : 'rgba(61,106,82,0.5)';
-    ctx.shadowBlur = open ? 26 : 8;
-    ctx.fillStyle = open ? COLORS.gate : COLORS.gateLocked;
-    roundRect(ctx, -w / 2, -h / 2, w, h, 0.16);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-
-    if (open) {
-      // Energy running up the gate once it unlocks.
-      ctx.globalAlpha = 0.55;
-      ctx.fillStyle = '#ffffff';
-      for (let i = 0; i < 3; i++) {
-        const t = ((time * 0.85 + i / 3) % 1);
-        const y = -h / 2 + t * h;
-        ctx.globalAlpha = 0.5 * Math.sin(t * Math.PI);
-        ctx.fillRect(-w / 2, y, w, 0.12);
-      }
-      ctx.globalAlpha = 1;
-    } else {
-      ctx.globalAlpha = 0.85;
-      worldText(ctx, String(world.coinsLeft), 0, 0, 0.62, '#c9f5d8');
-      ctx.globalAlpha = 1;
-    }
-
-    ctx.restore();
+  _sky(u, v) {
+    const gl = this.gl, t = v.theme;
+    gl.uniform3fv(u.u_sky, t.sky);
+    gl.uniform3fv(u.u_primerSky, t.primerSky);
+    gl.uniform3fv(u.u_skyPaint, v.skyPaint);
+    gl.uniform3fv(u.u_glowDir, t.glowDir);
+    gl.uniform3fv(u.u_glowCol, t.glowCol);
   }
 
-  _coins(ctx, world, time) {
-    for (const c of world.coins) {
-      if (c.taken) continue;
-      const bob = Math.sin(time * 2.4 + c.phase) * 0.12;
-      // Never fully edge-on: a point you cannot see is a point you cannot plan for.
-      const spin = 0.32 + 0.68 * Math.abs(Math.cos(time * 2.4 + c.phase));
-      ctx.save();
-      ctx.translate(c.x, c.y + bob);
-
-      ctx.shadowColor = COLORS.pointGlow;
-      ctx.shadowBlur = 22;
-      ctx.fillStyle = COLORS.point;
-      ctx.beginPath();
-      ctx.moveTo(0, 0.66);
-      ctx.lineTo(0.3 * spin, 0);
-      ctx.lineTo(0, -0.66);
-      ctx.lineTo(-0.3 * spin, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.shadowBlur = 0;
-
-      ctx.globalAlpha = 0.8;
-      ctx.fillStyle = '#fffbe0';
-      ctx.beginPath();
-      ctx.moveTo(0, 0.44);
-      ctx.lineTo(0.12 * spin, 0.03);
-      ctx.lineTo(0, -0.16);
-      ctx.lineTo(-0.12 * spin, 0.03);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
+  _pass(name, src, dst, set) {
+    const gl = this.gl, P = this.programs[name];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fb);
+    gl.viewport(0, 0, dst.w, dst.h);
+    gl.useProgram(P.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, src.tex);
+    gl.uniform1i(P.u.u_tex, 0);
+    set(P.u);
+    this._full();
   }
 
-  _powerups(ctx, world, time) {
-    for (const p of world.powerups) {
-      if (p.taken) continue;
-      const style = POWERUP_STYLE[p.type] || POWERUP_STYLE.normal;
-      // The original spun these with a 2 s, 720° AnimationClip.
-      const angle = (time % 2) * Math.PI;
-      const bob = Math.sin(time * 1.8 + p.x) * 0.1;
-
-      ctx.save();
-      ctx.translate(p.x, p.y + bob);
-
-      ctx.shadowColor = style.color;
-      ctx.shadowBlur = 22;
-      ctx.globalAlpha = 0.22;
-      ctx.fillStyle = style.color;
-      ctx.beginPath();
-      ctx.arc(0, 0, 0.52, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-
-      ctx.rotate(angle);
-      ctx.strokeStyle = style.color;
-      ctx.lineWidth = 0.08;
-      roundRect(ctx, -0.34, -0.34, 0.68, 0.68, 0.12);
-      ctx.stroke();
-      ctx.rotate(-angle);
-      ctx.shadowBlur = 0;
-
-      worldText(ctx, style.label, 0, 0, 0.46, style.color);
-      ctx.restore();
-    }
+  _full() {
+    this.gl.bindVertexArray(this.empty);
+    this.gl.drawArrays(this.gl.TRIANGLES, 0, 3);
   }
 
-  _player(ctx, p, time) {
-    const s = p.scale;
-    // Squash and stretch, volume-preserving so it never looks like it grew.
-    const stretch = 1 + p.squash * 0.16;
-    const w = s / stretch;
-    const h = s * stretch;
-
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.rotate(-p.tilt);
-
-    if (p.boosted) {
-      ctx.shadowColor = 'rgba(255,140,100,0.9)';
-      ctx.shadowBlur = 26;
-    } else {
-      ctx.shadowColor = 'rgba(111,242,255,0.7)';
-      ctx.shadowBlur = 18;
-    }
-    ctx.fillStyle = COLORS.cubby;
-    roundRect(ctx, -w / 2, -h / 2, w, h, s * 0.18);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-    ctx.lineWidth = s * 0.035;
-    roundRect(ctx, -w / 2, -h / 2, w, h, s * 0.18);
-    ctx.stroke();
-
-    // Eyes lead the direction of travel and blink now and then.
-    const look = p.facing * s * 0.06 + Math.max(-1, Math.min(1, p.vx / 12)) * s * 0.05;
-    const blink = (time % 4.3) < 0.11 ? 0.16 : 1;
-    ctx.fillStyle = COLORS.eye;
-    const eye = s * 0.15;
-    for (const dx of [-s * 0.17, s * 0.17]) {
-      roundRect(ctx, dx + look - eye / 2, s * 0.08 - (eye * blink) / 2, eye, eye * blink, eye * 0.3);
-      ctx.fill();
-    }
-
-    if (p.gravityScale < 0) {
-      ctx.globalAlpha = 0.5;
-      ctx.strokeStyle = '#b48bff';
-      ctx.lineWidth = s * 0.05;
-      ctx.beginPath();
-      ctx.arc(0, 0, s * 0.78 + Math.sin(time * 5) * 0.03, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    }
-
-    ctx.restore();
+  /** World position to CSS pixels, for the labels that live in the DOM. */
+  project(x, y, z = 0.5) {
+    const m = this.vp;
+    const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+    return [
+      ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w * 0.5 + 0.5) * this.canvas.clientWidth,
+      (0.5 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w * 0.5) * this.canvas.clientHeight,
+    ];
   }
+}
 
-  _vignette(ctx) {
-    const { width: w, height: h } = this;
-    const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.32, w / 2, h / 2, Math.max(w, h) * 0.75);
-    g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(1, 'rgba(0,0,0,0.55)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
-  }
+/** First index whose value is not below x. */
+function bound(xs, x) {
+  let lo = 0, hi = xs.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (xs[m] < x) lo = m + 1; else hi = m; }
+  return lo;
 }

@@ -1,95 +1,138 @@
 /**
- * Keyboard + touch input.
+ * Keyboard, touch and gamepad, folded into the simulation's four input bits.
  *
- * The original read `Input.GetAxis("Horizontal")` and three separate jump keys.
- * Here the same intents are collected into a tiny state object that the player
- * polls once per fixed step, plus edge-triggered actions for menu keys.
+ * Taps are latched: a press shorter than a frame still reaches the next step.
  */
+import { IN } from '../sim/world.js';
 
-const KEY_MAP = {
-  ArrowLeft: 'left', KeyA: 'left',
-  ArrowRight: 'right', KeyD: 'right',
-  ArrowUp: 'jump', KeyW: 'jump', Space: 'jump',
-  KeyR: 'restart',
-  KeyV: 'slowmo',
+const KEYS = {
+  ArrowLeft: IN.LEFT, KeyA: IN.LEFT, ArrowRight: IN.RIGHT, KeyD: IN.RIGHT,
+  Space: IN.JUMP, ArrowUp: IN.JUMP, KeyW: IN.JUMP, KeyZ: IN.JUMP, KeyC: IN.JUMP,
+  KeyX: IN.SHIFT, KeyJ: IN.SHIFT, KeyK: IN.SHIFT, KeyE: IN.SHIFT, ShiftLeft: IN.SHIFT, ShiftRight: IN.SHIFT,
+  ArrowDown: IN.SHIFT, KeyS: IN.SHIFT,
 };
-
-/** Keys the browser would otherwise scroll the page with. */
 const SWALLOW = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space']);
 
+const NAMES = {
+  arrows: { move: '← →', jump: 'Space', shift: 'X' },
+  wasd: { move: 'A D', jump: 'Space', shift: 'J' },
+  touch: { move: '◀ ▶', jump: 'jump', shift: 'size' },
+  pad: { move: 'stick', jump: 'A', shift: 'X' },
+};
+
 export class Input {
-  constructor(target = window) {
-    /** Continuous state, true while the control is engaged. */
-    this.held = Object.create(null);
-    /** Set once on the frame a control goes down; cleared by `endFrame()`. */
-    this.pressed = Object.create(null);
+  constructor() {
+    this.down = new Map();          // code -> bit
+    this.touchBits = 0;
+    this.padBits = 0;
+    this.latch = 0;
+    this.enabled = true;
+    this.device = matchMedia('(pointer: coarse)').matches ? 'touch' : 'arrows';
+    this.onDevice = null;
+    this.onAny = null;
+    this.onPad = null;              // menu navigation from a gamepad
+    this._padWas = 0;
 
-    this._touch = Object.create(null);
-    this._listeners = [];
-
-    this._on(target, 'keydown', (e) => {
-      if (SWALLOW.has(e.code)) e.preventDefault();
-      const action = KEY_MAP[e.code];
-      if (!action || e.repeat) return;
-      this.held[action] = true;
-      this.pressed[action] = true;
+    addEventListener('keydown', (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      this.onAny?.();
+      const bit = KEYS[e.code];
+      if (!bit) return;
+      if (this.enabled && SWALLOW.has(e.code)) e.preventDefault();
+      if (e.repeat) return;
+      this.down.set(e.code, bit);
+      this.latch |= bit;
+      if (e.code === 'KeyA' || e.code === 'KeyD') this._use('wasd');
+      else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') this._use('arrows');
     });
-
-    this._on(target, 'keyup', (e) => {
-      const action = KEY_MAP[e.code];
-      if (!action) return;
-      this.held[action] = false;
-    });
-
-    // Losing focus mid-jump would otherwise leave a key stuck down.
-    this._on(window, 'blur', () => this.releaseAll());
+    addEventListener('keyup', (e) => this.down.delete(e.code));
+    addEventListener('blur', () => this.release());
   }
 
-  _on(target, type, fn, opts) {
-    target.addEventListener(type, fn, opts);
-    this._listeners.push([target, type, fn, opts]);
+  get names() { return NAMES[this.device]; }
+
+  _use(device) {
+    if (this.device === device) return;
+    this.device = device;
+    this.onDevice?.(device);
   }
 
-  /** Wire the on-screen pads. Multi-touch safe: each pad tracks its own id. */
   attachTouch(root) {
-    for (const pad of root.querySelectorAll('[data-key]')) {
-      const action = pad.dataset.key;
-      const down = (e) => {
-        e.preventDefault();
-        pad.classList.add('held');
-        if (!this._touch[action]) this.pressed[action] = true;
-        this._touch[action] = true;
-        this.held[action] = true;
-      };
-      const up = (e) => {
-        e.preventDefault();
-        pad.classList.remove('held');
-        this._touch[action] = false;
-        this.held[action] = false;
-      };
-      this._on(pad, 'pointerdown', down);
-      this._on(pad, 'pointerup', up);
-      this._on(pad, 'pointercancel', up);
-      this._on(pad, 'pointerleave', up);
-      this._on(pad, 'contextmenu', (e) => e.preventDefault());
+    const held = new Map();           // pointer id -> bit
+    const refresh = () => {
+      let bits = 0;
+      for (const b of held.values()) bits |= b;
+      this.latch |= bits & ~this.touchBits;
+      this.touchBits = bits;
+      for (const el of root.querySelectorAll('[data-bit]')) el.classList.toggle('held', !!(bits & IN[el.dataset.bit]));
+    };
+    const at = (e) => {
+      const el = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-bit]');
+      return el && root.contains(el) ? IN[el.dataset.bit] : 0;
+    };
+    root.addEventListener('pointerdown', (e) => {
+      const bit = at(e);
+      if (!bit) return;
+      e.preventDefault();
+      this._use('touch');
+      this.onAny?.();
+      held.set(e.pointerId, bit);
+      refresh();
+    });
+    // Sliding from left to right without lifting has to work, or running does not.
+    addEventListener('pointermove', (e) => {
+      if (!held.has(e.pointerId)) return;
+      const bit = at(e), was = held.get(e.pointerId);
+      const steer = IN.LEFT | IN.RIGHT;
+      if ((was & steer || was === 0) && (bit & steer || bit === 0) && bit !== was) { held.set(e.pointerId, bit || was); refresh(); }
+    });
+    const up = (e) => { if (held.delete(e.pointerId)) refresh(); };
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', up);
+    root.addEventListener('contextmenu', (e) => e.preventDefault());
+    this._clearTouch = () => { held.clear(); refresh(); };
+  }
+
+  /** Once per frame. */
+  poll() {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    let bits = 0, menu = 0;
+    for (const p of pads) {
+      if (!p || !p.connected) continue;
+      const b = (i) => p.buttons[i]?.pressed;
+      const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
+      if (ax < -0.35 || b(14)) bits |= IN.LEFT;
+      if (ax > 0.35 || b(15)) bits |= IN.RIGHT;
+      if (b(0) || b(1)) bits |= IN.JUMP;
+      if (b(2) || b(3) || b(5) || b(7)) bits |= IN.SHIFT;
+      if (b(0)) menu |= 1;
+      if (b(1)) menu |= 2;
+      if (b(9) || b(8)) menu |= 4;
+      if (ay < -0.5 || b(12)) menu |= 8;
+      if (ay > 0.5 || b(13)) menu |= 16;
+      if (bits & IN.LEFT) menu |= 32;
+      if (bits & IN.RIGHT) menu |= 64;
     }
+    if (bits || menu) { this._use('pad'); if (menu & ~this._padWas) this.onAny?.(); }
+    this.latch |= bits & ~this.padBits;
+    this.padBits = bits;
+    const fresh = menu & ~this._padWas;
+    this._padWas = menu;
+    if (fresh) this.onPad?.(fresh);
   }
 
-  get axis() {
-    return (this.held.right ? 1 : 0) - (this.held.left ? 1 : 0);
+  /** The bits for one simulation step. */
+  take() {
+    if (!this.enabled) { this.latch = 0; return 0; }
+    let m = this.touchBits | this.padBits | this.latch;
+    for (const b of this.down.values()) m |= b;
+    this.latch = 0;
+    return m;
   }
 
-  endFrame() {
-    for (const k in this.pressed) this.pressed[k] = false;
-  }
-
-  releaseAll() {
-    for (const k in this.held) this.held[k] = false;
-    for (const k in this._touch) this._touch[k] = false;
-  }
-
-  destroy() {
-    for (const [t, type, fn, opts] of this._listeners) t.removeEventListener(type, fn, opts);
-    this._listeners.length = 0;
+  release() {
+    this.down.clear();
+    this.latch = 0;
+    this._clearTouch?.();
   }
 }

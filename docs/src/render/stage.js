@@ -1,0 +1,715 @@
+/**
+ * The stage: turns a running simulation into a picture.
+ *
+ * It owns the camera, the paint, the particles and every moving block. It
+ * reads the world and listens to its events; it never changes either.
+ */
+import { T } from '../sim/level.js';
+import { BIG, SMALL, DT } from '../sim/world.js';
+import { Batch } from './batch.js';
+import { CubbyView, COATS, frame } from './cubby.js';
+import { buildDiorama } from './diorama.js';
+import { THEMES, KEY } from './themes.js';
+import { rgb, clamp, damp, lerp, smooth, mixc, scalec } from './math.js';
+
+const FOV = (25 * Math.PI) / 180;
+const MAX_PARTICLES = 520;
+
+/** Which paint each note releases, by how many notes the level has. */
+const RELEASE = {
+  1: [[1, 2, 3, 0]],
+  2: [[1, 2], [3, 0]],
+  3: [[1], [2, 3], [0]],
+  4: [[1], [2], [3], [0]],
+  5: [[1], [2], [3], [0], []],
+  6: [[1], [2], [], [3], [0], []],
+};
+
+export class Stage {
+  constructor(renderer, labelHost) {
+    this.r = renderer;
+    this.host = labelHost;
+    this.block = new Batch(1500);
+    this.fine = new Batch(80);
+    this.spike = new Batch(300);
+    this.cubby = new CubbyView();
+    this.setCoat('blue');
+    this.particles = Array.from({ length: MAX_PARTICLES }, () => ({ life: 0 }));
+    this.cursor = 0;
+    this.time = 0;
+    this.shakeOn = true;
+    this.calm = false;              // reduced motion
+    this.cam = { x: 0, y: 0, lx: 0, ly: 0, zoom: 1, shake: 0 };
+    this.paint = new Float32Array(12);
+    this.paintOrigin = Array.from({ length: 4 }, () => [0, 0]);
+    this.paintOn = [false, false, false, false];   // 0 sky, 1..3 groups
+    this.view = {
+      eye: [0, 0, 0], at: [0, 0], fov: FOV, theme: null, dist: 30, viewH: 15, time: 0,
+      paint: this.paint, skyPaint: new Float32Array(3), lightN: 0, ripple: [0, 0, 0, 0], hush: [0, 0, 0, 0],
+    };
+    this.labels = [];
+  }
+
+  setCoat(id) {
+    const c = COATS.find((k) => k.id === id) || COATS[0];
+    this.coat = c;
+    this.cubby.setCoat({ body: rgb(c.body), small: rgb(c.small), belly: rgb(c.belly), ears: c.ears ? rgb(c.ears) : null, plain: !!c.plain });
+  }
+
+  // --------------------------------------------------------------- loading
+
+  load(level, world, { fresh = true } = {}) {
+    const same = this.level === level;
+    this.level = level;
+    this.theme = THEMES[level.world] || THEMES[0];
+    if (level.data.sink) this.theme = { ...this.theme, pit: [-level.data.sink + 14, -level.data.sink] };
+    if (!same) {
+      const t0 = performance.now();
+      const d = buildDiorama(level, this.theme);
+      this.lamps = d.lamps;
+      this.r.layer('far', 'block', d.far, { cast: false });
+      this.r.layer('near', 'block', d.near, { sliced: true });
+      this.r.layer('thorns', 'spike', d.thorns, { sliced: true });
+      this.r.setOcclusion(d.occ, level.w, level.h);
+      this.buildMs = performance.now() - t0;
+      this._index(level);
+      this._labels(level);
+    }
+    this.cubby.reset(world.s);
+    this.spr = new Map();
+    this.swing = level.bells.map(() => 0);
+    this.fade = new Float32Array(world.dynCells.length);
+    this.doorT = [0, 0];
+    this.swapT = world.swapPhase();
+    this.shutter = 0;
+    this.gust = 0;
+    this.ripple = 0;
+    this.rippleAt = [0, 0];
+    this.winT = 0;
+    for (const p of this.particles) p.life = 0;
+    if (fresh) {
+      this.paintOn.fill(false);
+      this.paint.fill(0);
+      this.view.skyPaint.fill(0);
+    }
+    const s = world.s;
+    this.cam.x = s.x; this.cam.y = s.y + 1.5; this.cam.lx = 2; this.cam.ly = 0; this.cam.shake = 0;
+    this.cam.zoom = this.calm ? 1 : 0.82;
+    this.intro = 1;
+    this._camera(0, s, s.x, s.y, true);
+  }
+
+  /** Cells with moving parts, gathered once. */
+  _index(level) {
+    const pickCells = (...types) => {
+      const out = [];
+      level.tiles.forEach((t, i) => { if (types.includes(t)) out.push({ x: i % level.w, y: (i / level.w) | 0, t, i }); });
+      return out;
+    };
+    this.cells = {
+      swap: pickCells(T.BEAT_A, T.BEAT_B),
+      piston: pickCells(T.PISTON),
+      spring: pickCells(T.SPRING),
+      plate: pickCells(T.PLATE_A, T.PLATE_B),
+      door: pickCells(T.DOOR_A, T.DOOR_B),
+      wind: pickCells(T.WIND_U, T.WIND_R, T.WIND_L),
+    };
+  }
+
+  _labels(level) {
+    for (const l of this.labels) l.el.remove();
+    this.labels = level.signs.map((g) => {
+      const el = document.createElement('div');
+      el.className = 'sign';
+      this.host.append(el);
+      return { ...g, el, show: 0 };
+    });
+    this.relabel();
+  }
+
+  /** Signs name the buttons you are actually using. */
+  relabel(names = this.names || { move: '← →', jump: 'Space', shift: 'Shift' }) {
+    this.names = names;
+    for (const l of this.labels || []) {
+      l.el.replaceChildren(...l.text.split(/(\{\w+\})/).filter(Boolean).map((part) => {
+        const m = part.match(/^\{(\w+)\}$/);
+        if (!m) return document.createTextNode(part);
+        const k = document.createElement('kbd');
+        k.textContent = names[m[1]] || m[1];
+        return k;
+      }));
+    }
+  }
+
+  // ---------------------------------------------------------------- events
+
+  handle(events, world) {
+    const s = world.s;
+    for (const e of events) {
+      switch (e.type) {
+        case 'jump': this.cubby.kick(5); this.puff(e.x, e.y, 5, s.g); break;
+        case 'slamjump': this.cubby.kick(9); this.puff(e.x, e.y, 14, s.g); this.shake(0.18); this.ringOut(e.x, e.y, KEY.cubbySmall, 14, 7); break;
+        case 'walljump': this.cubby.kick(4); this.puff(e.x, e.y, 5, 0, -e.dir); break;
+        case 'land': this.cubby.kick(-Math.min(7, e.speed * 0.42)); this.puff(e.x, e.y, Math.min(12, e.speed * 0.6), s.g); break;
+        case 'slamland': this.cubby.kick(-9); this.puff(e.x, e.y, 20, s.g, 0, 8); this.shake(0.42); break;
+        case 'slam': this.cubby.flash = 0.5; this.shellIn(s); break;
+        case 'grow': this.cubby.kick(5); this.shellIn(s); break;
+        case 'tuck': this.cubby.kick(-4); this.shed(e.x, e.y, 0, s.g, 0.5); break;
+        case 'pop':
+          this.shed(e.x, e.y, e.dir, s.g, 1);
+          this.cubby.flash = 1; this.cubby.kick(6);
+          this.cubby.spin = e.dir ? e.dir * Math.PI * 2 : 0;
+          this.shake(0.16);
+          break;
+        case 'bonk': this.cubby.kick(3); this.shake(0.08); break;
+        case 'bump': this.cubby.kick(-3); break;
+        case 'spring': this.spr.set(e.cell, 1); this.cubby.kick(8); this.ringOut(e.x, e.y, KEY.spring, e.hard ? 18 : 10, e.hard ? 9 : 6); if (e.hard) this.shake(0.25); break;
+        case 'note': this._note(e, world); break;
+        case 'open': this.ringOut(e.x, e.y, KEY.gateGlow, 26, 9); break;
+        case 'grace': this.burst(e.x, e.y, 26, 8, [KEY.grace, KEY.white], { glow: 1 }); this.shake(0.15); this.cubby.flash = 1; break;
+        case 'break':
+          for (const c of e.cells) this.rubble((c % world.w) + 0.5, ((c / world.w) | 0) + 0.5, 6);
+          this.shake(0.3 + Math.min(0.3, e.cells.length * 0.03));
+          break;
+        case 'tear': this.burst(e.x, e.y, 8, 3.5, [KEY.paper, KEY.paperTrim], { flat: true, grav: 3 }); break;
+        case 'regrow': this.ringOut(e.x, e.y, KEY.paper, 6, 2); break;
+        case 'squash': this.burst(e.x, e.y, 18, 8, [KEY.ink], { ink: 1 }); this.shake(0.3); this.cubby.kick(7); break;
+        case 'shell': this.shellIn(s); this.cubby.flash = 1; this.ringOut(e.x, e.y, KEY.cubbySmall, 16, 6); break;
+        case 'flip': this.ringOut(e.x, e.y, KEY.flip, 22, 8); this.shake(0.2); this.cubby.kick(6); break;
+        case 'plate': this.shake(0.25); this.ringOut(e.x, e.y, e.door === 1 ? KEY.plate : KEY.plate2, 14, 6); break;
+        case 'bell': this.swing[e.index] = 1; this.ringOut(e.x, e.y + 0.7, KEY.brass, 18, 6); break;
+        case 'chase': this.shake(0.8); break;
+        case 'die':
+          this.burst(e.x, e.y, 26, 9, [this.cubby.coat.body, this.cubby.coat.small, this.cubby.coat.belly], {});
+          this.burst(e.x, e.y, 10, 5, [KEY.ink], { ink: 1 });
+          this.shake(0.55);
+          break;
+        case 'spawn': this.cubby.reset(s); this.cubby.kick(8); this.shellIn(s); this._repaint(world); break;
+        case 'win': this.winT = 0.0001; this.cubby.cheer = 9; this.burst(e.x, e.y + 0.6, 46, 11, [KEY.note, KEY.grace, KEY.gateGlow, KEY.cubbySmall, KEY.white], { glow: 0.5 }); this.shake(0.25); break;
+        default: break;
+      }
+    }
+  }
+
+  _note(e, world) {
+    const steps = RELEASE[world.notesTotal] || RELEASE[5];
+    for (const g of steps[Math.min(e.count, steps.length) - 1] || []) this._release(g, e.x, e.y);
+    // However many notes there are, the last one finishes the picture.
+    if (e.count === e.total) for (let g = 0; g < 4; g++) if (!this.paintOn[g]) this._release(g, e.x, e.y);
+    this.burst(e.x, e.y, 24, 8, [KEY.note, KEY.white, KEY.note], { glow: 1.4 });
+    this.ringOut(e.x, e.y, KEY.note, 20, 10);
+    this.ripple = 1; this.rippleAt = [e.x, e.y];
+    this.shake(0.2);
+    this.cubby.flash = 1;
+  }
+
+  _release(g, x, y) {
+    if (this.paintOn[g]) return;
+    this.paintOn[g] = true;
+    const o = g === 0 ? this.view.skyPaint : this.paint.subarray((g - 1) * 3, g * 3);
+    o[0] = x; o[1] = y; o[2] = 0.5;
+  }
+
+  /** After a respawn some notes may be out in the world again. */
+  _repaint(world) {
+    const steps = RELEASE[world.notesTotal] || RELEASE[5];
+    const have = new Set();
+    for (let k = 0; k < world.notesTaken; k++) for (const g of steps[k] || []) have.add(g);
+    for (let g = 0; g < 4; g++) this.paintOn[g] = have.has(g) || world.open;
+  }
+
+  /** Everything in colour, at once. For the title and for finished levels. */
+  paintAll(on = true) {
+    this.paintOn.fill(on);
+    for (let g = 0; g < 3; g++) this.paint[g * 3 + 2] = on ? 500 : 0;
+    this.view.skyPaint[2] = on ? 500 : 0;
+  }
+
+  shake(k) { if (this.shakeOn && !this.calm) this.cam.shake = Math.min(1, this.cam.shake + k); }
+
+  // ------------------------------------------------------------- particles
+
+  _p() {
+    const p = this.particles[this.cursor];
+    this.cursor = (this.cursor + 1) % MAX_PARTICLES;
+    p.z = 0; p.vz = 0; p.grav = 0; p.drag = 2.2; p.glow = 0; p.ink = 0; p.group = 0;
+    p.rot = Math.random() * 3; p.spin = (Math.random() - 0.5) * 12; p.long = 0; p.flat = false; p.home = null;
+    return p;
+  }
+
+  burst(x, y, n, speed, cols, { glow = 0, grav = 16, ink = 0, flat = false } = {}) {
+    for (let i = 0; i < n; i++) {
+      const p = this._p(), a = Math.random() * 6.283, v = speed * (0.3 + Math.random() * 0.8);
+      p.x = x; p.y = y; p.z = (Math.random() - 0.3) * 0.6;
+      p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v + speed * 0.25; p.vz = (Math.random() - 0.2) * speed * 0.5;
+      p.max = p.life = 0.45 + Math.random() * 0.5; p.size = 0.05 + Math.random() * 0.1;
+      p.col = cols[i % cols.length]; p.grav = grav; p.glow = glow; p.ink = ink; p.flat = flat;
+    }
+  }
+
+  ringOut(x, y, col, n, speed) {
+    for (let i = 0; i < n; i++) {
+      const p = this._p(), a = (i / n) * 6.283;
+      p.x = x + Math.cos(a) * 0.3; p.y = y + Math.sin(a) * 0.3; p.z = 0.2;
+      p.vx = Math.cos(a) * speed; p.vy = Math.sin(a) * speed;
+      p.max = p.life = 0.42; p.size = 0.09; p.col = col; p.drag = 5; p.glow = 0.9; p.spin = 0; p.rot = a;
+    }
+  }
+
+  puff(x, y, n, g, side = 0, speed = 3) {
+    const c = mixc(rgb(this.theme.top[0]), KEY.white, 0.55);
+    for (let i = 0; i < n; i++) {
+      const p = this._p(), d = side || (i % 2 ? 1 : -1);
+      p.x = x + (Math.random() - 0.5) * 0.5; p.y = y; p.z = -0.4 + Math.random() * 0.8;
+      p.vx = d * (0.4 + Math.random()) * speed; p.vy = (0.3 + Math.random()) * 1.6 * (g || (Math.random() - 0.5)); p.vz = (Math.random() - 0.5) * 2;
+      p.max = p.life = 0.25 + Math.random() * 0.3; p.size = 0.06 + Math.random() * 0.09; p.col = c; p.drag = 4.5; p.group = 1;
+    }
+  }
+
+  /** The shell breaks into the eight cubes it was made of. */
+  shed(x, y, dir, g, power) {
+    for (let i = 0; i < 8; i++) {
+      const p = this._p();
+      const lx = (i & 1) - 0.5, ly = ((i >> 1) & 1) - 0.5, lz = ((i >> 2) & 1) - 0.5;
+      p.x = x + lx * 0.5; p.y = y + ly * 0.5; p.z = lz * 0.5;
+      p.vx = lx * 6 - dir * 9 * power * (0.6 + Math.random() * 0.5);
+      p.vy = ly * 6 - g * (dir ? 1 : 8) * power + 2 * g; p.vz = lz * 6;
+      p.max = p.life = 0.55 + Math.random() * 0.25; p.size = 0.2 * (0.5 + power * 0.5); p.col = this.cubby.coat.body; p.grav = 22 * g; p.drag = 1;
+    }
+  }
+
+  /** And flies back together. */
+  shellIn(s) {
+    for (let i = 0; i < 8; i++) {
+      const p = this._p(), a = (i / 8) * 6.283 + 0.4;
+      p.home = s; p.hx = Math.cos(a) * 1.7; p.hy = Math.sin(a) * 1.7;
+      p.x = s.x + p.hx; p.y = s.y + p.hy; p.z = 0.35; p.vx = p.vy = 0;
+      p.max = p.life = 0.13; p.size = 0.15; p.col = this.cubby.coat.body;
+    }
+  }
+
+  rubble(x, y, n) {
+    for (let i = 0; i < n; i++) {
+      const p = this._p();
+      p.x = x + (Math.random() - 0.5) * 0.7; p.y = y + (Math.random() - 0.5) * 0.7; p.z = -0.6 + Math.random();
+      p.vx = (Math.random() - 0.5) * 9; p.vy = Math.random() * 7; p.vz = Math.random() * 5;
+      p.max = p.life = 0.6 + Math.random() * 0.4; p.size = 0.1 + Math.random() * 0.15; p.col = rgb(this.theme.crack[i % 2]); p.grav = 26; p.drag = 0.6;
+    }
+  }
+
+  // ----------------------------------------------------------------- frame
+
+  /**
+   * @param {number} dt  real seconds
+   * @param {import('../sim/world.js').World} world
+   * @param {number} alpha how far we are into the next simulation step
+   * @param {{x:number,y:number}} prev Cubby at the previous step
+   */
+  draw(dt, world, alpha, prev, { ghost = null, camera = null } = {}) {
+    this.time += dt;
+    const s = world.s, t = this.time;
+    const px = lerp(prev.x, s.x, alpha), py = lerp(prev.y, s.y, alpha);
+    const b = s.big ? BIG : SMALL;
+    this.cubby.update(dt, s);
+
+    // --- paint
+    for (let g = 0; g < 4; g++) {
+      const o = g === 0 ? this.view.skyPaint : this.paint.subarray((g - 1) * 3, g * 3);
+      if (this.paintOn[g]) o[2] = Math.min(600, o[2] + (13 + o[2] * 1.5) * dt);
+      else if (o[2] > 0) { o[2] = Math.min(o[2], 34); o[2] = Math.max(0, o[2] - 70 * dt); }
+    }
+    this.ripple = Math.max(0, this.ripple - dt * 1.1);
+
+    this._camera(dt, s, px, py, false, camera);
+
+    const B = this.block, F = this.fine, K = this.spike;
+    B.clear(); F.clear(); K.clear();
+    const halfW = this.view.viewH * 0.5 * this.r.aspect + 3;
+    const vx0 = this.cam.x - halfW, vx1 = this.cam.x + halfW;
+    const seen = (x) => x > vx0 && x < vx1;
+
+    this.lightN = 0;
+    this._movers(B, K, world, alpha, seen);
+    this._blocks(B, K, world, dt, seen);
+    this._pickups(B, K, world, seen);
+    this._gate(B, world, dt);
+    this._walkers(B, world, alpha, seen);
+    if (s.chase && s.chase.on) this._hush(B, world);
+    this._wind(dt, seen);
+    if (ghost) this._ghost(B, ghost);
+
+    if (s.dead <= 0) {
+      const win = this.winT;
+      if (win === 0) this.cubby.draw(F, px, py, s, b.hh);
+      else {
+        this.winT += dt;
+        const k = smooth((win - 0.7) / 0.5);
+        if (k < 1) this.cubby.draw(F, lerp(px, this.level.gate.x, smooth(win * 3)), py + k * 0.4, { ...s, ground: true, vx: 0 }, b.hh * (1 - k * 0.6));
+      }
+    }
+    this._drawParticles(B, dt);
+
+    // --- lights: notes first, then lamps nearest the camera
+    const L = this.level, th = this.theme, night = th.night || 0;
+    if (s.dead <= 0) this._light(px, py + 0.2, 1.5, 4.5, scalec(this.cubby.coat.small, 0.12 + night * 0.75));
+    if (night) {
+      const on = this.paintOn[2] ? 1 : 0.15;
+      for (const l of this.lamps) if (seen(l.x) && this.lightN < 10) this._light(l.x, l.y, l.z, l.radius, scalec(l.col, on));
+    }
+
+    this.r.layer('dyn', 'block', B, { dynamic: true });
+    this.r.layer('cubby', 'fine', F, { dynamic: true });
+    this.r.layer('spikes', 'spike', K, { dynamic: true });
+
+    const v = this.view;
+    v.theme = th; v.time = t; v.lightN = this.lightN;
+    v.gust = Math.sin(t * 0.7) * 0.02;
+    v.saturation = world.open || this.paintOn.every(Boolean) ? 1.1 : 1.02;
+    if (this.ripple > 0 && !this.calm) {
+      const q = this.r.project(this.rippleAt[0], this.rippleAt[1]);
+      v.ripple[0] = q[0] / this.r.canvas.clientWidth; v.ripple[1] = 1 - q[1] / this.r.canvas.clientHeight;
+      v.ripple[2] = (1 - this.ripple) * 1.6; v.ripple[3] = Number.isFinite(q[0] + q[1]) ? this.ripple : 0;
+    } else v.ripple[3] = 0;
+    v.hush[0] = s.chase ? s.chase.x : 0; v.hush[1] = s.chase && s.chase.on ? 1 : 0; v.hush[2] = t;
+    this.r.render(v);
+    this._placeLabels(px, py, dt);
+    void L;
+  }
+
+  _light(x, y, z, radius, col) {
+    if (this.lightN >= 10) return;
+    const i = this.lightN++;
+    this.r.lights.set([x, y, z, radius], i * 4);
+    this.r.lightCols.set(col, i * 3);
+  }
+
+  _camera(dt, s, px, py, snap, fixed) {
+    const c = this.cam, L = this.level, aspect = this.r.aspect;
+    let viewH = 13.8 * (L.data.zoom || 1);
+    if (viewH * aspect < 14) viewH = Math.min(25, 14 / aspect);     // phones held upright
+    if (this.intro > 0) this.intro = Math.max(0, this.intro - dt * 0.9);
+    c.zoom = damp(c.zoom, 1, 2.6, dt);
+    viewH *= c.zoom;
+
+    c.lx = damp(c.lx, clamp(s.vx * 0.3, -3.2, 3.2) + s.face * 0.9, 2.6, dt);
+    c.ly = damp(c.ly, clamp(s.vy * 0.12, -2.4, 0.6), 4, dt);
+    const halfH = viewH / 2, halfW = halfH * aspect;
+    let tx = px + c.lx, ty = py + 1.4 + c.ly;
+    if (fixed) { tx = fixed.x; ty = fixed.y; viewH = fixed.viewH; }
+    else {
+      const x0 = halfW - 4, x1 = L.w - halfW + 4;
+      tx = x0 > x1 ? L.w / 2 : clamp(tx, x0, x1);
+      ty = Math.max(ty, halfH - 3.4);
+    }
+    if (snap) { c.x = tx; c.y = ty; }
+    else {
+      c.x = fixed ? tx : damp(c.x, tx, 7.5, dt);
+      c.y = fixed ? ty : damp(c.y, ty, s.slam ? 9 : 5.2, dt);
+    }
+    c.shake = Math.max(0, c.shake - dt * 1.9);
+    const k = c.shake * c.shake * 0.55, t = this.time;
+    const sx = Math.sin(t * 61) * k, sy = Math.sin(t * 73 + 1) * k;
+
+    const v = this.view;
+    v.viewH = viewH;
+    v.dist = viewH / 2 / Math.tan(FOV / 2);
+    v.at[0] = c.x + sx; v.at[1] = c.y + sy;
+    v.eye[0] = c.x + sx - (fixed ? 0 : clamp(c.lx * 0.55, -2, 2)); v.eye[1] = c.y + sy + v.dist * 0.135; v.eye[2] = v.dist;
+    // Aim at the front of the play plane, square on, so nothing misleads.
+    v.at[2] = 0.3;
+  }
+
+  _placeLabels(px, py, dt) {
+    for (const l of this.labels) {
+      const near = Math.abs(px - l.x - 1) < 8 && Math.abs(py - l.y) < 7.5;
+      l.show = damp(l.show, near ? 1 : 0, 7, dt);
+      if (l.show < 0.02) { if (l.on) { l.el.style.opacity = 0; l.on = false; } continue; }
+      l.on = true;
+      const q = this.r.project(l.x, l.y, 0.2);
+      const half = l.el.offsetWidth / 2 + 10, max = this.r.canvas.clientWidth;
+      const x = clamp(q[0], half, Math.max(half, max - half));
+      l.el.style.opacity = l.show.toFixed(3);
+      l.el.style.transform = `translate(${x.toFixed(1)}px, ${(q[1] - (1 - l.show) * -8).toFixed(1)}px) translate(-50%, -50%)`;
+    }
+  }
+
+  // --------------------------------------------------------------- drawing
+
+  _movers(B, K, world, alpha, seen) {
+    const [c0, c1] = this.theme.mover.map(rgb), t = this.time;
+    for (const m of world.movers) {
+      if (!seen(m.x)) continue;
+      const back = DT * (1 - alpha);
+      const x = m.x - m.vx * back, y = m.y - m.vy * back;
+      if (m.hazard) {
+        const R = Math.min(m.hw, m.hh);
+        for (let k = 0; k < 3; k++) B.box(x, y, 0, R * 0.62, R * 0.62, R * 0.62, KEY.ink, { ink: 1, rot: t * (1.3 + k * 0.4) + k, yaw: t * 0.9 + k * 2, bevel: 0.05 });
+        for (let k = 0; k < 8; k++) {
+          const a = t * 1.1 + (k / 8) * 6.283;
+          const l = R * (0.36 + 0.06 * Math.sin(t * 7 + k * 2));
+          K.box(x + Math.cos(a) * R * 0.78, y + Math.sin(a) * R * 0.78, 0, R * 0.2, l, R * 0.2, KEY.ink, { ink: 1, rot: a - Math.PI / 2, bevel: 0 });
+        }
+        B.box(x - R * 0.24, y + R * 0.1, R * 0.66, R * 0.1, R * 0.17, 0.05, KEY.white, { glow: 1.2 });
+        B.box(x + R * 0.24, y + R * 0.1, R * 0.66, R * 0.1, R * 0.17, 0.05, KEY.white, { glow: 1.2 });
+        continue;
+      }
+      B.box(x, y, -0.4, m.hw, m.hh, 0.92, c0, { bevel: 0.08, gloss: 0.4 });
+      B.box(x, y + m.hh - 0.07, -0.4, m.hw + 0.03, 0.08, 0.97, c1, { bevel: 0.05, gloss: 0.4 });
+      for (const k of [-1, 1]) B.box(x + k * (m.hw - 0.16), y - 0.06, 0.52, 0.06, Math.max(0.05, m.hh - 0.2), 0.03, c1, { bevel: 0.02 });
+      B.box(x, y - 0.06, -1.42, 0.12, 0.12, 0.2, c1, {});
+    }
+  }
+
+  _blocks(B, K, world, dt, seen) {
+    const s = world.s, t = this.time, C = this.cells, th = this.theme;
+    const beat = world.beat, phase = world.swapPhase(), prog = world.swapProgress();
+    const last = 1 - 1 / world.level.swap;         // the final beat of a swap warns you
+    const warn = prog > last ? Math.abs(Math.sin((prog - last) * world.level.swap * Math.PI * 2)) : 0;
+
+    this.swapT = damp(this.swapT, phase, 26, dt);
+    for (const c of C.swap) {
+      if (!seen(c.x)) continue;
+      const a = c.t === T.BEAT_A;
+      const on = a ? 1 - this.swapT : this.swapT;
+      const live = a ? phase === 0 : phase === 1;
+      const col = a ? KEY.swapA : KEY.swapB;
+      const z = lerp(-2.05, -0.35, on), half = lerp(0.36, 0.485, on);
+      const jig = live ? warn * 0.03 : 0;
+      B.box(c.x + 0.5, c.y + 0.5, z, half - jig, half - jig, lerp(0.12, 0.85, on), on > 0.5 ? col : scalec(col, 0.42 + warn * 0.4), { bevel: 0.08, gloss: 0.5, glow: live ? 0.12 + warn * 0.7 : 0 });
+      // One pip or two, so the pair never depends on telling pink from teal.
+      for (const k of a ? [0] : [-0.15, 0.15]) B.box(c.x + 0.5 + k, c.y + 0.5 + k, z + lerp(0.13, 0.86, on), 0.09, 0.09, 0.03, KEY.white, { bevel: 0.03, glow: on * 0.35 });
+    }
+
+    const out = phase === 1;
+    for (const c of C.piston) {
+      if (!seen(c.x)) continue;
+      const peek = !out && prog > last ? 0.3 : 0;
+      const k = out ? Math.min(1, 0.35 + prog * world.level.swap * 5) : Math.max(peek, 1 - prog * world.level.swap * 4) * 1;
+      B.box(c.x + 0.5, c.y + 0.03, -0.25, 0.47, 0.05, 0.7, KEY.dark, { bevel: 0.03 });
+      B.box(c.x + 0.5, c.y + 0.07, 0.42, 0.4, 0.03, 0.05, KEY.swapB, { glow: out || peek ? 0.9 : 0 });
+      if (k > 0.03) for (let i = 0; i < 4; i++) K.box(c.x + 0.17 + i * 0.22, c.y + 0.3 * k, i % 2 ? -0.45 : 0.05, 0.11, 0.32 * k, 0.11, KEY.ink, { ink: 1, bevel: 0 });
+    }
+
+    // Cracked blocks and paper.
+    const cr = th.crack.map(rgb);
+    world.dynCells.forEach((cell, i) => {
+      const x = cell % world.w, y = (cell / world.w) | 0;
+      if (!seen(x)) return;
+      const v = s.dyn[i];
+      if (world.tiles[cell] === T.CRACK) {
+        if (v > 0) return;
+        const k = (x * 7 + y * 13) % 4, c = cr[(x + y) & 1];
+        const g = 0.035;
+        // Four shards that nearly fit together.
+        const ax = 0.42 + (k % 2) * 0.14, ay = 0.4 + (k > 1 ? 0.18 : 0);
+        for (const [lx, ly, hw, hh, d] of [
+          [ax / 2, ay / 2, ax / 2, ay / 2, 0], [ax + (1 - ax) / 2, ay / 2 - 0.02, (1 - ax) / 2, ay / 2 + 0.02, 0.05],
+          [ax / 2 + 0.03, ay + (1 - ay) / 2, ax / 2 + 0.03, (1 - ay) / 2, 0.04], [ax + (1 - ax) / 2 + 0.03, ay + (1 - ay) / 2 + 0.02, (1 - ax) / 2 - 0.03, (1 - ay) / 2 - 0.02, -0.02],
+        ]) B.box(x + lx, y + ly, -0.85 + d, hw - g, hh - g, 1.3, scalec(c, 1 - d), { bevel: 0.05, rot: (d - 0.02) * 0.5 });
+        B.box(x + 0.5, y + 0.5, -0.9, 0.46, 0.46, 1.2, scalec(c, 0.35), { bevel: 0.02 });
+      } else {
+        const show = this.fade[i] = damp(this.fade[i], v < 0 ? 0 : 1, 14, dt);
+        if (show < 0.04) { frame(B, x + 0.5, y + 0.5, -0.2, 0.42, 0.012, KEY.paper, {}); return; }
+        const shiver = v > 0 ? Math.sin(t * 90 + x) * 0.05 : 0, h = 0.48 * show;
+        B.box(x + 0.5 + shiver, y + 0.5, -0.3, h, h, 0.78 * show, KEY.paper, { bevel: 0.03, glow: th.night ? 0.25 : 0.06 });
+        B.box(x + 0.5 + shiver, y + 0.5, -0.3, h + 0.012, 0.045, 0.79 * show, KEY.paperTrim, { bevel: 0.01 });
+        B.box(x + 0.5 + shiver, y + 0.5, -0.3, 0.045, h + 0.012, 0.79 * show, KEY.paperTrim, { bevel: 0.01 });
+      }
+    });
+
+    for (const c of C.spring) {
+      if (!seen(c.x)) continue;
+      const k = this.spr.get(c.i) || 0;
+      if (k > 0) this.spr.set(c.i, Math.max(0, k - dt * 3.2));
+      const up = Math.sin(k * 9) * k * 0.28;
+      const x = c.x + 0.5, y = c.y;
+      B.box(x, y + 0.06, -0.25, 0.46, 0.07, 0.6, KEY.springBase, { bevel: 0.03 });
+      for (let i = 0; i < 2; i++) B.box(x, y + 0.16 + i * 0.09 * (1 + up), -0.25, 0.27 - i * 0.03, 0.028, 0.34, KEY.white, { bevel: 0.02, gloss: 0.8 });
+      B.box(x, y + 0.33 + up, -0.25, 0.48, 0.08, 0.64, KEY.spring, { bevel: 0.06, glow: 0.15 + k });
+      B.box(x, y + 0.4 + up, -0.25, 0.2, 0.025, 0.3, KEY.white, { bevel: 0.02 });
+    }
+
+    for (const c of C.plate) {
+      const bit = c.t === T.PLATE_A ? 1 : 2, down = s.doors & bit;
+      const col = bit === 1 ? KEY.plate : KEY.plate2;
+      B.box(c.x + 0.5, c.y + 0.04, -0.25, 0.5, 0.05, 0.66, KEY.dark, { bevel: 0.03 });
+      B.box(c.x + 0.5, c.y + (down ? 0.07 : 0.15), -0.25, 0.4, 0.07, 0.52, col, { bevel: 0.05, glow: down ? 1.1 : 0.2 + 0.15 * Math.sin(beat * Math.PI) });
+    }
+    for (const bit of [1, 2]) this.doorT[bit - 1] = damp(this.doorT[bit - 1], s.doors & bit ? 1 : 0, 6, dt);
+    for (const c of C.door) {
+      if (!seen(c.x)) continue;
+      const bit = c.t === T.DOOR_A ? 1 : 2, k = this.doorT[bit - 1];
+      if (k > 0.985) continue;
+      const col = bit === 1 ? KEY.plate : KEY.plate2;
+      B.box(c.x + 0.5, c.y + 0.5, -0.35 - k * 2.4, 0.47, 0.47, 0.85, KEY.dark, { bevel: 0.07, gloss: 0.3 });
+      B.box(c.x + 0.5, c.y + 0.5, 0.5 - k * 2.4, 0.3, 0.3, 0.04, col, { bevel: 0.05, glow: 0.25 });
+    }
+  }
+
+  _pickups(B, K, world, seen) {
+    const s = world.s, L = this.level, t = this.time, day = this.theme.night ? 1 : 0.35;
+    const pulse = 0.5 + 0.5 * Math.cos(world.beat * Math.PI * 2);
+    L.notes.forEach((n, i) => {
+      if ((s.notes & (1 << i)) || !seen(n.x)) return;
+      const yaw = Math.sin(t * 1.6 + i) * 0.75, y = n.y + Math.sin(t * 2.1 + i * 1.3) * 0.1;
+      const c = Math.cos(yaw), q = Math.sin(yaw), k = 1 + pulse * 0.07;
+      const put = (lx, ly, hx, hy, hz, rot = 0) => B.box(n.x + lx * c * k, y + ly * k, 0.05 - lx * q * k, hx * k, hy * k, hz, KEY.note, { yaw, rot, glow: 0.42 + pulse * 0.3, bevel: 0.05, gloss: 0.5 });
+      put(-0.12, -0.32, 0.23, 0.17, 0.14, 0.3);         // head
+      put(0.07, 0.08, 0.05, 0.42, 0.07);                // stem
+      put(0.2, 0.42, 0.16, 0.075, 0.07, -0.35);         // flag
+      put(0.3, 0.24, 0.055, 0.14, 0.07, -0.2);
+      this._light(n.x, y, 0.9, 5, scalec([1.5, 1.0, 0.25], day * (0.7 + pulse * 0.3)));
+    });
+    L.graces.forEach((n, i) => {
+      if ((s.graces & (1 << i)) || !seen(n.x)) return;
+      const y = n.y + Math.sin(t * 2.4) * 0.08, yaw = t * 1.8;
+      B.box(n.x, y, 0, 0.19, 0.19, 0.19, KEY.grace, { yaw, rot: 0.785, glow: 0.8 + pulse * 0.5, bevel: 0.05, gloss: 0.8 });
+      for (let k = 0; k < 6; k++) {
+        const a = t * 1.3 + (k / 6) * 6.283;
+        B.box(n.x + Math.cos(a) * 0.42, y + Math.sin(a) * 0.42, 0, 0.045, 0.045, 0.045, KEY.white, { rot: a, glow: 0.7 });
+      }
+      this._light(n.x, y, 0.8, 3.5, scalec([1.5, 0.3, 0.8], day));
+    });
+    L.shells.forEach((n, i) => {
+      if (!seen(n.x)) return;
+      const cool = s.shells[i];
+      const y = n.y + Math.sin(t * 1.9 + n.x) * 0.07, yaw = t * 0.8 + n.x;
+      if (cool > 0) { B.box(n.x, y, 0, 0.06, 0.06, 0.06, KEY.cubbySmall, { yaw, glow: 0.4 }); return; }
+      frame(B, n.x, y, 0, 0.35, 0.055, this.cubby.coat.small, { yaw, glow: 0.45, bevel: 0.03 });
+      B.box(n.x, y, 0, 0.08, 0.08, 0.08, KEY.white, { yaw: -yaw * 2, rot: 0.785, glow: 1 });
+    });
+    for (const f of L.flips) {
+      if (!seen(f.x)) continue;
+      const y = f.y + Math.sin(t * 1.7 + f.x) * 0.06, yaw = t * 1.4;
+      const up = s.g > 0;       // points the way you are about to fall
+      K.box(f.x, y + 0.3, 0, 0.27, up ? 0.26 : 0.16, 0.27, KEY.flip, { yaw, glow: up ? 1.1 : 0.2, bevel: 0 });
+      K.box(f.x, y - 0.3, 0, 0.27, up ? 0.16 : 0.26, 0.27, KEY.flip, { yaw, rot: Math.PI, glow: up ? 0.2 : 1.1, bevel: 0 });
+      B.box(f.x, y, 0, 0.32, 0.035, 0.32, KEY.white, { yaw, glow: 0.4 });
+      this._light(f.x, y, 0.9, 3.5, scalec([0.7, 0.35, 1.4], day));
+    }
+    L.bells.forEach((n, i) => {
+      if (!seen(n.x)) return;
+      const on = i <= s.bell;
+      this.swing[i] = this.swing[i] > 0 ? Math.max(0, this.swing[i] - 1 / 150) : 0;
+      const a = Math.sin(t * 9) * this.swing[i] * 0.7;
+      const c = on ? KEY.brass : KEY.idle, y = n.y - 0.5;
+      B.box(n.x - 0.5, y + 0.95, -0.95, 0.06, 0.95, 0.06, KEY.dark, {});
+      B.box(n.x + 0.5, y + 0.95, -0.95, 0.06, 0.95, 0.06, KEY.dark, {});
+      B.box(n.x, y + 1.88, -0.95, 0.62, 0.07, 0.1, KEY.dark, {});
+      const put = (d, hw, hh, col) => B.box(n.x + Math.sin(a) * d, y + 1.8 - Math.cos(a) * d, -0.95, hw, hh, hw, col, { rot: a, bevel: 0.06, gloss: 0.9, glow: on ? 0.18 + this.swing[i] : 0 });
+      put(0.28, 0.17, 0.14, c); put(0.52, 0.25, 0.16, c); put(0.72, 0.33, 0.06, c); put(0.84, 0.07, 0.07, KEY.dark);
+      if (on) this._light(n.x, y + 1.2, 0.2, 3, scalec([1.2, 0.7, 0.2], day * 0.7));
+    });
+  }
+
+  _gate(B, world, dt) {
+    const g = this.level.gate, t = this.time, open = world.open;
+    const got = world.notesTaken / Math.max(1, world.notesTotal);
+    this.shutter = damp(this.shutter, open ? 1 : got * 0.42, 5, dt);
+    const x = g.x, y = g.y - 1, c = open ? KEY.gate : mixc(KEY.idle, KEY.gate, got * 0.7);
+    B.box(x - 0.78, y + 1.12, -0.5, 0.2, 1.12, 0.4, c, { bevel: 0.07 });
+    B.box(x + 0.78, y + 1.12, -0.5, 0.2, 1.12, 0.4, c, { bevel: 0.07 });
+    B.box(x, y + 2.42, -0.5, 1.12, 0.22, 0.48, c, { bevel: 0.08 });
+    B.box(x, y + 2.72, -0.5, 0.8, 0.1, 0.4, open ? KEY.gateDeep : scalec(c, 0.7), { bevel: 0.05 });
+    B.box(x, y + 1.1, -1.05, 0.62, 1.1, 0.06, open ? KEY.gateGlow : KEY.dark, { glow: open ? 1.5 + Math.sin(t * 3) * 0.25 : 0 });
+    // Shutters roll up a little with every note.
+    const slats = 6;
+    for (let i = 0; i < slats; i++) {
+      const yy = y + 0.19 + i * 0.37 + this.shutter * 2.25;
+      if (yy > y + 2.2) continue;
+      B.box(x, yy, -0.5, 0.58, 0.165, 0.1, scalec(KEY.idle, i & 1 ? 0.8 : 1), { bevel: 0.04 });
+    }
+    // One lamp per note.
+    const n = world.notesTotal;
+    for (let i = 0; i < n; i++) {
+      const lit = i < world.notesTaken;
+      B.box(x + (i - (n - 1) / 2) * 0.34, y + 2.42, 0.02, 0.11, 0.11, 0.05, lit ? KEY.note : KEY.dark, { bevel: 0.035, glow: lit ? 1.2 : 0 });
+    }
+    if (open) {
+      this._light(x, y + 1.2, 0.8, 6, [0.35, 1.3, 0.6]);
+      if (Math.random() < dt * 14) {
+        const p = this._p();
+        p.x = x + (Math.random() - 0.5) * 1.1; p.y = y + Math.random(); p.z = -0.3; p.vx = 0; p.vy = 1.6 + Math.random() * 1.5;
+        p.max = p.life = 0.9; p.size = 0.05; p.col = KEY.gateGlow; p.glow = 1.2; p.drag = 0.2;
+      }
+    }
+  }
+
+  _walkers(B, world, alpha, seen) {
+    const t = this.time;
+    for (const k of world.s.walkers) {
+      if (k.dead || !seen(k.x)) continue;
+      const hop = Math.abs(Math.sin(t * 6 + k.y)) * 0.12, x = k.x, y = k.y + hop, d = k.dir;
+      const w = 0.36 + hop * -0.25, h = 0.33 + hop * 0.35;
+      B.box(x, y, 0, w, h, 0.34, KEY.ink, { ink: 1, bevel: 0.1 });
+      for (const e of [-0.13, 0.13]) {
+        B.box(x + e + d * 0.09, y + 0.07, 0.34, 0.085, 0.1, 0.03, KEY.white, { glow: 0.9, bevel: 0.03 });
+        B.box(x + e + d * 0.13, y + 0.05, 0.37, 0.035, 0.05, 0.02, KEY.ink, {});
+      }
+      B.box(x - 0.18, y + h + 0.05, -0.05, 0.06, 0.12, 0.06, KEY.ink, { ink: 1, rot: 0.3 });
+      B.box(x + 0.18, y + h + 0.05, -0.05, 0.06, 0.12, 0.06, KEY.ink, { ink: 1, rot: -0.3 });
+    }
+  }
+
+  /** The front of the Hush: a tide of black blocks, never still. */
+  _hush(B, world) {
+    const x0 = world.s.chase.x, t = this.time, v = this.view;
+    const y0 = Math.floor((this.cam.y - v.viewH * 0.62) / 1.3), y1 = Math.ceil((this.cam.y + v.viewH * 0.62) / 1.3);
+    for (let j = y0; j <= y1; j++) {
+      for (let k = 0; k < 9; k++) {
+        const w = Math.sin(t * 2.1 + j * 1.7 + k) * 0.5 + Math.sin(t * 3.7 + j * 0.9 - k * 2) * 0.35;
+        const x = x0 - 0.9 - k * 1.5 + w * (k < 2 ? 1 : 0.4);
+        const s = 0.75 + 0.2 * Math.sin(j * 3.1 + k * 5.3 + t);
+        B.box(x, j * 1.3 + Math.sin(k * 4 + j) * 0.3, 0.35 + Math.sin(j + k * 2) * 0.5, s, s, s, KEY.ink, { ink: 1, rot: w * 0.5, yaw: w * 0.4, bevel: 0.08 });
+      }
+    }
+    if (Math.random() < 0.5) {
+      const p = this._p();
+      p.x = x0; p.y = this.cam.y + (Math.random() - 0.5) * v.viewH; p.vx = 5 + Math.random() * 5; p.vy = (Math.random() - 0.5) * 3;
+      p.max = p.life = 0.8; p.size = 0.12; p.col = KEY.ink; p.ink = 1;
+    }
+  }
+
+  _wind(dt, seen) {
+    const C = this.cells.wind;
+    if (!C.length) return;
+    this.windAcc = (this.windAcc || 0) + dt * Math.min(60, C.length * 0.9);
+    while (this.windAcc > 1) {
+      this.windAcc--;
+      const c = C[Math.floor(Math.random() * C.length)];
+      if (!seen(c.x)) continue;
+      const p = this._p();
+      p.x = c.x + Math.random(); p.y = c.y + Math.random(); p.z = -1 + Math.random() * 1.6;
+      p.vx = c.t === T.WIND_R ? 8 : c.t === T.WIND_L ? -8 : 0; p.vy = c.t === T.WIND_U ? 7 : 0;
+      p.long = 0.26; p.rot = c.t === T.WIND_U ? Math.PI / 2 : 0; p.spin = 0; p.drag = 0;
+      p.max = p.life = 0.38; p.size = 0.022; p.col = KEY.wind; p.glow = 0.35;
+    }
+  }
+
+  _ghost(B, g) {
+    if (g.s.dead > 0 || g.s.won) return;
+    const h = g.s.big ? 0.46 : 0.23;
+    frame(B, g.s.x, g.s.y, -0.75, h, 0.028, KEY.white, { glow: 0.5, yaw: g.s.face * 0.3 });
+  }
+
+  _drawParticles(B, dt) {
+    for (const p of this.particles) {
+      if (p.life <= 0) continue;
+      p.life -= dt;
+      if (p.life <= 0) continue;
+      const k = p.life / p.max;
+      if (p.home) {
+        const e = k * k;
+        B.box(p.home.x + p.hx * e, p.home.y + p.hy * e, p.z, p.size, p.size, p.size, p.col, { rot: e * 3, glow: 0.4, bevel: 0.04 });
+        continue;
+      }
+      const d = Math.exp(-p.drag * dt);
+      p.vx *= d; p.vy = p.vy * d - p.grav * dt; p.vz *= d;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += p.spin * dt;
+      const z = p.size * Math.min(1, k * 2.2) * (p.long ? Math.min(1, (1 - k) * 5) : 1);
+      if (z < 0.004) continue;
+      B.box(p.x, p.y, p.z, p.long ? p.long * Math.min(1, k * 2) : z, p.flat ? z * 0.3 : z, z, p.col,
+        { rot: p.rot, yaw: p.long ? 0 : p.rot * 0.7, glow: p.glow * k, ink: p.ink, group: p.group, bevel: z * 0.3 });
+    }
+  }
+}

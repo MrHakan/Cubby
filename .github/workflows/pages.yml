@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'docs/**'
+      - 'tools/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -27,13 +28,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - name: Check the build is self-contained
         run: |
           test -f docs/index.html
           test -f docs/src/main.js
-          test -f docs/src/game/levels.js
-          test "$(ls docs/assets/audio/*.wav | wc -l)" -eq 8
+          test -f docs/src/levels/pars.js
+          test -f docs/assets/fonts/rubik.woff2
+          test -f docs/classic/index.html
+          test -f docs/classic/src/main.js
+          test "$(ls docs/classic/assets/audio/*.wav | wc -l)" -eq 8
           echo "docs/ looks complete"
+
+      - name: Check the levels
+        run: |
+          node tools/lint.mjs
+          node tools/test.mjs
 
       - uses: actions/configure-pages@v5
 

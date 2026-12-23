@@ -1,254 +1,402 @@
-/**
- * Entry point: screens, HUD, and the wiring between the DOM and the game.
- */
-
+/** Start-up, screens, and the wires between the game and the page. */
+import { Renderer } from './render/renderer.js';
+import { Stage } from './render/stage.js';
+import { COATS } from './render/cubby.js';
 import { Input } from './core/input.js';
-import { Audio } from './core/audio.js';
-import { Save, formatTime } from './core/storage.js';
-import { Game, BONUS_INDEX } from './game/game.js';
-import { LEVELS } from './game/levels.js';
-import { EXTRA_LEVELS } from './game/extra_levels.js';
+import { Save, clock } from './core/save.js';
+import { Audio } from './audio/audio.js';
+import { Game } from './game.js';
+import { LEVELS, WORLDS } from './levels/index.js';
+import { PARS } from './levels/pars.js';
 
-const ALL_LEVELS = [...LEVELS, ...EXTRA_LEVELS];
+const $ = (q) => document.querySelector(q);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
-const $ = (sel) => document.querySelector(sel);
-
-const canvas = $('#game');
-const hud = $('#hud');
-const hudLevel = $('#hud-level');
-const hudPoints = $('#hud-points');
-const hudTime = $('#hud-time');
-const hudHint = $('#hud-hint');
-const touch = $('#touch');
-const pauseBtn = $('#pause-btn');
-
-const SCREENS = {
-  title: $('#screen-title'),
-  levels: $('#screen-levels'),
-  how: $('#screen-how'),
-  pause: $('#screen-pause'),
-  clear: $('#screen-clear'),
-  finish: $('#screen-finish'),
+const ICON = {
+  note: '<svg viewBox="0 0 16 16"><path d="M6 2l7-1v3L8.5 4.7V12a2.8 2.3 0 1 1-2.5-2.3z"/></svg>',
+  grace: '<svg viewBox="0 0 16 16"><path d="M8 0l2.2 5.8L16 8l-5.8 2.2L8 16l-2.2-5.8L0 8l5.8-2.2z"/></svg>',
+  clock: '<svg viewBox="0 0 16 16"><path fill-rule="evenodd" d="M3 1h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2zm4 2.5v5.3l3.8 2.2.9-1.5L9 7.9V3.5z"/></svg>',
+  clean: '<svg viewBox="0 0 16 16"><path d="M8 14.5L1.8 8.3a3.9 3.9 0 0 1 5.5-5.5l.7.7.7-.7a3.9 3.9 0 0 1 5.5 5.5z"/></svg>',
 };
 
-const input = new Input();
-const audio = new Audio();
 const save = new Save();
-const game = new Game(canvas, input, audio, save);
+let renderer;
+try { renderer = new Renderer($('#view')); } catch (err) {
+  console.error(err);
+  $('#s-sorry').hidden = false;
+  throw err;
+}
+const input = new Input();
+const audio = new Audio({ music: save.settings.music, sfx: save.settings.sfx });
+const stage = new Stage(renderer, $('#signs'));
+const game = new Game({ stage, renderer, input, audio, save });
 
-let current = 'title';
-let previousScreen = 'title';
-let hintTimer = 0;
+// ------------------------------------------------------------------ screens
 
-// Hybrid laptops report coarse pointers too, so start from the device hint and
-// let a real touch confirm it.
-let touchControls = navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
-document.body.classList.toggle('touch', touchControls);
-window.addEventListener('touchstart', () => {
-  if (touchControls) return;
-  touchControls = true;
-  document.body.classList.add('touch');
-  if (current === null) touch.hidden = false;
-}, { passive: true, once: true });
+const SCREENS = ['title', 'levels', 'pause', 'win', 'end', 'outfits', 'settings'];
+let screen = null;
+const trail = [];              // where Back goes
 
-// ---------------------------------------------------------------- screens
-
-function show(name) {
-  for (const [key, el] of Object.entries(SCREENS)) el.hidden = key !== name;
-  const inGame = name === null;
-  hud.hidden = !inGame;
-  pauseBtn.hidden = !inGame;
-  touch.hidden = !(inGame && touchControls);
-  current = name;
-  if (name === 'levels') renderLevelGrid();
-  if (name === 'title') renderTitleProgress();
+function show(name, { back = false } = {}) {
+  if (!back && screen && screen !== name && name) trail.push(screen);
+  if (!name || name === 'title') trail.length = 0;
+  screen = name;
+  for (const s of SCREENS) $(`#s-${s}`).hidden = s !== name;
+  const playing = name === null;
+  document.body.classList.toggle('on-title', name === 'title');
+  $('#hud').hidden = !playing;
+  $('#touch').hidden = !((playing || name === 'title') && input.device === 'touch');
+  if (!playing) $('#card').hidden = true;
+  $('#signs').style.visibility = playing ? '' : 'hidden';
+  input.enabled = playing || name === 'title';
+  input.release();
+  document.activeElement?.blur?.();
+  if (name === 'title') fillTitle();
+  if (name === 'levels') fillLevels();
+  if (name === 'outfits') fillOutfits();
+  if (name === 'settings') fillSettings();
+  if (name && name !== 'title') $(`#s-${name} .go, #s-${name} button:not(:disabled)`)?.focus({ focusVisible: false });
 }
 
-function renderTitleProgress() {
-  const cleared = save.clearedCount();
-  const parts = [];
-  if (cleared > 0) parts.push(`${cleared}/${ALL_LEVELS.length} levels cleared`);
-  if (save.bestRun != null) parts.push(`best run ${formatTime(save.bestRun)}`);
-  if (save.foundEasterEgg) parts.push('easter egg found');
-  $('#title-progress').textContent = parts.length ? parts.join(' · ') : 'No runs yet';
+function back() {
+  const to = trail.pop() || 'title';
+  if (to === 'title' && game.mode !== 'title') { goTitle(); return; }
+  show(to, { back: true });
 }
 
-/** 59 levels in one flat grid is a wall, so they are grouped into chapters. */
-const CHAPTERS = [
-  { name: 'The Original Nine', note: 'Converted from the Unity project', from: 0, to: LEVELS.length },
-  { name: 'New Ground', note: 'One new idea at a time', from: LEVELS.length, to: LEVELS.length + 13 },
-  { name: 'Combinations', note: 'Two at once', from: LEVELS.length + 13, to: LEVELS.length + 30 },
-  { name: 'The Long Way', note: 'Everything, tighter', from: LEVELS.length + 30, to: ALL_LEVELS.length },
+/** Close on Cubby, change the scene, open on Cubby. */
+let wiping = false;
+function wipe(change) {
+  if (wiping) return;
+  wiping = true;
+  const w = $('#wipe');
+  const aim = () => {
+    const [x, y] = renderer.project(game.world.s.x, game.world.s.y);
+    if (Number.isFinite(x + y)) { w.style.setProperty('--x', `${x}px`); w.style.setProperty('--y', `${y}px`); }
+  };
+  aim();
+  w.className = 'out';
+  setTimeout(() => {
+    change();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      aim();
+      w.className = 'in';
+      wiping = false;
+    }));
+  }, 250);
+}
+
+function goTitle() { wipe(() => { game.title(save.cleared > 0); show('title'); }); }
+
+function play(index) {
+  wipe(() => { game.load(index); show(null); });
+}
+
+// -------------------------------------------------------------------- title
+
+const nextIndex = () => Math.min(save.data.unlocked - 1, LEVELS.length - 1);
+
+function fillTitle() {
+  const i = nextIndex(), fresh = save.cleared === 0, all = save.cleared >= LEVELS.length;
+  $('#play-label').textContent = fresh || all ? 'Play' : 'Continue';
+  $('#play-note').textContent = fresh || all ? '' : `${LEVELS[i].id} ${LEVELS[i].title}`;
+}
+
+// ------------------------------------------------------------- level select
+
+const BANDS = [
+  { sky: ['#57b0ea', '#a9def3', '#ffe9c9'], top: '#46c48c', earth: '#e8937f' },
+  { sky: ['#1f7fdc', '#5fb6ef', '#dff3ff'], top: '#e4573f', earth: '#c98f63', word: '#ffffff' },
+  { sky: ['#4b3f8f', '#d9688a', '#ffc58a'], top: '#f6c653', earth: '#c0542f', word: '#ffffff' },
+  { sky: ['#070b2c', '#1f2168', '#5b3a8c'], top: '#2fbfa9', earth: '#4c4fa3', word: '#ffffff' },
+  { sky: ['#17131f', '#241d33', '#3a2d50'], top: '#e6def5', earth: '#8f6bff', word: '#ffffff' },
 ];
 
-function renderLevelGrid() {
-  const host = $('#level-grid');
-  host.innerHTML = '';
-  for (const ch of CHAPTERS) {
-    const done = Array.from({ length: ch.to - ch.from }, (_, k) => ch.from + k)
-      .filter((i) => save.bestFor(i) != null).length;
-    const head = document.createElement('div');
-    head.className = 'chapter';
-    head.innerHTML = `<h3></h3><span class="chapter-note"></span>` +
-      `<span class="chapter-count">${done}/${ch.to - ch.from}</span>`;
-    head.querySelector('h3').textContent = ch.name;
-    head.querySelector('.chapter-note').textContent = ch.note;
-    host.append(head);
-
-    const grid = document.createElement('div');
-    grid.className = 'level-grid';
-    for (let i = ch.from; i < ch.to; i++) {
-      const level = ALL_LEVELS[i];
-      const unlocked = save.isUnlocked(i);
-      const best = save.bestFor(i);
-      const card = document.createElement('button');
-      card.className = 'level-card' + (best != null ? ' cleared' : '');
-      card.disabled = !unlocked;
-      card.innerHTML =
-        `<span class="num">${i + 1}</span>` +
-        `<span class="name"></span>` +
-        `<span class="best">${best != null ? formatTime(best) : '—'}</span>`;
-      card.querySelector('.name').textContent = unlocked ? level.title : 'Locked';
-      card.addEventListener('click', () => {
-        audio.unlock();
-        audio.sfx('select');
-        show(null);
-        game.startRun(i);
-      });
-      grid.append(card);
-    }
-    host.append(grid);
-  }
+function marksOf(level) {
+  const rec = save.level(level.id);
+  return [
+    ['--note', rec?.time != null && PARS[level.id] && rec.time <= PARS[level.id].par],
+    ['--grace', !!rec?.grace],
+    ['--gate', !!rec?.clean],
+  ];
 }
 
-// -------------------------------------------------------------------- HUD
-
-function updateHud(info) {
-  const label = info.index === BONUS_INDEX ? '???' : `Level ${info.index + 1}`;
-  hudLevel.textContent = `${label} — ${info.title}`;
-  hudPoints.textContent = `${info.points} / ${info.total} points`;
-  if (info.deaths > 0) hudPoints.title = `${info.deaths} deaths`;
-  hudPoints.classList.remove('flash');
-  void hudPoints.offsetWidth; // restart the CSS animation
-  if (info.points > 0) hudPoints.classList.add('flash');
+function fillLevels() {
+  const host = $('#bands');
+  host.replaceChildren();
+  let marks = 0;
+  WORLDS.forEach((world, w) => {
+    const b = BANDS[w], open = save.isOpen(world.first);
+    const band = el('div', { className: `band${open ? '' : ' shut'}` });
+    b.sky.forEach((c, i) => band.style.setProperty(`--s${i}`, c));
+    band.style.setProperty('--top', b.top);
+    band.style.setProperty('--earth', b.earth);
+    if (b.word && open) band.style.setProperty('--word', b.word);
+    band.append(el('div', {}, el('h3', { textContent: world.name }), el('p', { textContent: open ? world.note : `Finish ${LEVELS[world.first - 1].id} to open` })));
+    const tiles = el('div', { className: 'tiles' });
+    world.levels.forEach((_, i) => {
+      const index = world.first + i, L = LEVELS[index], rec = save.level(L.id), can = save.isOpen(index);
+      const t = el('button', { className: `tile${can ? ' open' : ''}${rec ? ' done' : ''}`, disabled: !can });
+      const cube = el('span', { className: 'cube' }, el('b', { textContent: i + 1 }));
+      const wrap = el('span', { className: 'wrap' }, cube);
+      if (rec) {
+        const pips = el('span', { className: 'pips' });
+        for (const [c, on] of marksOf(L)) { const p = el('i', { className: on ? 'on' : '' }); p.style.setProperty('--c', `var(${c})`); pips.append(p); if (on) marks++; }
+        wrap.append(pips);
+      }
+      t.append(el('span', { className: 'name', textContent: can ? L.title : '' }), wrap);
+      t.setAttribute('aria-label', can ? `${L.id} ${L.title}${rec ? `, best ${clock(rec.time)}` : ''}` : `${L.id}, locked`);
+      if (rec?.time != null) t.title = `Best ${clock(rec.time)}, par ${clock(PARS[L.id]?.par)}`;
+      t.onclick = () => { audio.ui('go'); play(index); };
+      if (index === nextIndex()) t.dataset.next = '';
+      tiles.append(t);
+    });
+    band.append(tiles);
+    host.append(band);
+  });
+  $('#map-note').textContent = `${save.cleared} of ${LEVELS.length} songs whole, ${marks} of ${LEVELS.length * 3} marks`;
+  requestAnimationFrame(() => { const n = host.querySelector('[data-next]'); n?.focus({ preventScroll: true }); n?.scrollIntoView({ block: 'nearest' }); });
 }
 
-function tickHud() {
-  if (current === null && game.world) hudTime.textContent = formatTime(game.displayTime);
-  if (hintTimer > 0) {
-    hintTimer -= 1 / 60;
-    if (hintTimer <= 0) hudHint.classList.remove('show');
-  }
-  requestAnimationFrame(tickHud);
+// ----------------------------------------------------------------- outfits
+
+function portrait(c) {
+  const ears = c.ears || c.body;
+  return c.plain
+    ? `<svg viewBox="0 0 32 32"><rect x="3" y="4" width="26" height="26" rx="4" fill="${c.body}"/><g fill="#101528"><rect x="9" y="12" width="4.5" height="4.5" rx="1"/><rect x="18.5" y="12" width="4.5" height="4.5" rx="1"/></g></svg>`
+    : `<svg viewBox="0 0 32 32"><g fill="${ears}"><rect x="3" y="2" width="9" height="9" rx="3"/><rect x="20" y="2" width="9" height="9" rx="3"/></g><rect x="3" y="6" width="26" height="24" rx="6" fill="${c.body}"/><rect x="9.5" y="20" width="13" height="8" rx="3" fill="${c.belly}"/><g fill="#101528"><rect x="9.5" y="12" width="4" height="6" rx="1.6"/><rect x="18.5" y="12" width="4" height="6" rx="1.6"/></g><g fill="#fff"><rect x="11.5" y="13" width="1.5" height="1.5"/><rect x="20.5" y="13" width="1.5" height="1.5"/></g></svg>`;
 }
 
-// ------------------------------------------------------------ game events
+function fillOutfits() {
+  const have = save.graces;
+  $('#outfit-note').textContent = `Every level hides one pink grace note. You have found ${have} of ${LEVELS.length}.`;
+  $('#coats').replaceChildren(...COATS.map((c) => {
+    const ok = have >= c.need;
+    const b = el('button', { className: 'coat', disabled: !ok });
+    b.innerHTML = portrait(c);
+    b.append(el('span', { textContent: c.name }), el('small', { textContent: ok ? '' : `${c.need} grace notes` }));
+    b.setAttribute('aria-pressed', save.coat === c.id);
+    b.onclick = () => { save.coat = c.id; stage.setCoat(c.id); audio.ui('go'); fillOutfits(); [...$('#coats').children][COATS.indexOf(c)].focus(); };
+    return b;
+  }));
+}
 
-game.on('level', (info) => {
-  updateHud({ ...info, points: 0, deaths: 0 });
-  hudTime.textContent = '0:00.00';
-  hudHint.textContent = info.hint || '';
-  if (info.hint) {
-    hudHint.classList.add('show');
-    hintTimer = 5;
-  } else {
-    hudHint.classList.remove('show');
+// ---------------------------------------------------------------- settings
+
+const calmDefault = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function applySettings() {
+  const s = save.settings;
+  stage.calm = s.calm ?? calmDefault;
+  stage.shakeOn = s.shake;
+  if (s.high === true) { renderer.quality = 1; renderer.scale = 1; }
+  audio.setLevels(s);
+}
+
+function fillSettings() {
+  const f = $('#options'), s = save.settings;
+  f.music.value = s.music; f.sfx.value = s.sfx; f.speed.value = String(s.speed);
+  f.ghost.checked = s.ghost; f.shake.checked = s.shake; f.calm.checked = s.calm ?? calmDefault; f.high.checked = s.high === true;
+}
+$('#options').addEventListener('input', (e) => {
+  const t = e.target;
+  save.set(t.name, t.type === 'checkbox' ? t.checked : Number(t.value));
+  applySettings();
+  if (t.name === 'sfx') audio.ui('move');
+});
+$('#options').addEventListener('submit', (e) => e.preventDefault());
+
+let muted = null;
+function mute() {
+  if (muted) { save.set('music', muted[0]); save.set('sfx', muted[1]); muted = null; }
+  else { muted = [save.settings.music, save.settings.sfx]; save.set('music', 0); save.set('sfx', 0); }
+  applySettings();
+  if (screen === 'settings') fillSettings();
+}
+
+// --------------------------------------------------------------------- HUD
+
+function fillSlots() {
+  const w = game.world, n = w.notesTotal, host = $('#slots');
+  if (host.childElementCount !== n + w.level.graces.length || host.dataset.id !== game.meta.id) {
+    host.dataset.id = game.meta.id;
+    host.replaceChildren(
+      ...Array.from({ length: n }, () => el('i', { innerHTML: ICON.note })),
+      ...w.level.graces.map(() => el('i', { className: 'grace', innerHTML: ICON.grace })));
   }
-});
+  [...host.children].forEach((k, i) => k.classList.toggle('got', i < n ? i < w.notesTaken : !!w.s.graces));
+  host.setAttribute('aria-label', `${w.notesTaken} of ${n} notes`);
+}
 
-game.on('hud', updateHud);
+function card() {
+  const c = $('#card');
+  c.hidden = true;
+  void c.offsetWidth;
+  c.querySelector('.num').textContent = game.meta.id;
+  c.querySelector('.name').textContent = game.meta.title;
+  c.hidden = false;
+}
 
-game.on('clear', (info) => {
-  $('#clear-title').textContent = `${info.title} clear`;
-  $('#clear-time').textContent = formatTime(info.time);
-  const bits = [];
-  if (info.newBest) bits.push('New best time!');
-  else if (info.best != null) bits.push(`Best ${formatTime(info.best)}`);
-  if (info.deaths > 0) bits.push(`${info.deaths} death${info.deaths > 1 ? 's' : ''}`);
-  $('#clear-best').textContent = bits.join(' · ');
-  show('clear');
-});
+game.on.level = () => { if (game.mode === 'play') { fillSlots(); card(); } };
+game.on.note = () => { if (game.mode === 'play') fillSlots(); };
+game.on.through = () => { if (screen === 'title') ACTIONS.play(); };
+let shown = '';
+game.on.frame = () => {
+  if (screen !== null || game.mode !== 'play') return;
+  const t = clock(game.world.time).slice(0, -1);
+  if (t !== shown) { $('#clock').textContent = t; shown = t; }
+};
 
-game.on('finish', (info) => {
-  const label = info.fullRun ? 'Full run' : 'Final level';
-  $('#finish-time').textContent = formatTime(info.fullRun ? info.runTime : info.levelTime);
-  const bits = [label];
-  if (info.newRunBest) bits.push('new best run!');
-  else if (info.fullRun && save.bestRun != null) bits.push(`best ${formatTime(save.bestRun)}`);
-  if (info.deaths > 0) bits.push(`${info.deaths} death${info.deaths > 1 ? 's' : ''}`);
-  $('#finish-note').textContent = bits.join(' · ');
-  show('finish');
-});
+// ----------------------------------------------------------------- results
 
-// -------------------------------------------------------------- actions
+game.on.win = (g, r) => {
+  fillSlots();
+  const token = g.world;
+  setTimeout(() => {
+    if (game.world !== token) return;
+    if (r.last) { fillEnd(); show('end'); return; }
+    fillWin(r);
+    show('win');
+  }, 1050);
+};
+
+function mark(icon, colour, got, title, line) {
+  const li = el('li', { className: got ? 'got' : '' }, el('i', { innerHTML: ICON[icon] }), el('span', {}, el('b', { textContent: title }), ` ${line}`));
+  li.style.setProperty('--c', `var(${colour})`);
+  return li;
+}
+
+function fillWin(r) {
+  $('#win-name').textContent = game.meta.title;
+  const items = [
+    mark('clock', '--note', r.par != null && r.time <= r.par && !r.assisted, clock(r.time), `par ${clock(r.par)}`),
+    mark('grace', '--grace', r.grace, 'Grace note', r.grace ? 'found' : 'still hidden'),
+    mark('clean', '--gate', r.deaths === 0, r.deaths === 0 ? 'No deaths' : `${r.deaths} death${r.deaths > 1 ? 's' : ''}`, ''),
+  ];
+  items.forEach((li, i) => li.style.setProperty('--i', i));
+  $('#marks').replaceChildren(...items);
+  let line = '';
+  if (r.assisted) line = 'Played slowed down, so the time isn\u2019t kept.';
+  else if (r.news.best && r.news.was != null) line = `${(r.news.was - r.time).toFixed(2)} s faster than your best.`;
+  const coat = r.news.grace && COATS.find((c) => c.need === save.graces);
+  if (coat) line = `New outfit: ${coat.name}.`;
+  $('#win-line').textContent = line;
+  $('#win-line').hidden = !line;
+}
+
+function fillEnd() {
+  const total = LEVELS.reduce((t, L) => t + (save.level(L.id)?.time || 0), 0);
+  $('#end-line').textContent = `${LEVELS.length} levels, and your best runs add up to ${clock(total)}.`;
+  const left = LEVELS.length - save.graces;
+  $('#end-more').textContent = left > 0 ? `${left} grace note${left > 1 ? 's are' : ' is'} still out there.` : 'You found every grace note, too.';
+}
+
+// ----------------------------------------------------------------- actions
 
 const ACTIONS = {
-  play() {
-    const resume = save.unlocked > 1 && save.unlocked <= ALL_LEVELS.length;
-    show(null);
-    game.startRun(resume ? save.unlocked - 1 : 0);
-  },
+  play() { if (save.cleared >= LEVELS.length) show('levels'); else play(nextIndex()); },
   levels() { show('levels'); },
-  how() { previousScreen = current; show('how'); },
-  back() { show(previousScreen === 'how' ? 'title' : previousScreen); },
-  title() { game.stop(); show('title'); },
-  pause() { if (game.pause()) { updateMuteLabel(); show('pause'); } },
+  outfits() { show('outfits'); },
+  settings() { show('settings'); },
+  back() { audio.ui('back'); back(); },
+  pause() { if (game.pause()) { $('#pause-name').textContent = `${game.meta.id} ${game.meta.title}`; show('pause'); } },
   resume() { show(null); game.resume(); },
-  retry() { show(null); game.retry(); },
-  next() { show(null); game.nextLevel(); },
-  mute() { audio.toggleMute(); updateMuteLabel(); },
+  restart() { game.restart(); show(null); },
+  next() { play(Math.min(game.index + 1, LEVELS.length - 1)); },
+  title() { goTitle(); },
   wipe() {
-    if (!confirm('Erase all progress and best times?')) return;
+    if (!confirm('Erase all progress, times and outfits? This cannot be undone.')) return;
     save.wipe();
-    renderLevelGrid();
-    renderTitleProgress();
+    stage.setCoat(save.coat);
+    fillSettings();
   },
 };
 
-function updateMuteLabel() {
-  const btn = SCREENS.pause.querySelector('[data-action="mute"]');
-  if (btn) btn.textContent = `Sound: ${audio.muted ? 'off' : 'on'}`;
+document.addEventListener('pointerdown', () => audio.unlock());
+input.onAny = () => audio.unlock();
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-do]');
+  if (!b) return;
+  if (!['back'].includes(b.dataset.do)) audio.ui('go');
+  ACTIONS[b.dataset.do]();
+});
+
+// ------------------------------------------------- keyboard and pad in menus
+
+function steer(dx, dy) {
+  const root = $(`#s-${screen}`);
+  if (!root) return;
+  const all = [...root.querySelectorAll('button, a, input, select')].filter((n) => !n.disabled && n.offsetParent);
+  const cur = document.activeElement;
+  if (!all.includes(cur)) { (root.querySelector('.go') || all[0])?.focus(); return; }
+  const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  let best = null, score = Infinity;
+  for (const n of all) {
+    if (n === cur) continue;
+    const b = n.getBoundingClientRect(), x = b.left + b.width / 2 - ax, y = b.top + b.height / 2 - ay;
+    const along = x * dx + y * dy, across = Math.abs(x * dy) + Math.abs(y * dx);
+    if (along < 6) continue;
+    const k = along + across * 2.5;
+    if (k < score) { score = k; best = n; }
+  }
+  if (best) { best.focus(); best.scrollIntoView({ block: 'nearest' }); audio.ui('move'); }
 }
 
-document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-action]');
-  if (!el) return;
-  const fn = ACTIONS[el.dataset.action];
-  if (!fn) return;
-  audio.unlock();
-  fn();
-});
-
-// ---------------------------------------------------------- global keys
-
-window.addEventListener('keydown', (e) => {
-  if (e.code === 'Escape') {
-    if (current === null) ACTIONS.pause();
-    else if (current === 'pause') ACTIONS.resume();
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.code === 'KeyM' && !e.repeat) { mute(); return; }
+  if (screen === null) {
+    if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) ACTIONS.pause();
+    else if (e.code === 'KeyR' && !e.repeat && game.mode === 'play') game.restart();
     return;
   }
-  if (e.code === 'KeyM') { audio.unlock(); audio.toggleMute(); updateMuteLabel(); return; }
-  if (current === null && e.code === 'KeyR' && !e.repeat) { game.retry(); return; }
-  if (current === 'title' && e.code === 'Enter') { audio.unlock(); ACTIONS.play(); }
+  if (e.code === 'Escape' && !e.repeat) {
+    if (screen === 'pause') ACTIONS.resume();
+    else if (screen !== 'title') ACTIONS.back();
+    return;
+  }
+  if (screen === 'title') {
+    if (e.code === 'Enter' && document.activeElement === document.body) ACTIONS.play();
+    return;
+  }
+  const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
+  if (!dir) return;
+  const t = document.activeElement?.type;
+  if (dir[0] && (t === 'range' || t === 'select-one')) return;
+  e.preventDefault();
+  steer(...dir);
 });
 
-// Pausing when the tab is hidden avoids a huge catch-up step on return.
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && current === null) ACTIONS.pause();
-});
+input.onPad = (b) => {
+  if (screen === null) { if (b & 4) ACTIONS.pause(); return; }
+  if (screen === 'title') { if (b & 4) ACTIONS.play(); return; }
+  if (b & 8) steer(0, -1);
+  if (b & 16) steer(0, 1);
+  if (b & 32) steer(-1, 0);
+  if (b & 64) steer(1, 0);
+  if (b & 1) document.activeElement?.click?.();
+  if (b & 2) { if (screen === 'pause') ACTIONS.resume(); else ACTIONS.back(); }
+  if (b & 4 && screen === 'pause') ACTIONS.resume();
+};
 
-// -------------------------------------------------------------- start up
+input.onDevice = (d) => {
+  document.body.classList.toggle('touch', d === 'touch');
+  $('#touch').hidden = !((screen === null || screen === 'title') && d === 'touch');
+  stage.relabel(input.names);
+};
 
-input.attachTouch(touch);
+document.addEventListener('visibilitychange', () => { if (document.hidden && screen === null) ACTIONS.pause(); });
+
+// ---------------------------------------------------------------- start up
+
+input.attachTouch($('#touch'));
+document.body.classList.toggle('touch', input.device === 'touch');
+stage.names = input.names;
+stage.setCoat(save.coat);
+applySettings();
+game.title(save.cleared > 0);
 show('title');
-tickHud();
+if (!new URLSearchParams(location.search).has('manual')) game.start();
 
-// Handy from the devtools console, and what the smoke test drives.
-window.cubby = { game, save, audio, input, LEVELS: ALL_LEVELS };
-
-// One frame of the first level renders behind the title screen so the page
-// never shows an empty black box.
-game.loadLevel(0);
-game.stop();
-game.renderer.resize();
-game.renderer.draw(game.world, game.player, game.camera, game.particles, 0);
+// For the tests, and for anyone curious.
+window.cubby = { game, stage, renderer, input, audio, save, show, LEVELS };

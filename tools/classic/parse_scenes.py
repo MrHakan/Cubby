@@ -11,7 +11,7 @@ Run directly to dump scenes.json, or import parse_all() — convert_scenes.py do
 """
 import re, glob, os, json, sys, math
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # ---- guid map -------------------------------------------------------------
 guids = {}

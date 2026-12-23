@@ -1,0 +1,815 @@
+/**
+ * The simulation: everything that decides whether a run succeeds.
+ *
+ * This module is deliberately sealed off from the rest of the game. It knows
+ * nothing about canvases, sound or the DOM, it never asks for a random number,
+ * and it uses only arithmetic IEEE-754 pins down exactly (no sin, no exp). So
+ * the same inputs always produce the same run, on any machine — which is what
+ * lets a ghost be a list of key presses, and lets `tools/solve.mjs` prove every
+ * level can be finished by playing the real game rather than a model of it.
+ *
+ * Units are tiles and seconds, y points up, the step is 1/120 s.
+ */
+
+import { T } from './level.js';
+
+export const DT = 1 / 120;
+
+/** Input bits. */
+export const IN = { LEFT: 1, RIGHT: 2, JUMP: 4, SHIFT: 8 };
+
+export const BIG = {
+  hw: 0.45, hh: 0.47, run: 8.4, jump: 14.2,
+  rise: 39, fall: 47, maxFall: 19, slide: 3.6,
+};
+export const SMALL = {
+  hw: 0.225, hh: 0.235, run: 9.4, jump: 13.0,
+  rise: 31, fall: 31, maxFall: 12.5, slide: 2.4,
+};
+
+const ACCEL_GROUND = 95;
+const ACCEL_AIR = 62;
+const BRAKE_GROUND = 85;
+const BRAKE_AIR = 34;
+const OVERSPEED_DRAG = 26;     // how fast a launch bleeds back to run speed
+
+const COYOTE = 0.09;
+const BUFFER = 0.12;
+const WALL_LOCK = 0.13;
+const APEX = 1.9;              // below this rise speed, holding jump hangs
+
+const POP_X = 15.5;
+const POP_Y = 10.8;
+const POP_UP = 15.6;
+const SLAM = 27;
+const SLAM_JUMP = 18.6;        // jumping straight out of a slam
+const SLAM_WINDOW = 0.16;
+
+const SPRING_BIG = 18.5;
+const SPRING_SMALL = 19.5;
+const SPRING_SLAM = 24;
+
+const DEATH_TIME = 0.55;
+const PAPER_CREAK = 0.16;
+const PAPER_REGROW = 2.6;
+const SHELL_REGROW = 2.4;
+const WALKER_SPEED = 2.1;
+const SKIN = 0.045;
+const EPS = 1e-4;
+
+const isThorn = (t) => t >= T.THORN_U && t <= T.PISTON;
+
+function approach(v, target, d) {
+  return v < target ? Math.min(v + d, target) : Math.max(v - d, target);
+}
+
+export class World {
+  /** @param {ReturnType<import('./level.js').parseLevel>} level */
+  constructor(level) {
+    this.level = level;
+    this.tick = 0;
+    /** What happened this step, for whoever is drawing or making noise. */
+    this.events = [];
+    this.silent = false;       // the solver has no use for events
+
+    const { w, h, tiles } = level;
+    this.w = w;
+    this.h = h;
+    this.tiles = tiles;
+
+    // Cells that can change state get a slot in a compact array.
+    this.slot = new Int16Array(w * h).fill(-1);
+    this.dynCells = [];
+    for (let i = 0; i < tiles.length; i++) {
+      if (tiles[i] === T.CRACK || tiles[i] === T.PAPER) {
+        this.slot[i] = this.dynCells.length;
+        this.dynCells.push(i);
+      }
+    }
+
+    this.movers = level.movers.map((m) => ({ ...m, bx: m.x, by: m.y, vx: 0, vy: 0 }));
+    this._rects = [];
+    this._n = 0;
+    this._placeMovers();
+
+    this.s = this._fresh();
+    this.checkpoint = this._copy(this.s);
+    this.checkpointIndex = -1;
+  }
+
+  /** Mutable state, all of it, in one plain object: snapshots are a copy. */
+  _fresh() {
+    const { spawn } = this.level;
+    return {
+      x: spawn.x, y: spawn.y - 0.5 + BIG.hh + EPS, vx: 0, vy: 0,
+      big: true, g: 1, face: 1,
+      ground: false, wall: 0, mover: -1,
+      coyote: 0, wcoyote: 0, wdir: 0, buf: 0, lock: 0, lockDir: 0,
+      charge: true, slam: false, boost: 0, cut: false, prev: 0,
+      ghostBeat: 0,            // swap block colour we are inside of, if any
+      flipCool: 0,
+      notes: 0, graces: 0, doors: 0, bell: -1,
+      dyn: new Float32Array(this.dynCells.length),   // crack: 1 = gone. paper: >0 load, <0 regrowing
+      shells: new Float32Array(this.level.shells.length),
+      walkers: this.level.walkers.map((k) => ({ x: k.x, y: k.y, dir: k.dir, dead: false })),
+      chase: this.level.chase ? { on: false, x: this.level.chase.start ?? -8 } : null,
+      dead: 0, won: false, deaths: 0,
+    };
+  }
+
+  _copy(s) {
+    return {
+      ...s,
+      dyn: s.dyn.slice(),
+      shells: s.shells.slice(),
+      walkers: s.walkers.map((k) => ({ ...k })),
+      chase: s.chase ? { ...s.chase } : null,
+    };
+  }
+
+  /** Full snapshot including the clock. Used by the solver. */
+  save() { return { tick: this.tick, s: this._copy(this.s), cp: this.checkpoint, ci: this.checkpointIndex }; }
+
+  load(snap) {
+    this.tick = snap.tick;
+    this.s = this._copy(snap.s);
+    this.checkpoint = snap.cp;
+    this.checkpointIndex = snap.ci;
+    this._placeMovers();
+  }
+
+  // ------------------------------------------------------------- clock
+
+  get time() { return this.tick * DT; }
+  get beat() { return (this.tick * DT * this.level.bpm) / 60; }
+
+  /** 0 while the first swap colour is solid, 1 while the second is. */
+  swapPhase(beat = this.beat) { return Math.floor(beat / this.level.swap) & 1; }
+
+  /** 0..1 through the current swap, for telegraphing the next one. */
+  swapProgress() { const b = this.beat / this.level.swap; return b - Math.floor(b); }
+
+  get notesTotal() { return this.level.notes.length; }
+  get notesTaken() { let n = 0; for (let m = this.s.notes; m; m &= m - 1) n++; return n; }
+  get open() { return this.s.notes === (1 << this.level.notes.length) - 1; }
+
+  emit(type, data) { if (!this.silent) this.events.push({ type, ...data }); }
+
+  // ------------------------------------------------------------ solids
+
+  tile(cx, cy) {
+    if (cx < 0 || cx >= this.w) return T.SLICK;          // the edges of the world
+    if (cy < 0 || cy >= this.h) return T.EMPTY;
+    return this.tiles[cy * this.w + cx];
+  }
+
+  _push(x0, y0, x1, y1, type, cell, mover) {
+    const r = this._rects[this._n] || (this._rects[this._n] = {});
+    r.x0 = x0; r.y0 = y0; r.x1 = x1; r.y1 = y1;
+    r.type = type; r.cell = cell; r.mover = mover;
+    this._n++;
+  }
+
+  /** Collect every solid rectangle overlapping the given box into `_rects`. */
+  _query(x0, y0, x1, y1) {
+    this._n = 0;
+    const s = this.s;
+    const cx0 = Math.floor(x0), cx1 = Math.floor(x1);
+    const cy0 = Math.floor(y0), cy1 = Math.floor(y1);
+    for (let cy = cy0; cy <= cy1; cy++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const t = this.tile(cx, cy);
+        if (t === 0) continue;
+        let b0 = cy, b1 = cy + 1;
+        const cell = cy * this.w + cx;
+        switch (t) {
+          case T.SOLID: case T.SLICK: case T.PLANK: break;
+          case T.CRACK: if (s.dyn[this.slot[cell]] > 0) continue; break;
+          case T.PAPER: if (s.dyn[this.slot[cell]] < 0) continue; break;
+          case T.SLAB_HI: b0 = cy + 0.5; break;
+          case T.SLAB_LO: b1 = cy + 0.5; break;
+          case T.SPRING: b1 = cy + 0.4; break;
+          case T.BEAT_A: if (this._phase !== 0 || s.ghostBeat === 1) continue; break;
+          case T.BEAT_B: if (this._phase !== 1 || s.ghostBeat === 2) continue; break;
+          case T.DOOR_A: if (s.doors & 1) continue; break;
+          case T.DOOR_B: if (s.doors & 2) continue; break;
+          default: continue;
+        }
+        if (x1 <= cx || x0 >= cx + 1 || y1 <= b0 || y0 >= b1) continue;
+        this._push(cx, b0, cx + 1, b1, t, cell, -1);
+      }
+    }
+    for (let i = 0; i < this.movers.length; i++) {
+      const m = this.movers[i];
+      if (m.hazard) continue;
+      if (x1 <= m.x - m.hw || x0 >= m.x + m.hw || y1 <= m.y - m.hh || y0 >= m.y + m.hh) continue;
+      this._push(m.x - m.hw, m.y - m.hh, m.x + m.hw, m.y + m.hh, T.SOLID, -1, i);
+    }
+    return this._n;
+  }
+
+  /** Is this box clear of anything solid? Planks never count. */
+  free(x, y, hw, hh) {
+    const n = this._query(x - hw, y - hh, x + hw, y + hh);
+    for (let i = 0; i < n; i++) if (this._rects[i].type !== T.PLANK) return false;
+    return true;
+  }
+
+  // -------------------------------------------------------------- step
+
+  /** Advance one 1/120 s step with the given input bits. */
+  step(input) {
+    this.events.length = 0;
+    this.tick++;
+    const s = this.s;
+    if (s.won) { this._placeMovers(); return; }
+
+    const wasPhase = this._phase;
+    this._placeMovers();
+    this._phase = this.swapPhase();
+    if (wasPhase !== undefined && wasPhase !== this._phase) this._onSwap();
+
+    if (s.dead > 0) {
+      s.dead -= DT;
+      if (s.dead <= 0) this._respawn();
+      return;
+    }
+
+    this._walkers();
+    this._paper();
+    for (let i = 0; i < s.shells.length; i++) if (s.shells[i] > 0) s.shells[i] -= DT;
+
+    this._ride();
+    if (s.dead > 0) return;
+    this._player(input);
+    this._triggers();
+  }
+
+  _placeMovers() {
+    this._phase = this._phase ?? this.swapPhase();
+    for (const m of this.movers) {
+      const u0 = this.beat / m.beats + m.phase;
+      const u = u0 - Math.floor(u0);
+      // Out and back, resting a moment at each end so it can be boarded.
+      let k = u < 0.5 ? u * 2 : 2 - u * 2;
+      k = Math.min(1, Math.max(0, k * 1.3 - 0.15));
+      k = k * k * (3 - 2 * k);
+      const x = m.bx + m.dx * k;
+      const y = m.by + m.dy * k;
+      m.vx = (x - m.x) / DT;
+      m.vy = (y - m.y) / DT;
+      m.x = x;
+      m.y = y;
+    }
+  }
+
+  _onSwap() {
+    this.emit('swap', { phase: this._phase });
+    // A block never closes on Cubby. It stays air for whoever is inside it
+    // until they have left.
+    const s = this.s;
+    const b = s.big ? BIG : SMALL;
+    const want = this._phase === 0 ? T.BEAT_A : T.BEAT_B;
+    s.ghostBeat = this._touches(s.x, s.y, b.hw, b.hh, want) ? this._phase + 1 : 0;
+  }
+
+  _touches(x, y, hw, hh, type) {
+    for (let cy = Math.floor(y - hh); cy <= Math.floor(y + hh); cy++) {
+      for (let cx = Math.floor(x - hw); cx <= Math.floor(x + hw); cx++) {
+        if (this.tile(cx, cy) === type) return true;
+      }
+    }
+    return false;
+  }
+
+  _paper() {
+    const s = this.s;
+    for (let i = 0; i < s.dyn.length; i++) {
+      const cell = this.dynCells[i];
+      if (this.tiles[cell] !== T.PAPER) continue;
+      const v = s.dyn[i];
+      if (v < 0) {
+        if (v + DT >= 0) {
+          const cx = cell % this.w, cy = (cell / this.w) | 0;
+          const b = s.big ? BIG : SMALL;
+          const inside = s.x + b.hw > cx && s.x - b.hw < cx + 1 && s.y + b.hh > cy && s.y - b.hh < cy + 1;
+          if (!inside) { s.dyn[i] = 0; this.emit('regrow', { x: cx + 0.5, y: cy + 0.5, cell }); }
+        } else s.dyn[i] = v + DT;
+      } else if (v > 0) {
+        s.dyn[i] = v + DT;
+        if (s.dyn[i] >= PAPER_CREAK) {
+          s.dyn[i] = -PAPER_REGROW;
+          this.emit('tear', { x: (cell % this.w) + 0.5, y: ((cell / this.w) | 0) + 0.5, cell });
+        }
+      }
+    }
+  }
+
+  _walkers() {
+    const s = this.s;
+    for (const k of s.walkers) {
+      if (k.dead) continue;
+      const nx = k.x + k.dir * WALKER_SPEED * DT;
+      const ahead = nx + k.dir * 0.42;
+      const foot = this._solidCell(Math.floor(ahead), Math.floor(k.y - 0.6));
+      const wall = this._solidCell(Math.floor(ahead), Math.floor(k.y));
+      if (!foot || wall) k.dir = -k.dir;
+      else k.x = nx;
+    }
+  }
+
+  _solidCell(cx, cy) {
+    const t = this.tile(cx, cy);
+    if (t === T.CRACK) return this.s.dyn[this.slot[cy * this.w + cx]] === 0;
+    if (t === T.DOOR_A) return !(this.s.doors & 1);
+    if (t === T.DOOR_B) return !(this.s.doors & 2);
+    return t === T.SOLID || t === T.SLICK || t === T.PLANK || t === T.SLAB_LO || t === T.PAPER || t === T.SPRING;
+  }
+
+  /** Carried by, and pushed by, platforms. */
+  _ride() {
+    const s = this.s;
+    const b = s.big ? BIG : SMALL;
+    if (s.mover >= 0 && s.ground) {
+      const m = this.movers[s.mover];
+      const nx = s.x + m.vx * DT;
+      if (this.free(nx, s.y + s.g * 0.02, b.hw, b.hh - 0.03)) s.x = nx;
+      // Stick to the surface exactly; a platform that drops away faster than
+      // gravity still leaves you behind, because its speed is capped below it.
+      s.y = s.g > 0 ? m.y + m.hh + b.hh + EPS : m.y - m.hh - b.hh - EPS;
+    }
+    for (let i = 0; i < this.movers.length; i++) {
+      const m = this.movers[i];
+      if (m.hazard || i === s.mover) continue;
+      const ox = m.hw + b.hw - Math.abs(s.x - m.x);
+      const oy = m.hh + b.hh - Math.abs(s.y - m.y);
+      if (ox <= 0 || oy <= 0) continue;
+      if (ox < oy) s.x += (s.x > m.x ? ox + EPS : -ox - EPS);
+      else {
+        s.y += (s.y > m.y ? oy + EPS : -oy - EPS);
+        s.vy = m.vy;
+      }
+    }
+    if (!this.free(s.x, s.y, b.hw - 0.12, b.hh - 0.12)) this._die('crush');
+  }
+
+  _player(input) {
+    const s = this.s;
+    let b = s.big ? BIG : SMALL;
+    const pressed = input & ~s.prev;
+    const jump = (input & IN.JUMP) !== 0;
+    s.prev = input;
+
+    let ax = ((input & IN.RIGHT) ? 1 : 0) - ((input & IN.LEFT) ? 1 : 0);
+    if (ax !== 0) s.face = ax;
+
+    // --- timers
+    if (s.lock > 0) { s.lock -= DT; ax = s.lockDir; }
+    s.coyote = s.ground ? COYOTE : Math.max(0, s.coyote - DT);
+    if (s.wall !== 0 && !s.ground) { s.wcoyote = COYOTE; s.wdir = s.wall; }
+    else s.wcoyote = Math.max(0, s.wcoyote - DT);
+    s.buf = (pressed & IN.JUMP) ? BUFFER : Math.max(0, s.buf - DT);
+    s.boost = Math.max(0, s.boost - DT);
+    s.flipCool = Math.max(0, s.flipCool - DT);
+
+    // --- the shift
+    if (pressed & IN.SHIFT) {
+      this._shift(ax);
+      b = s.big ? BIG : SMALL;
+    }
+
+    // --- run
+    const wind = this._wind();
+    let target = ax * b.run;
+    if (s.slam) target *= 0.35;
+    if (!s.big) target += wind.x * 6.5;
+    const over = Math.abs(s.vx) > b.run + 0.01 && s.vx * target > 0 && Math.abs(target) <= Math.abs(s.vx);
+    let rate;
+    if (over) rate = s.ground ? OVERSPEED_DRAG * 1.6 : OVERSPEED_DRAG;
+    else if (target === 0) rate = s.ground ? BRAKE_GROUND : BRAKE_AIR;
+    else rate = s.ground ? ACCEL_GROUND : ACCEL_AIR;
+    s.vx = approach(s.vx, target, rate * DT);
+
+    // --- jump
+    if (s.buf > 0) {
+      if (s.coyote > 0) {
+        const hard = s.boost > 0 && s.big;
+        s.vy = (hard ? SLAM_JUMP : b.jump) * s.g;
+        if (s.mover >= 0) {
+          const m = this.movers[s.mover];
+          s.vx += m.vx * 0.6;
+          if (m.vy * s.g > 0) s.vy += m.vy * 0.6;
+        }
+        s.buf = 0; s.coyote = 0; s.boost = 0;
+        s.ground = false; s.mover = -1; s.slam = false; s.cut = !hard;
+        this.emit(hard ? 'slamjump' : 'jump', { x: s.x, y: s.y - s.g * b.hh });
+      } else if (s.wcoyote > 0) {
+        s.vx = -s.wdir * (s.big ? 8.8 : 9.2);
+        s.vy = (s.big ? 13.2 : 12.2) * s.g;
+        s.lock = WALL_LOCK; s.lockDir = -s.wdir; s.face = -s.wdir;
+        s.buf = 0; s.wcoyote = 0; s.slam = false; s.cut = true;
+        this.emit('walljump', { x: s.x + s.wdir * b.hw, y: s.y, dir: s.wdir });
+      }
+    }
+
+    // --- gravity, in "up" terms so it reads the same upside down
+    let up = s.vy * s.g;
+    if (s.cut && up > 0 && !jump) { up *= 0.46; s.cut = false; }
+    if (up <= 0) s.cut = false;
+    if (s.slam) up = -SLAM;
+    else {
+      let grav = up > 0 ? b.rise : b.fall;
+      if (jump && Math.abs(up) < APEX) grav *= 0.55;
+      up -= grav * DT;
+      const pressing = s.wall !== 0 && ax === s.wall && up < 0;
+      const cap = pressing ? b.slide : b.maxFall;
+      if (up < -cap) up = pressing ? -cap : Math.min(up + 60 * DT, -cap);
+    }
+    s.vy = up * s.g;
+    // Wind lifts the light and ignores the heavy.
+    if (!s.big && wind.y !== 0) s.vy = approach(s.vy, wind.y * 7.4, 88 * DT);
+
+    this._moveX(b);
+    const landed = this._moveY(b);
+    this._probe(b, landed);
+
+    if (s.ghostBeat && !this._touches(s.x, s.y, b.hw, b.hh, s.ghostBeat === 1 ? T.BEAT_A : T.BEAT_B)) s.ghostBeat = 0;
+  }
+
+  /** Average wind over the cells Cubby is in. Only felt when small. */
+  _wind() {
+    const s = this.s;
+    const w = this._w || (this._w = { x: 0, y: 0 });
+    w.x = 0; w.y = 0;
+    if (s.big) return w;
+    const t = this.tile(Math.floor(s.x), Math.floor(s.y));
+    if (t === T.WIND_U) w.y = 1;
+    else if (t === T.WIND_R) w.x = 1;
+    else if (t === T.WIND_L) w.x = -1;
+    return w;
+  }
+
+  /** The one new verb: be the other size. What that does depends on the air. */
+  _shift(ax) {
+    const s = this.s;
+    const feet = s.y - s.g * (s.big ? BIG.hh : SMALL.hh);
+
+    if (s.big) {
+      const inAir = !s.ground && s.coyote <= 0;
+      s.big = false;
+      s.slam = false;
+      if (!inAir) {
+        s.y = feet + s.g * (SMALL.hh);
+        this.emit('tuck', { x: s.x, y: s.y });
+        return;
+      }
+      if (!s.charge) {
+        if (s.vy * s.g < -6) s.vy = -6 * s.g;
+        this.emit('tuck', { x: s.x, y: s.y });
+        return;
+      }
+      // Shed the shell: it goes one way, you go the other.
+      const dir = ax !== 0 ? ax : (s.wall !== 0 ? -s.wall : 0);
+      s.charge = false;
+      s.cut = false;
+      s.lock = 0;
+      if (dir !== 0) { s.vx = dir * POP_X; s.vy = POP_Y * s.g; s.face = dir; }
+      else { s.vx *= 0.5; s.vy = POP_UP * s.g; }
+      this.emit('pop', { x: s.x, y: s.y, dir });
+      return;
+    }
+
+    // Growing needs room. Try from the feet, then sideways, then from the head.
+    const y0 = feet + s.g * (BIG.hh + EPS);
+    const y1 = s.y + s.g * (SMALL.hh - BIG.hh - EPS);
+    const hx = BIG.hw, hy = BIG.hh - 0.01;
+    let spot = null;
+    for (const y of [y0, s.y, y1]) {
+      for (const dx of [0, 0.12, -0.12, 0.24, -0.24]) {
+        if (this.free(s.x + dx, y, hx, hy)) { spot = [s.x + dx, y]; break; }
+      }
+      if (spot) break;
+    }
+    if (!spot) { this.emit('bonk', { x: s.x, y: s.y }); return; }
+    const grounded = s.ground || s.coyote > 0;
+    s.x = spot[0]; s.y = spot[1];
+    s.big = true;
+    if (grounded) { this.emit('grow', { x: s.x, y: s.y }); return; }
+    s.slam = true;
+    s.vx *= 0.35;
+    s.vy = -SLAM * s.g;
+    s.cut = false;
+    this.emit('slam', { x: s.x, y: s.y });
+  }
+
+  _moveX(b) {
+    const s = this.s;
+    s.x += s.vx * DT;
+    const n = this._query(s.x - b.hw, s.y - b.hh, s.x + b.hw, s.y + b.hh);
+    if (!n) return;
+    let hit = null, lip = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const r = this._rects[i];
+      if (r.type === T.PLANK) continue;
+      hit = hit || { x0: r.x0, x1: r.x1 };
+      hit.x0 = Math.min(hit.x0, r.x0); hit.x1 = Math.max(hit.x1, r.x1);
+      lip = Math.max(lip, s.g > 0 ? r.y1 - (s.y - b.hh) : (s.y + b.hh) - r.y0);
+    }
+    if (!hit) return;
+    // Catching a ledge by the toes counts as landing on it.
+    if (lip < 0.24 && s.vy * s.g <= 3) {
+      const y = s.y + s.g * (lip + EPS);
+      if (this.free(s.x, y, b.hw, b.hh)) { s.y = y; if (s.vy * s.g < 0) s.vy = 0; return; }
+    }
+    if (s.vx > 0 || (s.vx === 0 && s.x < (hit.x0 + hit.x1) / 2)) s.x = hit.x0 - b.hw - EPS;
+    else s.x = hit.x1 + b.hw + EPS;
+    s.vx = 0;
+  }
+
+  /** @returns {boolean} true when this step ended standing on something */
+  _moveY(b) {
+    const s = this.s;
+    const oldFeet = s.y - s.g * b.hh;
+    s.y += s.vy * DT;
+    const down = s.vy * s.g <= 0;
+    let n = this._query(s.x - b.hw, s.y - b.hh, s.x + b.hw, s.y + b.hh);
+    if (!n) return false;
+
+    if (down) {
+      let top = -Infinity, best = null;
+      for (let i = 0; i < n; i++) {
+        const r = this._rects[i];
+        const surf = s.g > 0 ? r.y1 : -r.y0;
+        // A plank only catches feet that were above it.
+        if (r.type === T.PLANK && oldFeet * s.g < surf - 0.02) continue;
+        // Slams go straight through anything that can break.
+        if (s.slam && (r.type === T.CRACK || r.type === T.PAPER)) { this._break(r.cell); continue; }
+        if (surf > top || (surf === top && best && best.type === T.SPRING)) {
+          top = surf; best = { type: r.type, mover: r.mover, cell: r.cell };
+        }
+      }
+      if (!best) return false;
+      const y = s.g > 0 ? top + b.hh + EPS : -top - b.hh - EPS;
+      const speed = -s.vy * s.g;
+      s.y = y;
+      if (best.type === T.SPRING && speed > 0.5) {
+        s.vy = (s.slam ? SPRING_SLAM : s.big ? SPRING_BIG : SPRING_SMALL) * s.g;
+        this.emit('spring', { x: (best.cell % this.w) + 0.5, y: (best.cell / this.w | 0) + 0.4, cell: best.cell, hard: s.slam });
+        s.slam = false; s.charge = true; s.cut = false;
+        return false;
+      }
+      if (s.slam) {
+        s.slam = false;
+        s.boost = SLAM_WINDOW;
+        this._shock(s.x, s.y - s.g * b.hh);
+        this.emit('slamland', { x: s.x, y: s.y - s.g * b.hh });
+      } else if (!s.ground && speed > 5) this.emit('land', { x: s.x, y: s.y - s.g * b.hh, speed });
+      s.vy = 0;
+      this._stand = best;
+      return true;
+    }
+
+    // Rising: planks do not exist, and a clipped corner slides round.
+    let bottom = Infinity, blocked = false;
+    for (let i = 0; i < n; i++) {
+      const r = this._rects[i];
+      if (r.type === T.PLANK) continue;
+      blocked = true;
+      bottom = Math.min(bottom, s.g > 0 ? r.y0 : -r.y1);
+    }
+    if (!blocked) return false;
+    for (let d = 0.06; d <= 0.3; d += 0.06) {
+      if (s.vx >= -0.5 && this.free(s.x + d, s.y, b.hw, b.hh)) { s.x += d; return false; }
+      if (s.vx <= 0.5 && this.free(s.x - d, s.y, b.hw, b.hh)) { s.x -= d; return false; }
+    }
+    s.y = s.g > 0 ? bottom - b.hh - EPS : -bottom + b.hh + EPS;
+    if (s.vy * s.g > 6) this.emit('bump', { x: s.x, y: s.y + s.g * b.hh });
+    s.vy = 0;
+    return false;
+  }
+
+  /** What is underfoot, and what is at each shoulder. */
+  _probe(b, landed) {
+    const s = this.s;
+    let stand = landed ? this._stand : null;
+    if (!landed && s.vy * s.g <= 0.01) {
+      const fy = s.y - s.g * SKIN;
+      const n = this._query(s.x - b.hw, fy - b.hh, s.x + b.hw, fy + b.hh);
+      const feet = (s.y - s.g * b.hh) * s.g;
+      for (let i = 0; i < n; i++) {
+        const r = this._rects[i];
+        const surf = s.g > 0 ? r.y1 : -r.y0;
+        if (surf > feet + 0.03) continue;
+        if (r.type === T.SPRING) continue;
+        stand = { type: r.type, mover: r.mover, cell: r.cell };
+      }
+    }
+    s.ground = !!stand;
+    s.mover = stand ? stand.mover : -1;
+    if (s.ground) {
+      s.charge = true;
+      s.slam = false;
+      // Paper holds the light and gives way under the heavy.
+      if (s.big) {
+        const cy = Math.floor(s.y - s.g * (b.hh + 0.2));
+        for (let cx = Math.floor(s.x - b.hw); cx <= Math.floor(s.x + b.hw); cx++) {
+          if (this.tile(cx, cy) !== T.PAPER) continue;
+          const i = this.slot[cy * this.w + cx];
+          if (s.dyn[i] === 0) { s.dyn[i] = DT; this.emit('creak', { x: cx + 0.5, y: cy + 0.5, cell: cy * this.w + cx }); }
+        }
+      }
+    }
+
+    s.wall = 0;
+    if (!s.ground) {
+      for (const dir of [1, -1]) {
+        const n = this._query(s.x + dir * SKIN - b.hw, s.y - b.hh * 0.6, s.x + dir * SKIN + b.hw, s.y + b.hh * 0.6);
+        for (let i = 0; i < n; i++) {
+          const t = this._rects[i].type;
+          if (t !== T.PLANK && t !== T.SLICK && t !== T.SPRING) { s.wall = dir; break; }
+        }
+        if (s.wall) break;
+      }
+    }
+  }
+
+  /** Break a cracked block and every one joined to it. */
+  _break(cell) {
+    const s = this.s;
+    const type = this.tiles[cell];
+    if (type === T.PAPER) {
+      s.dyn[this.slot[cell]] = -PAPER_REGROW;
+      this.emit('tear', { x: (cell % this.w) + 0.5, y: ((cell / this.w) | 0) + 0.5, cell });
+      return;
+    }
+    const stack = [cell];
+    const cells = [];
+    while (stack.length) {
+      const c = stack.pop();
+      const i = this.slot[c];
+      if (i < 0 || this.tiles[c] !== T.CRACK || s.dyn[i] > 0) continue;
+      s.dyn[i] = 1;
+      cells.push(c);
+      const cx = c % this.w;
+      if (cx + 1 < this.w) stack.push(c + 1);
+      if (cx > 0) stack.push(c - 1);
+      stack.push(c + this.w, c - this.w);
+    }
+    if (cells.length) this.emit('break', { cells, x: s.x, y: s.y });
+  }
+
+  /** A slam's landing also shakes loose anything cracked beside it. */
+  _shock(x, y) {
+    for (let cy = Math.floor(y - 1); cy <= Math.floor(y + 1); cy++) {
+      for (let cx = Math.floor(x - 1.4); cx <= Math.floor(x + 1.4); cx++) {
+        if (this.tile(cx, cy) === T.CRACK) this._break(cy * this.w + cx);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------- triggers
+
+  _triggers() {
+    const s = this.s;
+    const b = s.big ? BIG : SMALL;
+    const L = this.level;
+
+    // Fell out of the world, in whichever direction down is.
+    if (s.y < -3 || s.y > this.h + 6) return this._die('fall');
+
+    // Thorns. The box is smaller than the drawing: a graze is not a death.
+    const x0 = s.x - b.hw + 0.06, x1 = s.x + b.hw - 0.06;
+    const y0 = s.y - b.hh + 0.05, y1 = s.y + b.hh - 0.05;
+    for (let cy = Math.floor(y0); cy <= Math.floor(y1); cy++) {
+      for (let cx = Math.floor(x0); cx <= Math.floor(x1); cx++) {
+        const t = this.tile(cx, cy);
+        if (!isThorn(t)) continue;
+        if (t === T.PISTON && this._phase !== 1) continue;
+        let tx0 = cx + 0.14, tx1 = cx + 0.86, ty0 = cy, ty1 = cy + 0.5;
+        if (t === T.THORN_D) { ty0 = cy + 0.5; ty1 = cy + 1; }
+        else if (t === T.THORN_L) { tx0 = cx + 0.5; tx1 = cx + 1; ty0 = cy + 0.14; ty1 = cy + 0.86; }
+        else if (t === T.THORN_R) { tx0 = cx; tx1 = cx + 0.5; ty0 = cy + 0.14; ty1 = cy + 0.86; }
+        if (x1 > tx0 && x0 < tx1 && y1 > ty0 && y0 < ty1) return this._die('thorn');
+      }
+    }
+    for (const m of this.movers) {
+      if (!m.hazard) continue;
+      if (x1 > m.x - m.hw + 0.12 && x0 < m.x + m.hw - 0.12 && y1 > m.y - m.hh + 0.12 && y0 < m.y + m.hh - 0.12) {
+        return this._die('ink');
+      }
+    }
+
+    for (const k of s.walkers) {
+      if (k.dead) continue;
+      if (Math.abs(s.x - k.x) > b.hw + 0.34 || Math.abs(s.y - k.y) > b.hh + 0.3) continue;
+      const above = (s.y - k.y) * s.g > 0.12 && s.vy * s.g < 0;
+      if (s.big && (s.slam || above)) {
+        k.dead = true;
+        s.vy = (s.slam ? 17 : 13) * s.g;
+        s.slam = false; s.charge = true; s.cut = false; s.ground = false;
+        this.emit('squash', { x: k.x, y: k.y });
+      } else return this._die('ink');
+    }
+
+    for (let i = 0; i < L.notes.length; i++) {
+      if (s.notes & (1 << i)) continue;
+      const n = L.notes[i];
+      if (Math.abs(s.x - n.x) < b.hw + 0.42 && Math.abs(s.y - n.y) < b.hh + 0.5) {
+        s.notes |= 1 << i;
+        this.emit('note', { x: n.x, y: n.y, index: i, count: this.notesTaken, total: L.notes.length });
+        if (this.open) this.emit('open', { x: L.gate.x, y: L.gate.y });
+      }
+    }
+    for (let i = 0; i < L.graces.length; i++) {
+      if (s.graces & (1 << i)) continue;
+      const n = L.graces[i];
+      if (Math.abs(s.x - n.x) < b.hw + 0.38 && Math.abs(s.y - n.y) < b.hh + 0.4) {
+        s.graces |= 1 << i;
+        this.emit('grace', { x: n.x, y: n.y });
+      }
+    }
+    for (let i = 0; i < L.shells.length; i++) {
+      if (s.shells[i] > 0) continue;
+      if (s.big && s.charge) continue;       // nothing to gain, so leave it there
+      const o = L.shells[i];
+      if (Math.abs(s.x - o.x) < b.hw + 0.42 && Math.abs(s.y - o.y) < b.hh + 0.42) {
+        s.shells[i] = SHELL_REGROW;
+        s.charge = true; s.slam = false;
+        if (!s.big && this.free(s.x, s.y, BIG.hw, BIG.hh)) s.big = true;
+        else if (!s.big && this.free(o.x, o.y, BIG.hw, BIG.hh)) { s.big = true; s.x = o.x; s.y = o.y; }
+        s.vy = Math.max(s.vy * s.g, 5) * s.g;
+        this.emit('shell', { x: o.x, y: o.y, index: i });
+      }
+    }
+    if (s.flipCool <= 0) {
+      for (const f of L.flips) {
+        if (Math.abs(s.x - f.x) < b.hw + 0.36 && Math.abs(s.y - f.y) < b.hh + 0.36) {
+          s.g = -s.g;
+          s.flipCool = 0.45;
+          s.vy *= 0.35; s.slam = false; s.ground = false; s.coyote = 0; s.charge = true;
+          this.emit('flip', { x: f.x, y: f.y, g: s.g });
+          break;
+        }
+      }
+    }
+
+    // Plates want weight.
+    if (s.big && s.ground) {
+      const t = this.tile(Math.floor(s.x), Math.floor(s.y - s.g * b.hh * 0.8));
+      if (t === T.PLATE_A && !(s.doors & 1)) { s.doors |= 1; this.emit('plate', { x: s.x, y: s.y - b.hh, door: 1 }); }
+      if (t === T.PLATE_B && !(s.doors & 2)) { s.doors |= 2; this.emit('plate', { x: s.x, y: s.y - b.hh, door: 2 }); }
+    }
+
+    for (let i = 0; i < L.bells.length; i++) {
+      if (i === s.bell) continue;
+      const c = L.bells[i];
+      if (s.ground && Math.abs(s.x - c.x) < 0.7 && Math.abs(s.y - c.y) < 0.9 && i > s.bell) {
+        s.bell = i;
+        this.checkpoint = this._copy(s);
+        Object.assign(this.checkpoint, { vx: 0, vy: 0, prev: 0, buf: 0, lock: 0, slam: false });
+        this.checkpointIndex = i;
+        this.emit('bell', { x: c.x, y: c.y, index: i });
+      }
+    }
+
+    if (s.chase) this._chase();
+
+    if (this.open && Math.abs(s.x - L.gate.x) < b.hw + 0.1 && Math.abs(s.y - L.gate.y) < b.hh + 0.9) {
+      s.won = true;
+      this.emit('win', { x: L.gate.x, y: L.gate.y });
+    }
+  }
+
+  /** The Hush: a front that follows you, and hurries if you get away from it. */
+  _chase() {
+    const s = this.s;
+    const c = this.level.chase;
+    if (!s.chase.on) {
+      if (s.x > (c.trigger ?? 6)) { s.chase.on = true; this.emit('chase', {}); }
+      return;
+    }
+    const gap = s.x - s.chase.x;
+    const speed = c.speed + Math.max(0, gap - (c.leash ?? 13)) * 1.5;
+    s.chase.x += speed * DT;
+    if (gap < 0.2) this._die('hush');
+  }
+
+  _die(cause) {
+    const s = this.s;
+    if (s.dead > 0) return;
+    s.dead = DEATH_TIME;
+    s.deaths++;
+    this.emit('die', { x: s.x, y: s.y, cause });
+  }
+
+  _respawn() {
+    const deaths = this.s.deaths;
+    this.s = this._copy(this.checkpoint);
+    this.s.deaths = deaths;
+    if (this.s.chase && this.s.chase.on) this.s.chase.x = this.s.x - (this.level.chase.lead ?? 9);
+    this.emit('spawn', { x: this.s.x, y: this.s.y });
+  }
+}
+
+/** Shapes that differ from a full cell, for the renderer. */
+export const SPRING_HEIGHT = 0.4;

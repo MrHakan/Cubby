@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert the Unity scenes into docs/src/game/levels.js.
+"""Convert the Unity scenes into docs/classic/src/game/levels.js.
 
 The web build reads its geometry from a generated JS module rather than from
 the .unity files, so this is the one place that knows how a Unity scene maps
@@ -17,7 +17,7 @@ onto the web game's entities:
                        8 "zemin" is floor, 9 "wall" is climbable, anything else
                        is scenery you can still stand on
 
-Usage:  python3 tools/convert_scenes.py
+Usage:  python3 tools/classic/convert_scenes.py
 """
 
 import json
@@ -27,7 +27,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from parse_scenes import ROOT, parse_all  # noqa: E402
 
-OUT = os.path.join(ROOT, 'docs', 'src', 'game', 'levels.js')
+OUT = os.path.join(ROOT, 'docs', 'classic', 'src', 'game', 'levels.js')
 
 ORDER = ['Level1', 'Level2', 'Level3', 'Level4', 'Level5',
          'Level6', 'Level7', 'Level8', 'Level9']
@@ -220,7 +220,7 @@ def main():
     bonus['goal'] = None
 
     body = (
-        '// Generated from the Unity scenes in Assets/__Scenes by tools/convert_scenes.py.\n'
+        '// Generated from the Unity scenes in Assets/__Scenes by tools/classic/convert_scenes.py.\n'
         '// Do not edit by hand — re-run the converter instead.\n'
         '// Coordinates are Unity world units: +x right, +y up, origin at the scene centre.\n\n'
         'export const LEVELS = ' + json.dumps(levels, indent=1) + ';\n\n'
