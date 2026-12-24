@@ -11,6 +11,8 @@
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://mrhakan.github.io/Cubby/assets/cover.jpg">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
 <link rel="preload" href="assets/fonts/rubik.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="src/ui/styles.css">
 </head>
@@ -21,20 +23,24 @@
 <div id="hud" hidden>
   <div id="slots" role="status"></div>
   <div id="clock"></div>
+  <div id="split" role="status"></div>
   <button id="pause" class="chip" data-do="pause" aria-label="Pause">
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h4v12H3zM9 2h4v12H9z"/></svg>
   </button>
 </div>
 <div id="card" aria-live="polite" hidden><span class="num"></span><span class="name"></span></div>
+<div id="toast" role="status" hidden></div>
 <div id="wipe" aria-hidden="true"></div>
 
 <section id="s-title" class="screen" hidden>
   <h1 class="sr">Cubby</h1>
   <nav class="stack">
     <button class="block go" data-do="play"><span id="play-label">Play</span><small id="play-note"></small></button>
-    <div class="row">
+    <button class="block" data-do="today"><span>Today's song</span><small id="daily-note"></small></button>
+    <div class="row four">
       <button class="block" data-do="levels">Levels</button>
-      <button class="block" data-do="outfits">Outfits</button>
+      <button class="block" data-do="workshop">Workshop</button>
+      <button class="block" data-do="extras">Extras</button>
       <button class="block" data-do="settings">Settings</button>
     </div>
   </nav>
@@ -51,20 +57,105 @@
   <nav class="stack">
     <button class="block go" data-do="resume">Resume</button>
     <button class="block" data-do="restart">Restart level</button>
-    <button class="block" data-do="levels">Levels</button>
+    <button class="block" data-do="watch" id="pause-watch">Watch every try</button>
+    <button class="block" data-do="levels" id="pause-levels">Levels</button>
+    <button class="block" data-do="workshop" id="pause-workshop">Back to the workshop</button>
+    <button class="block" data-do="photo">Take a picture</button>
     <button class="block" data-do="settings">Settings</button>
     <button class="block quiet" data-do="title">Quit to title</button>
   </nav>
 </section>
 
 <section id="s-end" class="screen side" hidden>
-  <h2>The song is whole</h2>
+  <h2>Take a bow</h2>
   <p id="end-line"></p>
   <p id="end-more"></p>
   <nav class="stack">
     <button class="block go" data-do="title">Back to the start</button>
+    <button class="block" data-do="watch">Watch every try</button>
     <button class="block" data-do="levels">Levels</button>
   </nav>
+</section>
+
+<section id="s-done" class="screen side" hidden>
+  <h2 id="done-name"></h2>
+  <div id="done-marks"></div>
+  <p id="done-line"></p>
+  <nav class="stack">
+    <button class="block go" data-do="share" id="done-share">Share</button>
+    <button class="block" data-do="again">Play it again</button>
+    <button class="block" data-do="watch">Watch every try</button>
+    <button class="block" data-do="keep" id="done-keep">Keep a copy to change</button>
+    <button class="block" data-do="workshop" id="done-workshop">Back to the workshop</button>
+    <button class="block quiet" data-do="title">Quit to title</button>
+  </nav>
+</section>
+
+<section id="s-post" class="screen side" hidden>
+  <h2 id="post-name"></h2>
+  <p id="post-line"></p>
+  <nav class="stack">
+    <button class="block go" data-do="openpost" id="post-play">Play</button>
+    <button class="block" data-do="keep" id="post-keep">Keep a copy to change</button>
+    <button class="block quiet" data-do="title">Quit to title</button>
+  </nav>
+</section>
+
+<section id="s-extras" class="screen side" hidden>
+  <h2>Extras</h2>
+  <nav class="stack">
+    <button class="block go" data-do="scrapbook"><span>Scrapbook</span><small id="sticker-count"></small></button>
+    <button class="block" data-do="outfits">Outfits</button>
+    <button class="block" data-do="band">Band room</button>
+    <button class="block quiet" data-do="back">Back</button>
+  </nav>
+</section>
+
+<section id="s-scrapbook" class="screen sheet" hidden>
+  <header><button class="block small" data-do="back">Back</button><h2>Scrapbook</h2></header>
+  <ul id="stickers"></ul>
+</section>
+
+<section id="s-band" class="screen sheet" hidden>
+  <header><button class="block small" data-do="back">Back</button><h2>Band room</h2></header>
+  <p class="lede">Every song you have finished. Send players home, or call them back.</p>
+  <div id="songbar">
+    <button class="block small" data-do="songback" aria-label="Last song"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 2v12L3 8z"/></svg></button>
+    <select id="songs" aria-label="Song"></select>
+    <button class="block small" data-do="songnext" aria-label="Next song"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2v12l8-6z"/></svg></button>
+  </div>
+  <div id="players"></div>
+</section>
+
+<section id="s-workshop" class="screen sheet" hidden>
+  <header><button class="block small" data-do="back">Back</button><h2>Workshop</h2></header>
+  <p class="lede">Draw a level, finish it yourself, and send it to somebody as a link.</p>
+  <div id="made"></div>
+</section>
+
+<section id="s-editor" class="screen" hidden>
+  <header>
+    <button class="block small" data-do="workshop">Back</button>
+    <input id="ed-title" maxlength="40" placeholder="Name your level" aria-label="Name your level" autocomplete="off" spellcheck="false">
+    <select id="ed-world" aria-label="World"></select>
+    <span class="tools">
+      <button class="block small" data-do="undo" aria-label="Undo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2v3h2.5a4.5 4.5 0 0 1 0 9H4v-2h5.5a2.5 2.5 0 0 0 0-5H7v3L2 6z"/></svg></button>
+      <button class="block small" data-do="redo" aria-label="Redo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2v3H6.5a4.5 4.5 0 0 0 0 9H12v-2H6.5a2.5 2.5 0 0 1 0-5H9v3l5-4z"/></svg></button>
+      <button class="block small" data-do="shorter">Shorter</button>
+      <button class="block small" data-do="longer">Longer</button>
+    </span>
+    <button class="block small go" data-do="tryout">Play</button>
+    <button class="block small" data-do="send" id="ed-send">Share</button>
+  </header>
+  <canvas id="grid" tabindex="0" role="application" aria-label="The level. Arrow keys move, Space puts a piece down, Backspace rubs it out."></canvas>
+  <p id="ed-say" role="status"></p>
+  <label id="ed-sign" hidden><span>What the sign says</span><input maxlength="90" autocomplete="off"></label>
+  <div id="ed-tools"></div>
+</section>
+
+<section id="s-photo" class="screen" hidden>
+  <p>Drag to look round. Pinch or scroll to get closer.</p>
+  <nav><button class="block go" data-do="snap">Save the picture</button><button class="block" data-do="back">Done</button></nav>
 </section>
 
 <section id="s-outfits" class="screen sheet" hidden>
@@ -80,9 +171,14 @@
       <label>Language<select name="lang" translate="no"><option value="en">English</option><option value="tr">Türkçe</option></select></label>
       <label>Music<input type="range" name="music" min="0" max="1" step="0.05"></label>
       <label>Sounds<input type="range" name="sfx" min="0" max="1" step="0.05"></label>
+      <label>Race against<select name="ghost"><option value="best">Your best run</option><option value="friend">The friend from that world</option><option value="off">Nobody</option></select></label>
+      <h3>Helping hands</h3>
       <label>Game speed<select name="speed"><option value="1">Full</option><option value="0.85">85%</option><option value="0.7">70%</option><option value="0.55">55%</option></select></label>
-      <p class="hint">Slower runs open the next level but don't set best times.</p>
-      <label class="tick"><input type="checkbox" name="ghost">Race the ghost of your best run</label>
+      <label class="tick"><input type="checkbox" name="shells">Endless shells: change size in the air as often as you like</label>
+      <label class="tick"><input type="checkbox" name="safe">Nothing hurts</label>
+      <p class="hint">Play it your way. Everything still opens; only best times are set without help.</p>
+      <h3>Comfort</h3>
+      <label class="tick"><input type="checkbox" name="rumble">Rumble</label>
       <label class="tick"><input type="checkbox" name="shake">Camera shake</label>
       <label class="tick"><input type="checkbox" name="calm">Calmer motion</label>
       <label class="tick"><input type="checkbox" name="high">Full detail, even if it runs slower</label>

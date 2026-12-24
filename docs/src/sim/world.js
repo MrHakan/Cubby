@@ -65,7 +65,7 @@ const SKIN = 0.045;
 const EPS = 1e-4;
 
 /** What Cubby brings along when one level becomes the next. */
-const CARRIED = ['vx', 'vy', 'big', 'face', 'ground', 'wall', 'coyote', 'wcoyote', 'wdir', 'buf', 'lock', 'lockDir',
+export const CARRIED = ['vx', 'vy', 'big', 'face', 'ground', 'wall', 'coyote', 'wcoyote', 'wdir', 'buf', 'lock', 'lockDir',
   'charge', 'slam', 'boost', 'cut', 'prev'];
 
 const isThorn = (t) => t >= T.THORN_U && t <= T.PISTON;
@@ -153,13 +153,14 @@ export class World {
   }
 
   /** Full snapshot including the clock. Used by the solver. */
-  save() { return { tick: this.tick, s: this._copy(this.s), cp: this.checkpoint, ci: this.checkpointIndex }; }
+  save() { return { tick: this.tick, s: this._copy(this.s), cp: this.checkpoint, ci: this.checkpointIndex, at: this.safeAt }; }
 
   load(snap) {
     this.tick = snap.tick;
     this.s = this._copy(snap.s);
     this.checkpoint = snap.cp;
     this.checkpointIndex = snap.ci;
+    this.safeAt = snap.at || null;
     this._phase = this.swapPhase();      // or the next step would think the blocks just swapped
     this._placeMovers();
   }

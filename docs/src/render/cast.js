@@ -112,7 +112,7 @@ export class Cast {
     const f = this.friend, d = this.px - f.x, near = Math.abs(d) < 6.5 && Math.abs(this.py - f.y) < 6;
     if (near && !f.said) {
       f.said = true; f.vy = 5.5; f.wave = 1.6;
-      this.stage.onTalk?.(f.voice, 7);
+      this.stage.onTalk?.(f.voice, 7, this.place.level.world);
       this.stage.burstAt(this.place, f.x, f.y + 0.8, 14);
     }
     f.wake = damp(f.wake, f.said ? 1 : 0, 5, dt);

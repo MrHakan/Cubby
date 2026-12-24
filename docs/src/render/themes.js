@@ -20,7 +20,7 @@ export const KEY = {
   plate: rgb('#ffb01f'), plate2: rgb('#8f6bff'),
   flip: rgb('#a46bff'), wind: rgb('#ffffff'),
   brass: rgb('#ffb937'), idle: rgb('#8d93a3'), dark: rgb('#2b2a3a'),
-  gold: rgb('#f0b429'), ivory: rgb('#fff6e4'), ebony: rgb('#1d1822'), drum: rgb('#e23c4e'),
+  gold: rgb('#f0b429'), ivory: rgb('#e6d8bd'), ebony: rgb('#1d1822'), drum: rgb('#e23c4e'),
   paper: rgb('#fff4dc'), paperTrim: rgb('#ff8a73'),
 };
 

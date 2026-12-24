@@ -6,19 +6,16 @@ import { Input } from './core/input.js';
 import { Save, clock } from './core/save.js';
 import { t, setLanguage, preferred } from './core/i18n.js';
 import { Audio } from './audio/audio.js';
-import { Game } from './game.js';
+import { Game, friendOf, friendTime } from './game.js';
 import { LEVELS, WORLDS } from './levels/index.js';
 import { PARS } from './levels/pars.js';
-
-const $ = (q) => document.querySelector(q);
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-
-const ICON = {
-  note: '<svg viewBox="0 0 16 16"><path d="M6 2l7-1v3L8.5 4.7V12a2.8 2.3 0 1 1-2.5-2.3z"/></svg>',
-  grace: '<svg viewBox="0 0 16 16"><path d="M8 0l2.2 5.8L16 8l-5.8 2.2L8 16l-2.2-5.8L0 8l5.8-2.2z"/></svg>',
-  clock: '<svg viewBox="0 0 16 16"><path fill-rule="evenodd" d="M3 1h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2zm4 2.5v5.3l3.8 2.2.9-1.5L9 7.9V3.5z"/></svg>',
-  clean: '<svg viewBox="0 0 16 16"><path d="M8 14.5L1.8 8.3a3.9 3.9 0 0 1 5.5-5.5l.7.7.7-.7a3.9 3.9 0 0 1 5.5 5.5z"/></svg>',
-};
+import { dateOf, dayOf, getDaily } from './levels/daily.js';
+import { unpack } from './levels/workshop.js';
+import { Scrapbook } from './core/stickers.js';
+import { $, el, hand, home, ICON } from './ui/dom.js';
+import { SKIES } from './ui/draw.js';
+import { Workshop } from './ui/workshop.js';
+import { BandRoom, Camera, fillScrapbook, stickerCount } from './ui/extras.js';
 
 const save = new Save();
 const language = () => save.settings.lang || preferred();
@@ -33,16 +30,28 @@ const input = new Input();
 const audio = new Audio({ music: save.settings.music, sfx: save.settings.sfx });
 const stage = new Stage(renderer, $('#signs'));
 const game = new Game({ stage, renderer, input, audio, save });
+const book = new Scrapbook(save, (s) => toast(t('New in your scrapbook: {name}', { name: t(s.name) })));
+const band = new BandRoom({ game, audio, save });
+const camera = new Camera({ game, stage, canvas: renderer.canvas, title: () => game.meta.id });
+const workshop = new Workshop({ save, show, ui: (k) => audio.ui(k), play: (data, level) => enter(() => game.open(data, level, 'made')) });
 
 // ------------------------------------------------------------------ screens
 
-const SCREENS = ['title', 'levels', 'pause', 'end', 'outfits', 'settings'];
+const SCREENS = ['title', 'levels', 'pause', 'end', 'done', 'post', 'extras', 'outfits', 'scrapbook', 'band', 'workshop', 'editor', 'photo', 'settings'];
+/** What each screen needs doing as it opens, and as it closes. */
+const OPEN = {
+  title: fillTitle, levels: fillLevels, outfits: fillOutfits, settings() { disarm(); fillSettings(); }, pause: fillPause,
+  extras() { $('#sticker-count').textContent = stickerCount(save); }, scrapbook() { fillScrapbook(save); },
+  band() { band.enter(); }, photo() { camera.enter(); }, workshop() { workshop.shelf(); },
+};
+const CLOSE = { band() { band.leave(); }, photo() { camera.leave(); } };
 let screen = null;
 const trail = [];              // where Back goes
 
 function show(name, { back = false } = {}) {
   if (!back && screen && screen !== name && name) trail.push(screen);
   if (!name || name === 'title') trail.length = 0;
+  if (screen !== name) CLOSE[screen]?.();
   screen = name;
   for (const s of SCREENS) $(`#s-${s}`).hidden = s !== name;
   const playing = name === null;
@@ -55,11 +64,8 @@ function show(name, { back = false } = {}) {
   input.enabled = playing || name === 'title';
   input.release();
   document.activeElement?.blur?.();
-  if (name === 'title') fillTitle();
-  if (name === 'levels') fillLevels();
-  if (name === 'outfits') fillOutfits();
-  if (name === 'settings') { disarm(); fillSettings(); }
-  if (name && name !== 'title') $(`#s-${name} .go, #s-${name} button:not(:disabled)`)?.focus({ focusVisible: false });
+  OPEN[name]?.();
+  if (name && name !== 'title' && name !== 'editor') $(`#s-${name} .go, #s-${name} button:not(:disabled)`)?.focus({ focusVisible: false });
 }
 
 function back() {
@@ -92,9 +98,23 @@ function wipe(change) {
 
 function goTitle() { wipe(() => { game.title(save.cleared > 0); show('title'); }); }
 
-function play(index) {
-  wipe(() => { walkedIn = false; game.load(index); show(null); });
+/** Into a level, whichever kind it is. */
+function enter(open) { wipe(() => { walkedIn = false; open(); show(null); }); }
+function play(index) { enter(() => { game.run = null; game.load(index); }); }
+
+let hush = 0;
+function toast(text, ms = 3600) {
+  const b = $('#toast');
+  b.textContent = text;
+  b.hidden = false;
+  clearTimeout(hush);
+  hush = setTimeout(() => { b.hidden = true; }, ms);
 }
+
+/** What a level is called. A daily song's name is two words, each with its own translation. */
+const nameOf = (meta) => (meta.words ? meta.words.map((w) => t(w)).join(' ') : t(meta.title));
+const dateText = (day, opt = { day: 'numeric', month: 'long' }) => dateOf(day).toLocaleDateString(language(), { ...opt, timeZone: 'UTC' });
+const labelOf = (meta) => (meta.day ? dateText(meta.day, { day: 'numeric', month: 'short' }) : LEVELS.includes(meta) ? meta.id : '');
 
 // -------------------------------------------------------------------- title
 
@@ -108,17 +128,19 @@ function fillTitle() {
   const i = nextIndex(), fresh = save.cleared === 0, all = save.cleared >= LEVELS.length;
   $('#play-label').textContent = t(fresh || all ? 'Play' : 'Continue');
   $('#play-note').textContent = fresh || all ? '' : `${LEVELS[i].id} ${t(LEVELS[i].title)}`;
+  const day = dayOf(), done = save.data.daily.log[day], n = save.streak(day);
+  $('#daily-note').textContent = done?.best != null ? clock(done.best) : n > 1 ? t('{n} days in a row', { n }) : dateText(day);
 }
 
 // ------------------------------------------------------------- level select
 
 const BANDS = [
-  { sky: ['#57b0ea', '#a9def3', '#ffe9c9'], top: '#46c48c', earth: '#e8937f' },
-  { sky: ['#1f7fdc', '#5fb6ef', '#dff3ff'], top: '#e4573f', earth: '#c98f63', word: '#ffffff' },
-  { sky: ['#4b3f8f', '#d9688a', '#ffc58a'], top: '#f6c653', earth: '#c0542f', word: '#ffffff' },
-  { sky: ['#070b2c', '#1f2168', '#5b3a8c'], top: '#2fbfa9', earth: '#4c4fa3', word: '#ffffff' },
-  { sky: ['#17131f', '#241d33', '#3a2d50'], top: '#e6def5', earth: '#8f6bff', word: '#ffffff' },
-  { sky: ['#5a1433', '#8f1d3a', '#c4485a'], top: '#f0b429', earth: '#7c1733', word: '#ffffff' },
+  { top: '#46c48c', earth: '#e8937f' },
+  { top: '#e4573f', earth: '#c98f63', word: '#ffffff' },
+  { top: '#f6c653', earth: '#c0542f', word: '#ffffff' },
+  { top: '#2fbfa9', earth: '#4c4fa3', word: '#ffffff' },
+  { top: '#e6def5', earth: '#8f6bff', word: '#ffffff' },
+  { top: '#f0b429', earth: '#7c1733', word: '#ffffff' },
 ];
 
 function marksOf(level) {
@@ -127,7 +149,17 @@ function marksOf(level) {
     ['--note', rec?.time != null && PARS[level.id] && rec.time <= PARS[level.id].par],
     ['--grace', !!rec?.grace],
     ['--gate', !!rec?.clean],
+    // Nothing says this one exists until you have it.
+    ...(rec?.friend ? [['--friend', true]] : []),
   ];
+}
+
+/** Several levels against one clock. */
+function runButton(id, from, to, label) {
+  const best = save.data.runs[id];
+  const b = el('button', { className: 'runit' }, label, ...(best ? [el('small', { textContent: clock(best.time) })] : []));
+  b.onclick = () => { audio.ui('go'); enter(() => { game.race(id, from, to); $('#split').textContent = ''; }); };
+  return b;
 }
 
 function fillLevels() {
@@ -137,11 +169,14 @@ function fillLevels() {
   WORLDS.forEach((world, w) => {
     const b = BANDS[w], open = save.isOpen(world.first, LEVELS);
     const band = el('div', { className: `band${open ? '' : ' shut'}` });
-    b.sky.forEach((c, i) => band.style.setProperty(`--s${i}`, c));
+    SKIES[w].forEach((c, i) => band.style.setProperty(`--s${i}`, c));
     band.style.setProperty('--top', b.top);
     band.style.setProperty('--earth', b.earth);
     if (b.word && open) band.style.setProperty('--word', b.word);
-    band.append(el('div', {}, el('h3', { textContent: t(world.name) }), el('p', { textContent: open ? t(world.note) : t('Finish {id} to open', { id: LEVELS[world.first - 1].id }) })));
+    const about = el('div', {}, el('h3', { textContent: t(world.name) }), el('p', { textContent: open ? t(world.note) : t('Finish {id} to open', { id: LEVELS[world.first - 1].id }) }));
+    const last = world.first + world.levels.length - 1;
+    if (LEVELS.slice(world.first, last + 1).every((L) => save.level(L.id))) about.append(runButton(`w${w + 1}`, world.first, last, t('Run the whole world')));
+    band.append(about);
     const tiles = el('div', { className: 'tiles' });
     world.levels.forEach((_, i) => {
       const index = world.first + i, L = LEVELS[index], rec = save.level(L.id), can = save.isOpen(index, LEVELS);
@@ -164,7 +199,8 @@ function fillLevels() {
     band.append(tiles);
     host.append(band);
   });
-  $('#map-note').textContent = t('{a} of {b} songs whole, {c} of {d} marks', { a: save.cleared, b: LEVELS.length, c: marks, d: LEVELS.length * 3 });
+  if (save.cleared >= LEVELS.length) host.append(el('div', { className: 'band all' }, runButton('all', 0, LEVELS.length - 1, t('Run the whole song, start to finish'))));
+  $('#map-note').textContent = t('{a} of {b} songs whole, {c} marks', { a: save.cleared, b: LEVELS.length, c: marks });
   requestAnimationFrame(() => { const n = host.querySelector('[data-next]'); n?.focus({ preventScroll: true }); n?.scrollIntoView({ block: 'nearest' }); });
 }
 
@@ -199,7 +235,16 @@ function speak(lang) {
   setLanguage(lang);
   disarm();
   stage.relabel();
-  $('#pause-name').textContent = game.meta === LEVELS[game.index] ? `${game.meta.id} ${t(game.meta.title)}` : '';
+  fillPause();
+}
+
+function fillPause() {
+  const { kind } = game;
+  $('#pause-name').textContent = `${kind === 'song' ? `${game.meta.id} ` : ''}${nameOf(game.meta)}`;
+  // Only on the road, before the next level has begun: there is nothing there to lose.
+  $('#pause-watch').hidden = !(kind === 'song' && game.last && game.last.index === game.index - 1 && !game.world.s.started && !game.run);
+  $('#pause-levels').hidden = kind !== 'song';
+  $('#pause-workshop').hidden = kind !== 'made';
 }
 
 const calmDefault = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -210,19 +255,22 @@ function applySettings() {
   stage.shakeOn = s.shake;
   if (s.high === true) { renderer.quality = 1; renderer.scale = 1; }
   audio.setLevels(s);
+  input.rumbles = s.rumble;
+  game.helping();
 }
 
 function fillSettings() {
   const f = $('#options'), s = save.settings;
   f.lang.value = language(); f.music.value = s.music; f.sfx.value = s.sfx; f.speed.value = String(s.speed);
-  f.ghost.checked = s.ghost; f.shake.checked = s.shake; f.calm.checked = s.calm ?? calmDefault; f.high.checked = s.high === true;
+  f.ghost.value = s.ghost; f.rumble.checked = s.rumble; f.shells.checked = s.shells; f.safe.checked = s.safe; f.shake.checked = s.shake; f.calm.checked = s.calm ?? calmDefault; f.high.checked = s.high === true;
 }
 $('#options').addEventListener('input', (e) => {
   const { name, type, checked, value } = e.target;
   if (name === 'lang') { speak(value); return; }
-  save.set(name, type === 'checkbox' ? checked : Number(value));
+  save.set(name, type === 'checkbox' ? checked : name === 'ghost' ? value : Number(value));
   applySettings();
   if (name === 'sfx') audio.ui('move');
+  if (name === 'rumble') input.rumble(0.8, 120);
 });
 $('#options').addEventListener('submit', (e) => e.preventDefault());
 
@@ -252,30 +300,48 @@ function card() {
   const c = $('#card');
   c.hidden = true;
   void c.offsetWidth;
-  c.querySelector('.num').textContent = game.meta.id;
-  c.querySelector('.name').textContent = t(game.meta.title);
+  const tries = game.last?.tries.length;
+  c.querySelector('.num').textContent = game.mode === 'replay' ? t(tries === 1 ? '{n} try' : '{n} tries', { n: tries }) : labelOf(game.meta);
+  c.querySelector('.name').textContent = nameOf(game.meta);
   c.hidden = false;
 }
 
 let walkedIn = false;            // the card waits for the start line when Cubby is on foot
 game.first = nextIndex;
 game.on.level = () => {
+  book.fresh();
   if (game.mode !== 'play') return;
+  if (!game.run && !walkedIn) split(null);
   fillSlots();
   if (walkedIn) $('#card').hidden = true; else card();
 };
-game.on.begin = () => { if (walkedIn) card(); walkedIn = false; };
-game.on.note = () => { if (game.mode === 'play') fillSlots(); };
+game.on.begin = () => { if (walkedIn) card(); walkedIn = false; if (!game.run) split(null); };
+game.on.note = () => { if (game.mode === 'play' || game.mode === 'replay') fillSlots(); };
+
+/** What each thing that happens feels like: how hard, and for how long. */
+const FEEL = { die: [0.9, 180], slamland: [0.6, 90], bosshit: [1, 220], break: [0.8, 140], squash: [0.7, 90], toot: [0.7, 120], spring: [0.35, 60], pop: [0.35, 50], walljump: [0.15, 30], bell: [0.2, 60], note: [0.3, 90] };
+game.on.events = (events, world) => {
+  book.events(events, world);
+  for (const e of events) {
+    if (e.type === 'drum') input.rumble(e.good ? 0.6 : 0.25, 70);
+    else if (FEEL[e.type]) input.rumble(...FEEL[e.type]);
+  }
+};
+let seenAt = 0;
 let shown = '';
 game.on.frame = () => {
+  const at = performance.now(), dt = Math.min(0.1, (at - seenAt) / 1000);
+  seenAt = at;
+  if (game.jam) { band.frame(); return; }
   if (screen === 'title') {
     // Run off the end of the name and the menu lets you go.
     const x = game.world.s.x, o = Math.min(1, Math.max(0, 1 - (x - 41) / 7));
     $('#s-title').style.opacity = o;
     return;
   }
-  if (screen !== null || game.mode !== 'play') return;
-  const now = clock(game.world.time).slice(0, -1);
+  if (screen !== null || (game.mode !== 'play' && game.mode !== 'replay')) return;
+  if (game.mode === 'play') book.frame(game.world, dt);
+  const now = clock(game.clock).slice(0, -1);
   if (now !== shown) { $('#clock').textContent = now; shown = now; }
 };
 
@@ -284,14 +350,44 @@ game.on.frame = () => {
 game.on.through = (g, r) => {
   walkedIn = true;
   if (!r) { show(null); return; }
+  book.finished(r, {});
+  split(r.run_);
   // How it went, hung over the road to be read on the way past.
   stage.post(12.5, game.world.level.entry.y + 5.6, results(r));
 };
 
+/** Ahead or behind, at every road. */
+function split(k) {
+  const s = $('#split');
+  if (!k) { s.textContent = ''; return; }
+  s.className = k.ahead == null ? '' : k.ahead <= 0 ? 'up' : 'down';
+  s.textContent = k.ahead == null ? clock(k.total) : `${k.ahead <= 0 ? '−' : '+'}${Math.abs(k.ahead).toFixed(2)}`;
+}
+
+let done = null;                 // the last level finished outside the campaign
 game.on.end = (g, r) => {
   fillSlots();
-  setTimeout(() => { if (game.mode === 'won' && screen === null) { fillEnd(r); show('end'); } }, 4200);
+  if (r.kind === 'made') workshop.finished(r);
+  book.finished(r, { helped: r.helped, streak: r.kind === 'daily' ? save.streak(r.meta.day) : 0 });
+  if (r.kind !== 'song') done = r;
+  setTimeout(() => {
+    if (game.mode !== 'won' || screen !== null) return;
+    if (r.kind === 'song') { fillEnd(r); show('end'); } else { fillDone(); show('done'); }
+  }, r.kind === 'song' ? 4200 : 2300);
 };
+
+/** A replay is over, or somebody has seen enough. */
+let after = null;
+game.on.replayed = () => {
+  if (after) { show(after); after = null; } else enter(() => game.afterReplay());
+};
+
+function watch() {
+  if (!game.last) return;
+  after = screen === 'end' || screen === 'done' ? screen : null;
+  book.give('watch');
+  wipe(() => { walkedIn = false; game.watch(); show(null); fillSlots(); card(); });
+}
 
 function mark(icon, colour, got, title, line) {
   const li = el('li', { className: got ? 'got' : '' }, el('i', { innerHTML: ICON[icon] }), el('span', {}, el('b', { textContent: title }), line ? ` ${line}` : ''));
@@ -299,19 +395,56 @@ function mark(icon, colour, got, title, line) {
   return li;
 }
 
+const marksFor = (r) => el('ul', {},
+  mark('clock', '--note', r.par != null ? r.time <= r.par && !r.assisted : r.news.best || r.kind === 'made', clock(r.time), r.par != null ? t('par {time}', { time: clock(r.par) }) : ''),
+  ...(r.kind === 'song' || r.grace ? [mark('grace', '--grace', r.grace, t(r.grace ? 'Grace note' : 'Grace note missed'))] : []),
+  mark('clean', '--gate', r.deaths === 0, r.deaths === 0 ? t('No deaths') : t(r.deaths === 1 ? '{n} death' : '{n} deaths', { n: r.deaths })),
+  ...(r.news.friend ? [mark('friend', '--friend', true, t('Quicker than {name}', { name: t(friendOf(r.meta).name) }), clock(friendTime(r.meta.id)))] : []));
+
 function results(r) {
-  let line = '';
-  if (r.assisted) line = t('Played slowed down, so the time isn’t kept');
-  else if (r.news.best && r.news.was != null) line = t('{n} s faster than your best', { n: (r.news.was - r.time).toFixed(2) });
+  const lines = [], k = r.run_;
+  if (r.assisted) lines.push(t('Played with a helping hand, so the time isn’t kept'));
+  else if (r.news.best && r.news.was != null) lines.push(t('{n} s faster than your best', { n: (r.news.was - r.time).toFixed(2) }));
   const coat = r.news.grace && COATS.find((c) => c.need === save.graces);
-  if (coat) line = t('New outfit: {name}', { name: t(coat.name) });
-  return el('div', { className: 'result' },
-    el('strong', { textContent: t(r.meta.title) }),
-    el('ul', {},
-      mark('clock', '--note', r.par != null && r.time <= r.par && !r.assisted, clock(r.time), t('par {time}', { time: clock(r.par) })),
-      mark('grace', '--grace', r.grace, t(r.grace ? 'Grace note' : 'Grace note missed')),
-      mark('clean', '--gate', r.deaths === 0, r.deaths === 0 ? t('No deaths') : t(r.deaths === 1 ? '{n} death' : '{n} deaths', { n: r.deaths }))),
-    ...(line ? [el('p', { textContent: line })] : []));
+  if (coat) lines.push(t('New outfit: {name}', { name: t(coat.name) }));
+  if (k?.done) lines.push(t(k.best && k.was != null ? 'The whole run: {time}, your best yet' : 'The whole run: {time}', { time: clock(k.total) }));
+  else if (r.tries > 1 && !k) lines.push(t('Pause here to watch all {n} tries', { n: r.tries }));
+  return el('div', { className: 'result' }, el('strong', { textContent: nameOf(r.meta) }), marksFor(r), ...lines.map((textContent) => el('p', { textContent })));
+}
+
+/** The end of a daily song, a level of your own, or one from a link. */
+function fillDone() {
+  const r = done, day = r.meta.day, n = day ? save.streak(day) : 0, first = day && save.data.daily.log[day].first;
+  $('#done-name').textContent = nameOf(r.meta);
+  const marks = el('div', { className: 'result' }, marksFor(r));
+  $('#done-marks').replaceChildren(marks);
+  $('#done-line').textContent = {
+    daily: () => [first != null && t('Your first finish today was {time}.', { time: clock(first) }), n > 1 && t('{n} days in a row.', { n }), t('There is a new song tomorrow.')].filter(Boolean).join(' '),
+    made: () => t(r.helped ? 'Finish it without helping hands to share it.' : 'You finished it, so it’s fair. Now you can share it.'),
+    post: () => t(r.time < r.meta.theirs ? 'You beat its maker’s {time}.' : 'Its maker took {time}.', { time: clock(r.meta.theirs) }),
+  }[r.kind]();
+  $('#done-share').hidden = r.kind === 'made' && !workshop.draft?.proof;
+  $('#done-keep').hidden = r.kind !== 'post';
+  $('#done-workshop').hidden = r.kind !== 'made';
+}
+
+/** Words first, so that it reads as well as it looks. */
+function dailyText() {
+  const { meta } = done, log = save.data.daily.log[meta.day], n = save.streak(meta.day);
+  const lines = [t('Cubby, {date}: {name}', { date: dateText(meta.day), name: nameOf(meta) })];
+  if (log.first != null) lines.push(t(log.tries === 1 ? 'Finished in {time}, first try' : 'Finished in {time} after {n} tries', { time: clock(log.first), n: log.tries }));
+  else lines.push(t('Finished with a helping hand'));
+  if (log.best != null && log.best < log.first) lines.push(t('Best so far {time}', { time: clock(log.best) }));
+  if (n > 1) lines.push(t('{n} days in a row', { n }));
+  return lines.join('\n');
+}
+
+async function share() {
+  const how = done.kind === 'daily' ? await hand(dailyText(), `${home()}#daily`)
+    : done.kind === 'made' ? await workshop.send()
+      : await hand(t('I finished {name} in Cubby in {time}.', { name: nameOf(done.meta), time: clock(done.time) }), `${home()}#level=${done.meta.code}`);
+  if (how === 'copied') toast(t('Copied. Paste it anywhere.'));
+  else if (how === 'no') toast(t('This browser won’t let me copy it.'));
 }
 
 function fillEnd() {
@@ -326,12 +459,48 @@ function fillEnd() {
 function restart() { walkedIn = false; game.restart(); }
 
 const ACTIONS = {
+  today() { const day = dayOf(); enter(() => game.open(...getDaily(day), 'daily')); },
   play() { if (save.cleared >= LEVELS.length) show('levels'); else play(nextIndex()); },
   levels() { show('levels'); },
   outfits() { show('outfits'); },
   settings() { show('settings'); },
+  extras() { show('extras'); },
+  scrapbook() { show('scrapbook'); },
+  band() { show('band'); },
+  songback() { band.step(-1); },
+  songnext() { band.step(1); },
+  photo() { show('photo'); },
+  async snap() { if (await camera.snap()) { book.give('photo'); toast(t('Picture saved')); } },
+  watch,
+  share,
+  again() { const { meta, level, kind } = game.last; enter(() => game.open(meta, level, kind)); },
+  openpost() { if (post) enter(() => game.open(post.meta, post.level, 'post')); },
+  keep() {
+    if (!post) return;
+    if (!workshop.adopt(post.draft)) toast(t('Your workshop is full. Throw a level away first.'));
+    else trail.splice(0, trail.length, 'title', 'workshop');
+  },
+  workshop() {
+    // From the board to the shelf, or from trying a level out back to the board.
+    if (game.kind === 'made' && workshop.draft && screen !== 'editor' && game.mode !== 'title') {
+      wipe(() => { game.title(save.cleared > 0); workshop.edit(); trail.splice(0, trail.length, 'title', 'workshop'); });
+      return;
+    }
+    show('workshop');
+    trail.splice(0, trail.length, 'title');
+  },
+  undo() { workshop.board.undo(); },
+  redo() { workshop.board.redo(); },
+  longer() { workshop.board.stretch(8); },
+  shorter() { workshop.board.stretch(-8); },
+  tryout() { workshop.tryout(); },
+  async send() {
+    const how = await workshop.send();
+    if (how === 'copied') toast(t('Link copied. Send it to somebody.'));
+    else if (how === 'no') toast(t('This browser won’t let me copy it.'));
+  },
   back() { audio.ui('back'); back(); },
-  pause() { if (game.pause()) { $('#pause-name').textContent = `${game.meta.id} ${t(game.meta.title)}`; show('pause'); } },
+  pause() { if (game.mode === 'replay') { game.on.replayed(); return; } if (game.pause()) show('pause'); },
   resume() { show(null); game.resume(); },
   restart() { restart(); show(null); },
   title() { goTitle(); },
@@ -390,15 +559,24 @@ function steer(dx, dy) {
 
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.code === 'KeyM' && !e.repeat) { mute(); return; }
+  const typing = document.activeElement?.matches?.('input:not([type]), input[type="text"]');
+  if (e.code === 'KeyM' && !e.repeat && !typing) { mute(); return; }
   if (screen === null) {
     if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) ACTIONS.pause();
+    else if (game.mode === 'replay' && !e.repeat && ['Space', 'Enter'].includes(e.code)) game.on.replayed();
     else if (e.code === 'KeyR' && !e.repeat && game.mode === 'play') restart();
     return;
   }
   if (e.code === 'Escape' && !e.repeat) {
     if (screen === 'pause') ACTIONS.resume();
     else if (screen !== 'title') ACTIONS.back();
+    return;
+  }
+  if (screen === 'photo') {
+    const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.code];
+    if (by) { e.preventDefault(); camera.pan(...by); return; }
+    if (e.key === '+' || e.key === '=') camera.zoom(0.9);
+    if (e.key === '-') camera.zoom(1.11);
     return;
   }
   if (screen === 'title') {
@@ -408,13 +586,13 @@ addEventListener('keydown', (e) => {
   const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
   if (!dir) return;
   const kind = document.activeElement?.type;
-  if (dir[0] && (kind === 'range' || kind === 'select-one')) return;
+  if (dir[0] && (typing || kind === 'range' || kind === 'select-one')) return;
   e.preventDefault();
   steer(...dir);
 });
 
 input.onPad = (b) => {
-  if (screen === null) { if (b & 4) ACTIONS.pause(); return; }
+  if (screen === null) { if (b & 4 || (game.mode === 'replay' && b & 3)) ACTIONS.pause(); return; }
   if (screen === 'title') { if (b & 4) ACTIONS.play(); return; }
   if (b & 8) steer(0, -1);
   if (b & 16) steer(0, 1);
@@ -425,7 +603,7 @@ input.onPad = (b) => {
   if (b & 4 && screen === 'pause') ACTIONS.resume();
 };
 
-stage.onTalk = (voice, n) => audio.chatter(voice, n);
+stage.onTalk = (voice, n, world) => { audio.chatter(voice, n); if (game.mode === 'play' && game.kind === 'song') book.heard(world); };
 input.onDevice = (d) => {
   document.body.classList.toggle('touch', d === 'touch');
   $('#touch').hidden = !((screen === null || screen === 'title') && d === 'touch');
@@ -443,7 +621,39 @@ stage.setCoat(save.coat);
 applySettings();
 game.title(save.cleared > 0);
 show('title');
+
+// ------------------------------------------------------------------- links
+
+/** #daily opens today's song. #level=… opens somebody's level. */
+let post = null;
+async function follow() {
+  const link = location.hash;
+  if (!link) return;
+  try { history.replaceState(null, '', home()); } catch { /* some frames won't allow it */ }
+  if (link === '#daily') { ACTIONS.today(); return; }
+  if (!link.startsWith('#level=')) return;
+  const code = link.slice(7);
+  post = null;
+  try {
+    const { draft, data, level, time } = await unpack(code);
+    post = { draft, level, meta: { ...data, id: 'post', title: draft.title || t('Untitled'), theirs: time, code } };
+  } catch (err) { console.warn('This link holds no level:', err.message); }
+  const leave = game.mode !== 'title';
+  const tell = () => {
+    if (leave) game.title(save.cleared > 0);
+    $('#post-name').textContent = post ? post.meta.title : t('That link didn’t work');
+    $('#post-line').textContent = post ? t('Somebody made you a level. They finished it in {time}, and their ghost will show you how.', { time: clock(post.meta.theirs) }) : t('It may have been cut short on the way. Ask for it again.');
+    $('#post-play').hidden = $('#post-keep').hidden = !post;
+    show('post');
+  };
+  if (leave) wipe(tell); else tell();
+}
+addEventListener('hashchange', follow);
+follow();
 if (!new URLSearchParams(location.search).has('manual')) game.start();
 
 // For the tests, and for anyone curious.
-window.cubby = { game, stage, renderer, input, audio, save, show, LEVELS };
+window.cubby = { game, stage, renderer, input, audio, save, show, LEVELS, workshop, band, camera, book };
+
+// Keep a copy for when there is no connection.
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

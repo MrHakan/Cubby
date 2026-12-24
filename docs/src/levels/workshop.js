@@ -1,0 +1,165 @@
+/**
+ * Levels people make: what they are built from, and how one fits in a link.
+ *
+ * A level is text already, so a link can carry the whole thing. It also carries
+ * its maker's own run, and nothing opens unless that run really does finish the
+ * level: nobody can be sent something impossible.
+ */
+import { World, CARRIED } from '../sim/world.js';
+import { decodeInputs } from '../sim/replay.js';
+import { WORLDS, stand } from './index.js';
+
+export const HIGH = 16;                       // rows
+export const WIDE = [24, 200];                // columns, between the two ends
+export const END = 4;                         // columns at each end that are always floor
+export const MOST_NOTES = 6;
+
+/** Letters mean the same in every level people make. */
+const FIXED = {
+  u: { dy: 5, beats: 8, thin: true }, s: { dx: 6, beats: 8, thin: true },
+  c: { dy: 4, beats: 6, hazard: true }, k: { dx: 5, beats: 6, hazard: true },
+  p: { dx: 8, beats: 10, creature: 'plodder' }, w: { dx: 10, dy: 1, beats: 12, creature: 'whale' },
+  r: { horn: 'right' }, l: { horn: 'left' }, n: { horn: 'up' }, e: { horn: 'ne' }, q: { horn: 'nw' },
+};
+export const STRINGS = ['a', 'b', 'd', 'f'];
+export const SIGNS = ['x', 'y', 'z'];
+
+/** How big a thing is when it is put down. Anything else is one cell. */
+export const STAMP = { u: [3, 1], s: [3, 1], c: [2, 2], k: [2, 2], p: [3, 2], w: [5, 2] };
+
+/** The toolbox, in drawers. */
+export const PIECES = [
+  ['Ground', [['#', 'Block'], ['%', 'Slippery block'], ['=', 'Plank'], ['_', 'Low step'], ['"', 'Low ceiling'], ['X', 'Cracked block'], ['O', 'Paper'], ['1', 'Swap block, first beat'], ['2', 'Swap block, second beat'], ['P', 'Plate'], ['D', 'Door']]],
+  ['Notes', [['*', 'Note'], ['+', 'Grace note'], [',', 'Crotchet'], ['B', 'Bell'], ['x', 'Sign']]],
+  ['Help', [['S', 'Spring'], ['M', 'Drum'], ['K', 'Piano key'], ['o', 'Spare shell'], ['F', 'Gravity orb'], ['U', 'Wind up'], ['R', 'Wind right'], ['L', 'Wind left']]],
+  ['Trouble', [['^', 'Thorns, up'], ['v', 'Thorns, down'], ['<', 'Thorns, left'], ['>', 'Thorns, right'], ['!', 'Thorns that keep time'], ['H', 'Hushling'], ['T', 'Spitter'], ['c', 'Machine, up and down'], ['k', 'Machine, side to side']]],
+  ['Rides', [['u', 'Lift, up'], ['s', 'Lift, sideways'], ['p', 'Plodder'], ['w', 'Whale'], ['a', 'String'], ['r', 'Horn, right'], ['l', 'Horn, left'], ['n', 'Horn, up'], ['e', 'Horn, up and right'], ['q', 'Horn, up and left']]],
+];
+const ALLOWED = new Set([' ', ...PIECES.flatMap(([, list]) => list.map(([ch]) => ch)), ...STRINGS, ...SIGNS]);
+
+const blankRow = (w) => ' '.repeat(w);
+
+/** @returns a new level: a floor, one step, one note */
+export function fresh(world = 0) {
+  const w = 48, rows = Array.from({ length: HIGH }, () => blankRow(w));
+  for (let y = 0; y < 3; y++) rows[y] = '#'.repeat(w);
+  rows[3] = `${' '.repeat(22)}####${' '.repeat(22)}`;
+  rows[5] = `${' '.repeat(23)}*${' '.repeat(24)}`;
+  return { id: Math.random().toString(36).slice(2, 10), title: '', world, a: 3, b: 3, rows, signs: ['', '', ''], proof: null };
+}
+
+/** Rows count from the bottom here; the level text counts from the top. */
+export function toText({ rows, a, b }) {
+  return rows.map((row, y) => {
+    const left = y < a ? '####' : y === a ? '  @ ' : '    ';
+    const right = y < b ? '####' : y === b ? '  G ' : '    ';
+    return left + row + right;
+  }).reverse().join('\n');
+}
+
+export function toData(draft) {
+  const legend = { ...FIXED };
+  for (const ch of STRINGS) legend[ch] = { string: true };
+  SIGNS.forEach((ch, i) => { legend[ch] = { sign: draft.signs[i] || '…' }; });
+  const own = [...toText(draft)].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7);
+  return {
+    id: 'made', title: draft.title, world: draft.world, bpm: WORLDS[draft.world].bpm,
+    seed: 200 + (own % 97), nth: -1, last: true, legend, rooms: [`\n${toText(draft)}`], run: draft.proof,
+  };
+}
+
+export const build = (draft) => { const data = toData(draft); return [data, stand(data)]; };
+
+/** What still has to be put right before it can be played, in words. */
+export function problem({ rows }) {
+  const all = rows.join(''), count = (ch) => all.split(ch).length - 1;
+  if (!count('*')) return 'Every level needs a note to find.';
+  if (count('*') > MOST_NOTES) return 'Six notes is the most a level can hold.';
+  if (STRINGS.some((ch) => count(ch) % 2)) return 'A string needs two ends.';
+  if (count('H') + count('T') > 40 || [...'uscpwk'].reduce((n, ch) => n + count(ch), 0) > 240) return 'That is more than the stage can hold. Take a few creatures or machines out.';
+  return null;
+}
+
+/** Does this run finish this level? */
+export function proven(level, run) {
+  if (!run?.keys) return null;
+  const w = new World(level);
+  w.silent = true;
+  const { from } = run;
+  // It has to begin where everybody begins.
+  if (Math.abs(from.x - level.startX) > 0.5 || Math.abs(from.y - level.spawn.y) > 4) return null;
+  w.arrive(from);
+  for (const mask of decodeInputs(run.keys)) {
+    w.step(mask);
+    if (w.s.won) return w.time;
+  }
+  return null;
+}
+
+// -------------------------------------------------------------------- links
+
+const b64 = {
+  to: (bytes) => btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
+  from: (text) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)),
+};
+const LIMIT = 200000;
+
+async function squeeze(bytes, Stream) {
+  const s = new Stream('deflate-raw'), w = s.writable.getWriter(), out = [];
+  const feed = w.write(bytes).then(() => w.close());
+  feed.catch(() => {});                       // the reader hears about it too
+  let n = 0;
+  for (const r = s.readable.getReader(); ;) {
+    const { done, value } = await r.read();
+    if (done) break;
+    n += value.length;
+    if (n > LIMIT) { r.cancel(); throw new Error('too big'); }
+    out.push(value);
+  }
+  const all = new Uint8Array(n);
+  let at = 0;
+  for (const c of out) { all.set(c, at); at += c.length; }
+  return all;
+}
+
+export async function pack(draft) {
+  const { title, world, a, b, rows, signs, proof } = draft;
+  const text = JSON.stringify({ t: title, w: world, a, b, n: rows[0].length, r: rows.map((k) => k.trimEnd()), s: signs, f: proof.from, k: proof.keys });
+  const bytes = new TextEncoder().encode(text);
+  if (typeof CompressionStream === 'undefined') return `0${b64.to(bytes)}`;
+  return `1${b64.to(await squeeze(bytes, CompressionStream))}`;
+}
+
+const whole = (v, lo, hi) => { if (!Number.isInteger(v) || v < lo || v > hi) throw new Error('out of range'); return v; };
+const words = (v, most) => { if (typeof v !== 'string') throw new Error('not text'); return v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, most); };
+
+/** Read a link. Everything in it came from a stranger, so nothing is taken on trust. */
+export async function unpack(code) {
+  if (code.length > LIMIT) throw new Error('too big');
+  const raw = b64.from(code.slice(1));
+  const bytes = code[0] === '1' ? await squeeze(raw, DecompressionStream) : raw;
+  const d = JSON.parse(new TextDecoder().decode(bytes));
+  const n = whole(d.n, ...WIDE);
+  if (!Array.isArray(d.r) || d.r.length !== HIGH) throw new Error('wrong height');
+  const rows = d.r.map((row) => {
+    if (typeof row !== 'string' || row.length > n || [...row].some((ch) => !ALLOWED.has(ch))) throw new Error('unknown piece');
+    return row.padEnd(n, ' ');
+  });
+  const from = {};
+  for (const k of [...CARRIED, 'x', 'y', 'g']) {
+    const v = d.f?.[k];
+    if (typeof v !== 'boolean' && !(Number.isFinite(v) && Math.abs(v) < (k === 'x' || k === 'y' ? 1000 : 25))) throw new Error('bad start');
+    from[k] = v;
+  }
+  if (typeof d.k !== 'string' || !/^(?:[0-9a-v][0-9a-z]{1,4}\.?)+$/.test(d.k)) throw new Error('bad run');
+  if (d.k.split('.').reduce((sum, k) => sum + (k ? parseInt(k.slice(1), 36) : 0), 0) > 120 * 1200) throw new Error('long run');
+  const draft = {
+    id: '', title: words(d.t, 40), world: whole(d.w, 0, WORLDS.length - 1),
+    a: whole(d.a, 1, HIGH - 5), b: whole(d.b, 1, HIGH - 5), rows,
+    signs: [0, 1, 2].map((i) => words(d.s?.[i] ?? '', 90)), proof: { from, keys: d.k },
+  };
+  if (problem(draft)) throw new Error('not finished');
+  const [data, level] = build(draft), time = proven(level, draft.proof);
+  if (time == null) throw new Error('nobody has finished this');
+  return { draft, data, level, time };
+}

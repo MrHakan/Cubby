@@ -73,8 +73,9 @@ function flood(level, tx, ty, doors) {
   return dist;
 }
 
-export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace = false, onProgress } = {}) {
+export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace = false, from = null, onProgress } = {}) {
   const world = new World(level);
+  if (from) world.load(from);
   world.silent = true;
   const { w, h } = level;
   const H = h + 6;

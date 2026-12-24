@@ -13,6 +13,8 @@ export const COATS = [
   { id: 'rose', name: 'Rose', body: '#ff5c8a', small: '#ff93b3', belly: '#ffe0ea', need: 15 },
   { id: 'moss', name: 'Moss', body: '#2fae6b', small: '#69d695', belly: '#dbf7e2', need: 20 },
   { id: 'ink', name: 'Ink', body: '#1b1726', small: '#3a3350', belly: '#8f6bff', ears: '#8f6bff', need: 25 },
+  { id: 'velvet', name: 'Velvet', body: '#b3264a', small: '#e0567a', belly: '#f0b429', need: 30 },
+  { id: 'star', name: 'Starlight', body: '#2a2f7a', small: '#5a63d6', belly: '#ffe9a8', ears: '#ffe9a8', need: 36 },
 ];
 
 export class CubbyView {

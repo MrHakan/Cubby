@@ -1,27 +1,45 @@
 /**
  * The game loop: fixed steps in, frames out, and the bookkeeping of a run.
+ *
+ * A run is a starting state and a list of key presses. That one idea is used
+ * four times over: the ghost of your best run, the friend you can race, the
+ * maker's run inside a shared level, and every try at once.
  */
 import { World, DT } from './sim/world.js';
 import { Recorder, decodeInputs } from './sim/replay.js';
 import { parseLevel } from './sim/level.js';
 import { LEVELS, getLevel } from './levels/index.js';
 import { TITLE } from './levels/title.js';
+import { FRIENDS } from './levels/friends.js';
 import { PARS } from './levels/pars.js';
 import { requestScenery } from './render/scenery.js';
 
 const MAX_FRAME = 0.1;
+/** Friends know the way by heart, but they stop to look at things. */
+const PACE = 0.87;
+/** How many tries are worth keeping. */
+const MEMORY = 120;
+
+/** The time a friend takes over a level. */
+export const friendTime = (id) => (PARS[id] ? PARS[id].time / PACE : null);
+export const friendOf = (meta) => FRIENDS[meta.world];
 
 export class Game {
   constructor({ stage, renderer, input, audio, save }) {
     Object.assign(this, { stage, renderer, input, audio, save });
-    this.mode = 'idle';             // idle | title | demo | play | paused | won
+    this.mode = 'idle';             // idle | title | demo | play | paused | won | replay
+    this.kind = 'song';             // song (the campaign) | daily | made | post
     this.index = 0;
     this.meta = LEVELS[0];
     this.world = null;
     this.prev = { x: 0, y: 0 };
     this.acc = 0;
     this.speed = 1;
-    this.on = {};                   // level, note, begin, through, end, frame
+    this.on = {};                   // level, note, begin, through, end, frame, events, replayed
+    this.run = null;                // a whole world against the clock
+    this.last = null;               // the level just finished, and every try at it
+    this.camera = null;             // photo mode's
+    this.jam = null;                // the band room's clock
     this.first = null;              // where the road out of the title goes
     this._last = 0;
     this._slow = 0; this._fast = 0;
@@ -38,12 +56,29 @@ export class Game {
   /** @param {'play'|'demo'} mode */
   load(index, mode = 'play') {
     this.index = index;
+    this.kind = 'song';
     this._open(LEVELS[index], getLevel(index), mode);
+  }
+
+  /** A level from outside the campaign. */
+  open(meta, level, kind) {
+    this.index = -1;
+    this.run = null;
+    this.kind = kind;
+    this._open(meta, level, 'play');
+  }
+
+  /** Every level from one to another, against one clock. */
+  race(id, from, to) {
+    this.load(from);
+    this.run = { id, from, to, sum: 0, lost: 0, splits: [], assisted: false };
   }
 
   /** The title is a level like any other, except that nothing is at stake. */
   title(finished) {
     this._title ||= parseLevel(TITLE);
+    this.kind = 'song';
+    this.run = null;
     this._open(TITLE, this._title, 'title');
     if (finished) {
       // You have already painted this one.
@@ -74,22 +109,62 @@ export class Game {
   _start() {
     const w = this.world;
     this.prev = { x: w.s.x, y: w.s.y };
-    this.assisted = false;
+    this.assisted = false;            // slowed down, or helped
+    this.helped = false;
     this.recorder = null;             // both wait for the start line
     this.arrival = null;
-    this.ghost = null;
-    const best = this.mode === 'play' && this.save.settings.ghost && this.save.level(this.meta.id)?.run;
-    if (best?.keys) {
-      const g = new World(w.level);
-      g.silent = true;
-      g.arrive(best.from);
-      this.ghost = { world: g, run: decodeInputs(best.keys), at: 0 };
+    this.tries = [];
+    this.now = null;                  // the try under way
+    this.ghosts = [];
+    this.show = null;
+    this.helping();
+    this.ghost = this.mode === 'play' ? this._rival() : null;
+  }
+
+  /** Whoever you have chosen to race, waiting at the line. */
+  _rival() {
+    const want = this.save.settings.ghost, g = new World(this.world.level);
+    g.silent = true;
+    if (this.kind === 'song' && want === 'friend' && PARS[this.meta.id]) {
+      const run = decodeInputs(PARS[this.meta.id].demo);
+      let at = 0;
+      while (!g.s.started && at < run.length) g.step(run[at++]);
+      return { world: g, run, at, pace: PACE, due: 0, who: this.meta.world };
     }
+    const run = this.kind === 'song' ? this.save.level(this.meta.id)?.run : this.kind === 'daily' ? this.save.dailyRun(this.meta.day) : this.meta.run;
+    if (!run?.keys || (want === 'off' && this.kind !== 'post')) return null;
+    g.arrive(run.from);
+    return { world: g, run: decodeInputs(run.keys), at: 0, pace: 1, due: 0, who: -1 };
+  }
+
+  /** Put the helping hands on or off, mid-level if need be. */
+  helping() {
+    const { shells, safe } = this.save.settings;
+    if (!this.world) return;
+    const play = this.mode === 'play' || this.mode === 'paused';
+    this.world.help = play && (shells || safe) ? { shells, safe } : null;
+    if (this.world.help) this.assisted = this.helped = true;
+    if (this.now) this._cut();
+  }
+
+  /** Close the try under way, and begin another from exactly here. */
+  _cut(start = true) {
+    if (this.now) {
+      this.now.keys = this.now.rec.toString();
+      delete this.now.rec;
+      this.tries.push(this.now);
+      if (this.tries.length > MEMORY) {
+        const spare = this.tries.findIndex((k) => !k.bells.length);
+        if (spare >= 0) this.tries.splice(spare, 1);
+      }
+    }
+    this.now = start ? { snap: this.world.save(), rec: new Recorder(), help: this.world.help, bells: [], n: 0 } : null;
   }
 
   /** Which level the road out of this one leads to. */
   _after() {
     if (this.meta === TITLE) return this.first?.() ?? 0;
+    if (this.kind !== 'song') return -1;
     return this.index + 1 < LEVELS.length ? this.index + 1 : -1;
   }
 
@@ -118,6 +193,7 @@ export class Game {
     to.world.enter(from);
     this.behind = from;
     this.world = to.world;
+    this.kind = 'song';
     this.index = to.index;
     this.meta = LEVELS[to.index];
     this.mode = 'play';
@@ -128,8 +204,13 @@ export class Game {
   }
 
   restart() {
+    if (this.run) this.run.lost += this.world.time;
+    // Tries from the start line still count as tries.
+    if (this.now) this._cut(false);
+    const old = this.tries.filter((k) => k.snap.s.bell < 0);
     this.world = new World(this.world.level);
     this._start();
+    this.tries = old;
     this.input.release();
     this.stage.restart(this.world);
     this.audio.song(this.meta, this.world);
@@ -163,7 +244,7 @@ export class Game {
 
   /** One displayed frame. Split out so tests can drive it by hand. */
   advance(dt) {
-    const running = this.mode !== 'idle' && this.mode !== 'paused';
+    const running = this.mode !== 'idle' && this.mode !== 'paused' && !this.jam;
     const speed = this.mode === 'play' ? this.save.settings.speed : 1;
     if (speed < 1) this.assisted = true;
     if (running) {
@@ -176,10 +257,11 @@ export class Game {
     }
     const paused = this.mode === 'paused';
     this.stage.draw(paused ? 0 : dt * speed, this.world, this.acc / DT, this.prev, {
-      ghost: this.mode === 'play' ? this.ghost?.world : null,
-      camera: this.mode === 'title' ? this._titleCamera() : null,
+      ghosts: this.mode === 'replay' ? this.ghosts : this.mode === 'play' && this.ghost ? [this.ghost] : [],
+      camera: this.camera || (this.mode === 'title' ? this._titleCamera() : null),
     });
-    this.audio.frame(this.world, running ? speed : 0);
+    if (this.jam) { this.jam.time += dt; this.jam.beat = (this.jam.time * this.jam.bpm) / 60; this.audio.frame(this.jam, 1); }
+    else this.audio.frame(this.world, running ? speed : 0);
     this.on.frame?.(this);
   }
 
@@ -193,11 +275,16 @@ export class Game {
   }
 
   step() {
+    if (this.mode === 'replay') { this._replay(); return; }
     const w = this.world;
     let mask = 0;
     // After the last level Cubby walks on by himself, to where everyone is waiting.
     if (this.mode === 'won') mask = w.s.x < w.w + 9 ? 2 : 0;
-    else if (this.mode === 'play') { mask = this.input.take(); this.recorder?.push(mask); }
+    else if (this.mode === 'play') {
+      mask = this.input.take();
+      this.recorder?.push(mask);
+      if (this.now) { this.now.rec.push(mask); this.now.n++; }
+    }
     else if (this.mode === 'demo') mask = this.demo[this.demoAt++] || 0;
     else if (this.mode === 'title') {
       // Cubby shows you round until you take over.
@@ -207,27 +294,40 @@ export class Game {
     }
     this.prev.x = w.s.x; this.prev.y = w.s.y;
     w.step(mask);
-    if (this.ghost && this.recorder) this.ghost.world.step(this.ghost.run[this.ghost.at++] || 0);
+    if (this.ghost && this.recorder) this._follow(this.ghost);
     this.behind?.step(0);             // lifts in the last level carry on until they are out of sight
 
     if (!w.events.length) return;
     this.stage.handle(w.events, w);
+    if (this.mode === 'play') this.on.events?.(w.events, w);
     if (this.mode !== 'demo') this.audio.events(w.events, w);
     else this.audio.setProgress(w.notesTaken, w.notesTotal);
     for (const e of w.events) {
-      if (e.type === 'spawn') { this.prev.x = w.s.x; this.prev.y = w.s.y; this.on.note?.(this); }
+      if (e.type === 'bell' && this.now) this.now.bells.push([e.index, this.now.n]);
+      if (e.type === 'spawn') { if (this.now) this._cut(); this.prev.x = w.s.x; this.prev.y = w.s.y; this.on.note?.(this); }
       else if (e.type === 'note' || e.type === 'grace') this.on.note?.(this, e);
       else if (e.type === 'start' && this.mode === 'play') {
         this.arrival = w.arrival();
         this.recorder = new Recorder();
+        this._cut();
         this.on.begin?.(this);
       } else if (e.type === 'win') { this._through(); return; }
     }
   }
 
+  /** One step of somebody else's run. */
+  _follow(g) {
+    g.due += g.pace;
+    while (g.due >= 1) { g.due--; g.world.step(g.run[g.at++] || 0); }
+  }
+
   /** Cubby is past the end of the level. */
   _through() {
     if (this.mode === 'demo') { this.mode = 'won'; return; }
+    if (this.mode === 'play') {
+      this._cut(false);
+      this.last = { meta: this.meta, level: this.world.level, kind: this.kind, index: this.index, tries: this.tries };
+    }
     const title = this.mode === 'title', result = title ? null : this._file();
     if (this.ahead) {
       this._walkOn();
@@ -245,11 +345,122 @@ export class Game {
     const w = this.world, L = this.meta;
     const time = w.time;
     const grace = w.s.graces !== 0 && w.s.graces === (1 << w.level.graces.length) - 1;
-    const news = this.save.record(L.id, {
-      time, grace, deaths: w.s.deaths, assisted: this.assisted,
-      run: this.recorder ? { from: this.arrival, keys: this.recorder.toString() } : null,
+    const run = this.recorder ? { from: this.arrival, keys: this.recorder.toString() } : null;
+    const facts = { time, grace, deaths: w.s.deaths, tries: this.tries.length, assisted: this.assisted, run };
+    const out = { meta: L, kind: this.kind, time, grace, deaths: w.s.deaths, par: this.par, assisted: this.assisted, tries: this.tries.length, helped: this.helped, run, news: {} };
+    if (this.kind === 'daily') out.news = this.save.recordDaily(L.day, facts);
+    else if (this.kind === 'song') {
+      out.news = this.save.record(L.id, { ...facts, friend: !this.assisted && time <= friendTime(L.id) });
+      if (this.run) out.run_ = this._split(time);
+    }
+    return out;
+  }
+
+  /** One more level of a world run done. */
+  _split(time) {
+    const r = this.run;
+    r.sum += time;
+    r.assisted ||= this.assisted;
+    const total = r.sum + r.lost, best = this.save.data.runs[r.id];
+    r.splits.push(total);
+    const ahead = best ? total - best.splits[r.splits.length - 1] : null;
+    const out = { id: r.id, total, ahead, done: this.index === r.to, assisted: r.assisted, was: best?.time ?? null, best: false };
+    if (out.done) {
+      out.best = !r.assisted && this.save.recordRun(r.id, total, r.splits);
+      this.run = null;
+    }
+    return out;
+  }
+
+  /** What the clock should say: this level, or the whole run so far. */
+  get clock() { return this.world.time + (this.run ? this.run.sum + this.run.lost : 0); }
+
+  // ------------------------------------------------------------- every try
+
+  /**
+   * Play back the last level finished, with every try in it at once. The one
+   * that worked leads. Whenever it reaches a bell, all the tries that began at
+   * that bell set off beside it.
+   */
+  watch(last = this.last) {
+    const legs = [];
+    for (const k of last.tries) {
+      const bell = k.snap.s.bell, leg = legs.at(-1);
+      if (leg && leg.bell === bell) leg.tries.push(k); else legs.push({ bell, tries: [k] });
+    }
+    legs.forEach((leg, i) => {
+      leg.lead = leg.tries.at(-1);
+      const next = legs[i + 1];
+      leg.until = next ? leg.lead.bells.findLast(([b]) => b === next.bell)?.[1] ?? leg.lead.n : leg.lead.n;
     });
-    return { meta: L, time, grace, deaths: w.s.deaths, par: this.par, news, assisted: this.assisted };
+    this.last = last;
+    this.run = null;
+    this.kind = last.kind;
+    this.index = last.index;
+    this.meta = last.meta;
+    this.mode = 'replay';
+    this.world = new World(last.level);
+    this.behind = this.ahead = this.ghost = this.recorder = this.now = null;
+    this.tries = [];
+    this.ghosts = [];
+    this.show = { legs, leg: -1, at: 0, keys: null, linger: 0 };
+    this.stage.begin(last.level, this.world);
+    this.stage.close();
+    this.audio.hush(false);
+    this.audio.song(last.meta, this.world);
+    this._leg();
+  }
+
+  /** The next stretch between two bells. */
+  _leg() {
+    const v = this.show, was = v.legs[v.leg], leg = v.legs[++v.leg], w = this.world;
+    const ghost = (k) => {
+      const g = new World(w.level);
+      g.silent = true;
+      return { world: g, run: decodeInputs(k.keys), at: 0, pace: 1, due: 0, who: -2, help: k.help };
+    };
+    // Whoever led the last stretch usually ran on a little further.
+    if (was && was.until < was.lead.n) {
+      const g = ghost(was.lead);
+      g.world.load(w.save()); g.world.help = was.lead.help; g.at = was.until;
+      this.ghosts.push(g);
+    }
+    for (const k of leg.tries) {
+      if (k === leg.lead) continue;
+      const g = ghost(k);
+      g.world.load(k.snap); g.world.help = k.help;
+      this.ghosts.push(g);
+    }
+    w.load(leg.lead.snap);
+    w.help = leg.lead.help;
+    v.keys = decodeInputs(leg.lead.keys);
+    v.at = 0;
+    this.prev.x = w.s.x; this.prev.y = w.s.y;
+  }
+
+  _replay() {
+    const v = this.show, w = this.world, leg = v.legs[v.leg];
+    this.prev.x = w.s.x; this.prev.y = w.s.y;
+    const over = w.s.won;
+    w.step(over ? (w.s.x < w.w + 9 ? 2 : 0) : v.keys[v.at++] || 0);
+    this.ghosts = this.ghosts.filter((g) => {
+      if (g.at >= g.run.length) return false;
+      this._follow(g);
+      if (g.world.s.dead <= 0) return true;
+      this.stage.fallen(g.world.s.x, g.world.s.y);
+      return false;
+    });
+    if (w.events.length) { this.stage.handle(w.events, w); this.audio.events(w.events, w); this.on.note?.(this); }
+    if (over || v.at > v.keys.length + 240) {
+      if (++v.linger > 260) { v.linger = -1e9; this.on.replayed?.(this); }
+    } else if (v.leg < v.legs.length - 1 && v.at >= leg.until) this._leg();
+  }
+
+  /** Leave the replay for the level the road was leading to, or start this one again. */
+  afterReplay() {
+    const { last } = this;
+    if (last.kind === 'song') this.load(Math.min(last.index + 1, LEVELS.length - 1));
+    else this.open(last.meta, last.level, last.kind);
   }
 
   /** Trade resolution for smoothness when a device can't keep up. */

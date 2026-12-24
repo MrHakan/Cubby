@@ -1,5 +1,5 @@
 /**
- * The campaign: five worlds over the course of one day.
+ * The campaign: five worlds over the course of one day, and a concert after it.
  *
  * `bpm` drives the music and everything that moves in time with it.
  */
@@ -37,15 +37,16 @@ WORLDS.forEach((world, w) => {
  */
 export const ROAD = 30;
 
-const parsed = [];
-export function getLevel(index) {
-  if (parsed[index]) return parsed[index];
-  const data = LEVELS[index];
+/** Put a road in front of a level, and note what it leads away from. */
+export function stand(data, last) {
   const { entry } = parseLevel(data);
-  // What the road leads away from, so the ground can change from one to the other.
-  const last = index > 0 ? LEVELS[index - 1] : TITLE;
-  const before = { world: last.world, exit: parseLevel(last).exit.y };
+  const before = last ? { world: last.world, exit: parseLevel(last).exit.y } : null;
   const road = Array.from({ length: entry.y }, () => '#'.repeat(ROAD)).join('\n');
   const chase = data.chase && { ...data.chase, trigger: data.chase.trigger + ROAD, start: data.chase.start + ROAD };
-  return (parsed[index] = parseLevel({ ...data, before, chase, entry: ROAD, last: index === LEVELS.length - 1, rooms: [road, ...data.rooms] }));
+  return parseLevel({ ...data, before, chase, entry: ROAD, rooms: [road, ...data.rooms] });
+}
+
+const parsed = [];
+export function getLevel(index) {
+  return (parsed[index] ||= stand({ ...LEVELS[index], last: index === LEVELS.length - 1 }, index > 0 ? LEVELS[index - 1] : TITLE));
 }

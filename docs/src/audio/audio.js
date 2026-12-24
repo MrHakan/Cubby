@@ -153,6 +153,9 @@ export class Audio {
     this._mix(0.5);
   }
 
+  /** The band room: exactly these players, right up close. */
+  players(on) { this.on = new Set(on); this.share = 1; this._mix(0.2); }
+
   _mix(time) {
     if (!this.ctx) return;
     const f = this.paused ? 380 : 750 * (17000 / 750) ** (this.share || 0);
