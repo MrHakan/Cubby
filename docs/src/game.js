@@ -372,8 +372,8 @@ export class Game {
     return out;
   }
 
-  /** What the clock should say: this level, or the whole run so far. */
-  get clock() { return this.world.time + (this.run ? this.run.sum + this.run.lost : 0); }
+  /** What the clock should say: this level, the whole run so far, or how long the replay has been going. */
+  get clock() { return this.show ? this.show.n * DT : this.world.time + (this.run ? this.run.sum + this.run.lost : 0); }
 
   // ------------------------------------------------------------- every try
 
@@ -403,7 +403,7 @@ export class Game {
     this.behind = this.ahead = this.ghost = this.recorder = this.now = null;
     this.tries = [];
     this.ghosts = [];
-    this.show = { legs, leg: -1, at: 0, keys: null, linger: 0 };
+    this.show = { legs, leg: -1, at: 0, keys: null, linger: 0, n: 0 };
     this.stage.begin(last.level, this.world);
     this.stage.close();
     this.audio.hush(false);
@@ -442,6 +442,7 @@ export class Game {
     const v = this.show, w = this.world, leg = v.legs[v.leg];
     this.prev.x = w.s.x; this.prev.y = w.s.y;
     const over = w.s.won;
+    if (!over) v.n++;
     w.step(over ? (w.s.x < w.w + 9 ? 2 : 0) : v.keys[v.at++] || 0);
     this.ghosts = this.ghosts.filter((g) => {
       if (g.at >= g.run.length) return false;

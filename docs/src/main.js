@@ -155,9 +155,10 @@ function marksOf(level) {
 }
 
 /** Several levels against one clock. */
-function runButton(id, from, to, label) {
+function runButton(id, from, to, label, short = label) {
   const best = save.data.runs[id];
-  const b = el('button', { className: 'runit' }, label, ...(best ? [el('small', { textContent: clock(best.time) })] : []));
+  const b = el('button', { className: 'runit', title: label }, short, ...(best ? [el('small', { textContent: clock(best.time) })] : []));
+  b.setAttribute('aria-label', best ? `${label}, ${clock(best.time)}` : label);
   b.onclick = () => { audio.ui('go'); enter(() => { game.race(id, from, to); $('#split').textContent = ''; }); };
   return b;
 }
@@ -173,9 +174,10 @@ function fillLevels() {
     band.style.setProperty('--top', b.top);
     band.style.setProperty('--earth', b.earth);
     if (b.word && open) band.style.setProperty('--word', b.word);
-    const about = el('div', {}, el('h3', { textContent: t(world.name) }), el('p', { textContent: open ? t(world.note) : t('Finish {id} to open', { id: LEVELS[world.first - 1].id }) }));
+    const name = el('h3', { textContent: t(world.name) });
+    const about = el('div', {}, name, el('p', { textContent: open ? t(world.note) : t('Finish {id} to open', { id: LEVELS[world.first - 1].id }) }));
     const last = world.first + world.levels.length - 1;
-    if (LEVELS.slice(world.first, last + 1).every((L) => save.level(L.id))) about.append(runButton(`w${w + 1}`, world.first, last, t('Run the whole world')));
+    if (LEVELS.slice(world.first, last + 1).every((L) => save.level(L.id))) name.append(runButton(`w${w + 1}`, world.first, last, t('Run the whole world'), t('Run')));
     band.append(about);
     const tiles = el('div', { className: 'tiles' });
     world.levels.forEach((_, i) => {

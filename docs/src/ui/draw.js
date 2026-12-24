@@ -109,7 +109,9 @@ export function shapes(rows) {
  * @param {number} from the first column showing, ends included; may be fractional
  */
 export function drawLevel(c, draft, { from = 0, s, width, height, grid = false }) {
-  const theme = THEMES[draft.world], { rows, a, b } = draft, wide = rows[0].length, sky = SKIES[draft.world];
+  const theme = THEMES[draft.world], { rows, a, b } = draft, wide = rows[0].length;
+  // The concert hall is as red as its floor, so here it gets the evening outside instead.
+  const sky = draft.world === 5 ? ['#2b1040', '#5c2a63', '#c98f72'] : SKIES[draft.world];
   const g = c.createLinearGradient(0, 0, 0, height);
   g.addColorStop(0, sky[0]); g.addColorStop(0.65, sky[1]); g.addColorStop(1, sky[2]);
   c.fillStyle = g; c.fillRect(0, 0, width, height);

@@ -1,6 +1,7 @@
 # What comes next, and why
 
-A plan for the second big expansion of Cubby, written before building it. Part
+A plan for the second big expansion of Cubby, written before building it and
+corrected where building it proved it wrong. Part
 one is what other games teach. Part two is what Cubby takes from them. Part three
 is how each piece is built and proven. Part four is what was left out.
 
@@ -99,9 +100,9 @@ play offline.
 | Piece | Built on | Proven by |
 | --- | --- | --- |
 | New mechanics | `src/sim`, no DOM, no randomness | Solver finishes all 36 levels, again at human timing; fuzz test never gets stuck |
-| Daily song | Rooms with a height at each end; the date picks and orders them | A tool solves every day for the next two years and pins a replacement for any that fails |
-| Workshop | Level symbols, packed into the address | Round-trip test of every campaign level through the link format |
-| Every try, ghosts, world runs | Recorded key presses | Replays must land on the same tick |
+| Daily song | Rooms that all start and end on flat ground at one height; the date picks and orders them | Every room is solved at every tempo, and every day for the next two years as it is dealt, at human timing. Days that fail get another deal |
+| Workshop | Level symbols, packed into the address | Random drawings must build; a link must give back what went in; tampered links must be refused |
+| Every try, ghosts, world runs | Recorded key presses | Runs that die on purpose, before and after a bell, must replay to the end; ghosts must land on the same tick |
 | All text | English and Turkish | The lint fails on any missing translation |
 | Everything | | A browser run of every new screen, on a desktop and a phone |
 

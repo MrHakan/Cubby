@@ -157,7 +157,7 @@ h3 { font-weight: 700; font-size: 1.05em; margin-bottom: 0.7em; }
 .foot { display: flex; gap: 1.6em; font-size: 0.92em; }
 .foot a { color: #fff; font-weight: 700; text-underline-offset: 0.25em; -webkit-text-stroke: 0.26em rgb(26 20 48 / 0.8); paint-order: stroke fill; }
 
-.side { background: linear-gradient(90deg, rgb(26 20 48 / 0.92), rgb(26 20 48 / 0.72) 24em, transparent 46em); color: #fff; display: flex; flex-direction: column; justify-content: center; gap: 1.5em; padding-left: max(8vw, 1.4em); overflow-y: auto; animation: slide 240ms ease-out; }
+.side { background: linear-gradient(90deg, rgb(26 20 48 / 0.92), rgb(26 20 48 / 0.72) 24em, transparent 46em); color: #fff; display: flex; flex-direction: column; justify-content: safe center; gap: 1.5em; padding-left: max(8vw, 1.4em); overflow-y: auto; animation: slide 240ms ease-out; }
 @keyframes slide { from { opacity: 0; transform: translateX(-1.2em); } }
 .side h2 { font-size: clamp(2em, 5.4vw, 3.4em); max-width: 9em; }
 .side p { max-width: 24em; font-size: 1.05em; }
@@ -204,7 +204,7 @@ h3 { font-weight: 700; font-size: 1.05em; margin-bottom: 0.7em; }
 @media (hover: hover) { .tile:not(:disabled):hover .cube { transform: translateY(-0.35em) rotate(-2deg); } }
 .tile .wrap { position: relative; }
 
-.runit { margin-top: 0.7em; border: 0; border-radius: 0.45em; padding: 0.42em 0.8em; font-weight: 700; font-size: 0.86em; cursor: pointer; background: var(--face); color: var(--ink); box-shadow: 0 0.2em 0 rgb(26 20 48 / 0.35); display: inline-flex; flex-wrap: wrap; gap: 0 0.7em; text-align: left; }
+.runit { margin-left: 0.8em; vertical-align: 0.12em; border: 0; border-radius: 0.45em; padding: 0.3em 0.7em; font-weight: 700; font-size: 0.62em; line-height: 1.35; letter-spacing: 0; cursor: pointer; background: var(--face); color: var(--ink); box-shadow: 0 0.2em 0 rgb(26 20 48 / 0.35); display: inline-flex; flex-wrap: wrap; gap: 0 0.7em; text-align: left; }
 .runit small { font-weight: 500; font-size: 1em; }
 .runit:active { transform: translateY(0.2em); box-shadow: none; }
 .band.all { background: var(--ink); min-height: 5.5em; grid-template-columns: 1fr; justify-items: center; align-items: center; }
@@ -320,7 +320,7 @@ body.touch #card { bottom: calc(max(1.3em, env(safe-area-inset-bottom)) + clamp(
 
 @media (max-width: 640px) {
   .result { max-width: 92vw; font-size: 0.95em; }
-  .side { background: linear-gradient(0deg, rgb(26 20 48 / 0.96), rgb(26 20 48 / 0.82) 75%, rgb(26 20 48 / 0.4)); padding-inline: 1.4em; justify-content: flex-end; }
+  .side { background: linear-gradient(0deg, rgb(26 20 48 / 0.96), rgb(26 20 48 / 0.82) 75%, rgb(26 20 48 / 0.4)); padding-inline: 1.4em; justify-content: safe flex-end; }
   .band { grid-template-columns: 1fr; gap: 0.7em; padding-top: 0.9em; }
   .band > div:first-child { padding: 0; }
   .tiles { gap: 0.4em; }
@@ -330,8 +330,13 @@ body.touch #card { bottom: calc(max(1.3em, env(safe-area-inset-bottom)) + clamp(
 }
 @media (orientation: portrait) { body.on-title #touch { display: none; } }
 @media (max-height: 480px) {
+  #s-title .stack { grid-template-columns: 1fr 1fr; margin-bottom: 0.9em; }
+  body #toast, body.touch #toast { left: auto; right: max(1.1em, env(safe-area-inset-right)); translate: 0 0; top: 4em; bottom: auto; font-size: 0.9em; }
+  #s-title .stack .four { grid-column: 1 / -1; }
+  #s-title .go { font-size: 1em; }
   #card, body.touch #card { bottom: auto; top: max(0.55em, env(safe-area-inset-top)); left: 50%; translate: -50% 0; font-size: 1.5em; white-space: nowrap; }
   .side { gap: 0.9em; } .side h2 { font-size: 1.7em; } .stack { gap: 0.8em; }
-  .side .stack { grid-auto-flow: row; }
+  .side .stack { grid-template-columns: 1fr 1fr; width: min(38em, 100%); }
+  .side { background: linear-gradient(90deg, rgb(26 20 48 / 0.92), rgb(26 20 48 / 0.8) 40em, transparent 66em); }
 }
 @media (prefers-reduced-motion: reduce) { .side, #slots i.got { animation: none; } #wipe::before { display: none; } }

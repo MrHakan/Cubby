@@ -11,7 +11,7 @@ you walk out of one level and into the next.
 
 **▶ Play: https://mrhakan.github.io/Cubby/**
 
-![The five worlds: Morning Side, Rooftops, Windfall, Nightworks, The Hush](docs/assets/worlds.jpg)
+![The six worlds: Morning Side, Rooftops, Windfall, Nightworks, The Hush, Encore](docs/assets/worlds.jpg)
 
 ## One button, two sizes
 
@@ -38,15 +38,27 @@ is heavy: it presses plates, flattens hushlings and ignores the weather.
 | Pause | `Esc`, `P` | Start |
 | Mute | `M` | |
 
-Phones and tablets get on-screen buttons. Settings can slow the game down, calm
-the camera, and set the volume of music and sounds.
+Phones and tablets get on-screen buttons. Settings can slow the game down, make
+shells endless, make nothing hurt, calm the camera, and set the volume of music
+and sounds. However you play, everything still opens; only best times are set
+without help.
 
 The game speaks English and Turkish. It starts in the browser's language and can
 be switched in Settings.
 
 ## What is in it
 
-- **30 levels in five worlds**, over the course of one day.
+- **36 levels in six worlds**: five over the course of one day, and a concert
+  after it, where the piano keys, drums, horns and strings are the level.
+- **A new level every day**, the same for everybody, with a result you can paste
+  to a friend. Try it as often as you like.
+- **A workshop.** Draw a level with the same pieces and send it as a link. Finish
+  it yourself first: the link carries your run, and whoever opens it races your
+  ghost.
+- **Every try at once.** Finish a level and watch all your attempts run it
+  together, with the one that made it in front.
+- **Somebody to race:** your own best run, or the friend from each world, who
+  knows it by heart. Or run a whole world against one clock.
 - **No loading and no menus in between.** A road joins each level to the next.
   Colour drains out of it as you walk, morning turns to noon, and by the time
   you reach the first jump the next level is there. The way back closes.
@@ -60,8 +72,9 @@ be switched in Settings.
 - **Three marks a level:** beat the par time, find the hidden pink grace note,
   finish without dying. Grace notes unlock outfits. The plain cube from 2021 is
   there from the start.
-- **Your ghost.** Every best run is kept as a list of key presses, and plays
-  alongside you next time.
+- **A scrapbook** of things worth trying once, **a band room** where you decide
+  who plays, and **a camera**.
+- **It works offline** after the first visit, and installs to a home screen.
 - **The 2021 game**, all 59 levels of it, at
   [`/classic/`](https://mrhakan.github.io/Cubby/classic/).
 
@@ -81,7 +94,7 @@ docs/                what GitHub Pages serves
   src/levels/          the levels, drawn as text, and what everyone says
   src/render/          the renderer, the scenery, Cubby and the creatures
   src/audio/           the synth and the composer
-  src/ui/ core/        styles, input, saving, languages
+  src/ui/ core/        screens, the editor, input, saving, languages
   src/lang/            translations. The English text is the key
   classic/             the 2021 version, complete
 tools/               the solver and the checks
@@ -112,15 +125,41 @@ same key presses always give the same run, which is what makes these possible:
 node tools/solve.mjs            # finish every level by search; write par times
 node tools/solve.mjs --graces   # and collect every grace note
 node tools/solve.mjs --human    # with buttons changing at most every 0.12 s
+node tools/bars.mjs             # finish every room the daily song is dealt from
+node tools/bars.mjs --days 1-90 # and whole days of it
 node tools/test.mjs             # demos and ghosts repeat; nothing gets stuck in a wall
+node tools/test-play.mjs        # helping hands, replays, levels in links
 node tools/lint.mjs             # no floating thorns, no missing translations
+node tools/offline.mjs          # list the files for offline play; run after any change
 ```
 
 The solver plays the real game, not a model of it, so a level that passes can be
 finished. It finds its way through levels with weighted A\*, and through fights
 by keeping the hundred most promising futures alive at each moment. The `--human` pass matters as much: it shows that
 no level depends on timing only a machine could manage. Run `solve.mjs` after
-editing a level. The last two also run before every deploy.
+editing a level. Everything from `bars.mjs` down also runs before every deploy.
+
+### The daily song is dealt, not written
+
+`src/levels/bars.js` holds 26 short rooms that all begin and end on flat ground at
+the same height. The date shuffles them and deals four or five, easy first,
+hardest at the weekend. Each room is proven at every tempo, and the first 730
+days are proven as they are dealt; the few that needed another shuffle are listed
+in `fixed.js`. No server is involved.
+
+### A level fits in a link
+
+A workshop level is its text, its signs and its maker's key presses, squeezed and
+put after the `#`. Nothing in a link is trusted: every value is checked, and then
+the maker's run is played through the level before it opens. If it doesn't reach
+the end, the link is refused, so nobody can be sent something impossible.
+
+### One idea, four times
+
+A run is a starting state and a list of key presses. That gives the ghost of your
+best run, the friend you race (the solver, slowed to 87%), the maker's ghost in a
+shared level, and every try at once: each attempt is played back in its own small
+world, starting from the bell it started from.
 
 ### Bosses are lists
 
@@ -155,6 +194,11 @@ Almost everything on screen is the same bevelled cube, drawn a few thousand
 times. The look comes from the light: soft shadows, occlusion read out of the
 level grid, haze, and the blur of a photographed miniature on the distance. If
 a device can't keep up, the game lowers its resolution before its frame rate.
+
+## What was planned
+
+[ROADMAP.md](ROADMAP.md) has the research behind the second big expansion: what
+other games do, what Cubby took from them, and what was left out on purpose.
 
 ## Publishing
 
