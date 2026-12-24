@@ -93,7 +93,7 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
     if (!f) cache.set(k, f = flood(level, t.x, t.y, doors));
     return f;
   };
-  const timed = level.movers.length > 0 || level.walkers.length > 0 || level.tiles.some((t) => t === T.BEAT_A || t === T.BEAT_B || t === T.PISTON);
+  const timed = level.movers.length > 0 || level.walkers.length > 0 || level.horns.length > 0 || level.tiles.some((t) => t === T.BEAT_A || t === T.BEAT_B || t === T.PISTON || t === T.DRUM);
 
   // Rough length of the tour still to do: nearest remaining note, then on.
   // In a fight there is no map to follow. Survive until it rests, be near it
@@ -150,7 +150,7 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
   const key = (s, tick) => {
     const q = 3;
     let k = `${Math.round(s.x * q)},${Math.round(s.y * q)},${Math.round(s.vx / 5)},${Math.round(s.vy / 5)},` +
-      `${s.big ? 1 : 0}${s.charge ? 1 : 0}${s.slam ? 1 : 0}${s.ground ? 1 : 0}${s.g > 0 ? 1 : 0},${s.notes},${s.doors},${s.graces}`;
+      `${s.big ? 1 : 0}${s.charge ? 1 : 0}${s.slam ? 1 : 0}${s.ground ? 1 : 0}${s.g > 0 ? 1 : 0}${s.horn >= 0 ? 'h' + Math.floor(s.hornT * 20) : ''}${s.rail >= 0 ? 'r' + Math.round(s.railV) : ''},${s.notes},${s.doors},${s.graces}`;
     if (s.boss) k += `,${s.boss.hits}${s.boss.mode[0]}${s.boss.i},${Math.floor(s.boss.t * 7)},${Math.round(s.boss.x)},${s.shots.length}`;
     else if (s.shots.length) k += `,s${s.shots.length}`;
     if (timed) k += ',' + (Math.floor(tick * DT * level.bpm / 60 * 1) & 15);
@@ -182,7 +182,11 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
     for (let i = 0; i < masks.length; i++) {
       world.step(masks[i]);
       if (world.s.dead > 0) return null;
-      if (world.s.won) { masks.length = i + 1; break; }
+      if (world.s.won) {
+        if (gr.length && world.s.graces !== (1 << gr.length) - 1) return null;     // left without it
+        masks.length = i + 1;
+        break;
+      }
     }
     return masks;
   };

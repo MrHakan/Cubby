@@ -118,6 +118,7 @@ const BANDS = [
   { sky: ['#4b3f8f', '#d9688a', '#ffc58a'], top: '#f6c653', earth: '#c0542f', word: '#ffffff' },
   { sky: ['#070b2c', '#1f2168', '#5b3a8c'], top: '#2fbfa9', earth: '#4c4fa3', word: '#ffffff' },
   { sky: ['#17131f', '#241d33', '#3a2d50'], top: '#e6def5', earth: '#8f6bff', word: '#ffffff' },
+  { sky: ['#5a1433', '#8f1d3a', '#c4485a'], top: '#f0b429', earth: '#7c1733', word: '#ffffff' },
 ];
 
 function marksOf(level) {

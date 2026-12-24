@@ -1,0 +1,117 @@
+# What comes next, and why
+
+A plan for the second big expansion of Cubby, written before building it. Part
+one is what other games teach. Part two is what Cubby takes from them. Part three
+is how each piece is built and proven. Part four is what was left out.
+
+## 1. What other games teach
+
+| Game | What it does | What makes it work |
+| --- | --- | --- |
+| Super Meat Boy | Shows every failed attempt at once when you finish | It turns dying into a reward. The developers call it "an epic showing of all your past deaths", and "a timeline of how he learned and got better" ([postmortem](https://gamedeveloper.com/audio/postmortem-team-meat-s-i-super-meat-boy-i-), [McMillen](https://www.gamedeveloper.com/game-platforms/-i-super-meat-boy-i-s-mcmillen-explains-why-so-hard-)) |
+| Spelunky, Dead Cells, OlliOlli, Caveblazers | A daily challenge from one shared seed | "The only two principles are that there is a shared seed, and that it changes every day." One attempt makes it tense; unlimited attempts open it "to those who just want to better themselves" ([daily runs](https://gamedeveloper.com/design/the-24-hour-ticket-examining-daily-runs-), [Spelunky](https://gamedeveloper.com/design/the-understated-genius-of-the-i-spelunky-i-daily-challenge)) |
+| Wordle | A result you can paste anywhere | It says how you did "without ruining the game for others" ([Smithsonian](https://www.smithsonianmag.com/smart-news/heres-why-the-word-game-wordle-went-viral-180979439/)). Walls of emoji are hard on screen readers, so the text must also read as text ([Slate](https://slate.com/culture/2022/02/wordle-word-game-results-accessibility-twitter.html)) |
+| Super Mario Maker | You must beat your own level before you can upload it | Nobody is ever sent something impossible ([guide](https://attackofthefanboy.com/guides/super-mario-maker-2-how-to-upload-levels/)) |
+| js13k and other small editors | The level *is* the link | No server, no accounts, nothing to shut down ([js13k editor](https://github.com/xem/js13k-level-editor)) |
+| Neon White | A hidden medal above the top one, set by the director's own time | There is always one more rival, and it is a person ([Wikipedia](https://en.wikipedia.org/wiki/Neon_White)) |
+| Celeste | Assist options: speed, stamina, dashes, invincibility | They change rules, not the player's standing. The wording was rewritten because "intended" play "felt othering", and the mark on assisted saves was dropped ([guidelines](https://gameaccessibilityguidelines.com/celeste-assist-mode), [Vice](https://www.vice.com/en/article/celeste-assist-mode-change-and-accessibility)) |
+| Celeste | One new idea per chapter, then harder remixes of it | Every chapter "adds a new wrinkle" ([review](https://digitaltrends.com/gaming/celeste-review)) |
+| Rayman Legends | Levels built around a piece of music | The audio team wrote the track and the level was fitted to it; pickups sound the tune that is playing ([The Musical Box](https://gamedeveloper.com/audio/the-musical-box-27-game-music-level-design)) |
+
+Three things run through all of it:
+
+1. **Failure should give something back.** A replay, a better time, a lesson.
+2. **Give people a reason to come back tomorrow, and something to send a friend.**
+3. **New ideas arrive one at a time and combine later.**
+
+## 2. What Cubby takes from this
+
+Cubby has four things most platformers don't: levels are text, runs are lists of
+key presses, a solver can prove a level fair, and a live band knows what bar it
+is in. Each addition leans on at least one of them.
+
+### A sixth world: Encore
+
+The song is whole, so there is a concert. The world is an orchestra, and the
+instruments are the level. The boss from the end of the Hush meets you on the
+road; he has started to hum.
+
+- **Piano keys** sound a note of the current chord underfoot.
+- **Drums** are springs that care about rhythm: land on the beat and fly higher.
+- **Horns** swallow Cubby when small and fire him out on the next beat.
+- **Strings** are wires to slide down, plucking a scale as you go.
+- **Crotchets** are little pickups that play the tune. Miss them and nothing is
+  lost; take them all and you have performed it.
+
+Six levels: one idea each, then together, then a finale where a beat is exactly
+four tiles at a run, so the level can be played as music.
+
+### The daily song
+
+A new level every day, the same for everyone, put together from a library of
+rooms by the date. Unlimited tries and your best counts, but the first finish is
+kept apart, because that is the one people compare. A streak, and a result to
+paste that reads as words.
+
+### The workshop
+
+Draw a level with the same pieces, play it at once, and share it as a link. A
+level can only be shared once its maker has finished it, and the link carries
+that run, so whoever opens it races the maker's ghost.
+
+### Every try at once
+
+Finish a level and you can watch all your attempts run together, with the one
+that made it in front.
+
+### Someone to race
+
+Every level can be raced against your own best, or against the friend from that
+world, who knows it by heart. Beating a friend is a mark of its own, and nothing
+says it exists until you do it.
+
+### World runs
+
+Levels already join up without a break. Start a world from its first level and
+the clock adds up all six, with a split against your best at every road.
+
+### Helping hands
+
+Endless shells, and a setting where nothing hurts. No label on the save and no
+lecture: runs with help open everything and only leave the times alone.
+
+### A scrapbook
+
+Stickers for things worth trying once: riding a whale, finishing without
+changing size, playing a finale without missing a note.
+
+### The band room
+
+Every song in the game, with a switch for each instrument.
+
+### Small things
+
+Photo mode. Controller rumble and phone vibration. Install to a home screen and
+play offline.
+
+## 3. How it is built and proven
+
+| Piece | Built on | Proven by |
+| --- | --- | --- |
+| New mechanics | `src/sim`, no DOM, no randomness | Solver finishes all 36 levels, again at human timing; fuzz test never gets stuck |
+| Daily song | Rooms with a height at each end; the date picks and orders them | A tool solves every day for the next two years and pins a replacement for any that fails |
+| Workshop | Level symbols, packed into the address | Round-trip test of every campaign level through the link format |
+| Every try, ghosts, world runs | Recorded key presses | Replays must land on the same tick |
+| All text | English and Turkish | The lint fails on any missing translation |
+| Everything | | A browser run of every new screen, on a desktop and a phone |
+
+## 4. Left out, on purpose
+
+- **Online leaderboards and accounts.** They need a server, moderation and a
+  privacy policy. Links and ghosts give the rivalry without them.
+- **One-attempt dailies.** The tension is real, but it punishes the players who
+  need the practice most. Keeping the first finish separately gets most of it.
+- **Shops, currencies, upgrades.** Cubby is the same on the last level as on the
+  first; the player is what improves.
+- **Health bars.** Instant retries are kinder than slow deaths.
+- **Two players at once.** Worth doing, but it changes every room. Later.

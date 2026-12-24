@@ -15,19 +15,21 @@
  *   *  note       +  grace note      o  shell
  *   @  start      B  bell (checkpoint)
  *   H  hushling (walks)      T  spitter (stands, and spits on the beat)
+ *   K  piano key      M  drum (higher on the beat)      ,  crotchet
  *   W  where the boss waits; the level's `boss` says which one
  *   G  the way out: marks which floor carries on past the right-hand edge
  *
  * Lower-case letters look themselves up in the level's `legend`: a mover (the
  * connected cells become one platform, or one large animal that does not mind
- * being stood on) or a sign.
+ * being stood on), a sign, a horn that fires in one direction, or one end of a
+ * string (the letter appears twice, once at each end).
  */
 
 export const T = {
   EMPTY: 0, SOLID: 1, SLICK: 2, PLANK: 3, CRACK: 4, PAPER: 5, SLAB_HI: 6, SLAB_LO: 7,
   THORN_U: 8, THORN_D: 9, THORN_L: 10, THORN_R: 11, PISTON: 12,
   BEAT_A: 13, BEAT_B: 14, SPRING: 15, WIND_U: 16, WIND_R: 17, WIND_L: 18,
-  PLATE_A: 19, DOOR_A: 20, PLATE_B: 21, DOOR_B: 22,
+  PLATE_A: 19, DOOR_A: 20, PLATE_B: 21, DOOR_B: 22, KEY: 23, DRUM: 24,
 };
 
 const CHARS = {
@@ -37,7 +39,12 @@ const CHARS = {
   '1': T.BEAT_A, '2': T.BEAT_B, 'S': T.SPRING,
   'U': T.WIND_U, 'R': T.WIND_R, 'L': T.WIND_L,
   'P': T.PLATE_A, 'D': T.DOOR_A, 'Q': T.PLATE_B, 'E': T.DOOR_B,
+  'K': T.KEY, 'M': T.DRUM,
 };
+
+const D = 0.7071067811865476;
+/** Which way a horn points. */
+export const HORNS = { right: [1, 0], left: [-1, 0], up: [0, 1], down: [0, -1], ne: [D, D], nw: [-D, D], se: [D, -D], sw: [-D, -D] };
 
 /** `v` is a thorn, so it can never be a legend letter; `o` is a shell. */
 const isLegend = (ch) => ch >= 'a' && ch <= 'z' && ch !== 'o' && ch !== 'v';
@@ -80,7 +87,7 @@ export function parseLevel(data) {
     entry: { len: data.entry || 0, y: 0 },
     exit: null,
     notes: [], graces: [], bells: [], flips: [], shells: [], walkers: [],
-    movers: [], signs: [],
+    movers: [], signs: [], horns: [], strings: [], tune: [],
     chase: data.chase || null,
     boss: null,
     skyOpen: !!data.skyOpen,
@@ -100,6 +107,7 @@ export function parseLevel(data) {
         case 'G': level.exit = { x: w, y }; break;
         case '*': level.notes.push(c); break;
         case '+': level.graces.push(c); break;
+        case ',': level.tune.push(c); break;
         case 'B': level.bells.push({ x: x + 0.5, y: y + 0.5 }); break;
         case 'F': level.flips.push(c); break;
         case 'o': level.shells.push(c); break;
@@ -111,6 +119,13 @@ export function parseLevel(data) {
           if (seen[y * w + x]) break;
           const spec = legend[ch];
           if (!spec) throw new Error(`${data.id}: '${ch}' is not in the legend`);
+          if (spec.horn) { const [dx, dy] = HORNS[spec.horn]; level.horns.push({ ...c, dx, dy }); break; }
+          if (spec.string) {
+            const other = level.strings.find((k) => k.ch === ch && k.x1 === null);
+            if (!other) level.strings.push({ ch, x0: c.x, y0: c.y, x1: null, y1: null });
+            else { other.x1 = c.x; other.y1 = c.y; }
+            break;
+          }
           if (spec.sign) { level.signs.push({ x: x + 0.5, y: y + 0.5, text: spec.sign }); break; }
           // Grow the connected region, then use its bounding box.
           let x0 = x, x1 = x, y0 = y, y1 = y;
@@ -137,6 +152,12 @@ export function parseLevel(data) {
       }
     }
   }
+  for (const k of level.strings) {
+    if (k.x1 === null) throw new Error(`${data.id}: string '${k.ch}' has only one end`);
+    if (k.x1 < k.x0) [k.x0, k.y0, k.x1, k.y1] = [k.x1, k.y1, k.x0, k.y0];
+  }
+  // The tune is played from left to right, whatever order it was read in.
+  level.tune.sort((a, b) => a.x - b.x || a.y - b.y);
   // A boss has swallowed the notes. Where they turn up depends on the fight.
   if (level.boss) level.notes = Array.from({ length: level.boss.hits }, () => ({ x: level.boss.x, y: level.boss.y + 1.2 }));
   if (!level.exit) throw new Error(`${data.id}: no way out`);

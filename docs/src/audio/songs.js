@@ -50,6 +50,14 @@ export const BANDS = [
     keys: 'strings', pluck: 'synth', lead: 'choir', bassVoice: 'saw', leadOct: 12,
     rhythms: ['x...x...x.x.x...', 'x.....x.x...x...', 'x...x...x.......', 'x..x..x.x...x...'],
   },
+  { // Encore: the whole orchestra, in its best clothes
+    root: 53, scale: [0, 2, 4, 5, 7, 9, 11], swing: 0.05,
+    chords: [[0, 4, 7, 12], [7, 11, 14, 19], [9, 12, 16, 21], [4, 7, 11, 16], [5, 9, 12, 17], [0, 4, 7, 12], [2, 5, 9, 14], [7, 11, 14, 17]],
+    kick: 'x...x...x...x.x.', snare: '....x.......x.x.', hat: 'x.x.x.x.x.x.x.xx',
+    bass: 'x...x.x.x...x...', comp: '..x...x...x.x...', arp: 'x.xxx.xxx.xxx.xx', arpNotes: [0, 1, 2, 3, 2, 3, 1, 2],
+    keys: 'strings', pluck: 'guitar', lead: 'brass', bassVoice: 'round', leadOct: 12,
+    rhythms: ['x...x...x.x.x...', 'x..xx...x...x...', 'x.x.x...x...x...', 'x...x.x.x.......'],
+  },
 ];
 
 /** Order in which the notes you find give the band back. */

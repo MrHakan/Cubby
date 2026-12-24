@@ -44,6 +44,14 @@ export const FRIENDS = [
     'It knows you\u2019re coming. When it moves, run.',
     'He was the first of us. Nobody ever sang to him.',
   ] },
+  { kind: 'cub', name: 'Hum', voice: 0, lines: [
+    'They asked me to play. I said I only know how to be quiet. They said start there.',
+    'A drum gives back what you give it. More, if you\u2019re on time.',
+    'You have to be small to go through a horn. Most big sounds start that way.',
+    'I used to think strings were for tying things up.',
+    'Everyone is here. Even the ones who don\u2019t like crowds.',
+    'Last one. Don\u2019t count. You already know it.',
+  ] },
 ];
 
 /** What a boss says once it is itself again. */

@@ -187,6 +187,11 @@ export function buildDiorama(level) {
         else if (p < 0.38) tuft(cx, y, z, rgb('#3ad0b8'));
         else if (p < 0.425 && room > 3) lantern(cx, y, -1.35);
         else if (p < 0.46) crate(cx, y, -1.4);
+      } else if (world === 5) {
+        if (p < 0.1 && room > 2) musicStand(cx, y, -1.4);
+        else if (p < 0.2) flower(cx, y, z, pick(r, ['#ff4f6d', '#ffffff', '#ffd23f']));
+        else if (p < 0.245 && room > 3) footlight(cx, y, -1.3);
+        else if (p < 0.275 && room > 2) metronome(cx, y, -1.5);
       } else {
         if (p < 0.24) crystal(cx, y, z, x);
         else if (p < 0.4) flower(cx, y, z, '#ffffff');
@@ -265,6 +270,23 @@ export function buildDiorama(level) {
     near.box(x + 0.42, y + 1.86, z, 0.17, 0.2, 0.17, rgb('#ffb547'), { group: 2, glow: 2.4, sway: 0.6 });
     near.box(x + 0.42, y + 2.1, z, 0.2, 0.05, 0.2, rgb('#232552'), { group: 2, sway: 0.6 });
     if (part === parts.main) lamps.push({ x: x + 0.42, y: y + 1.86, z: z + 0.5, col: [1.5, 0.85, 0.3], radius: 5.5, group: 2 });
+  }
+  function musicStand(x, y, z) {
+    const g = rgb('#2c2433');
+    near.box(x, y + 0.55, z, 0.035, 0.55, 0.035, g, { group: 2 });
+    near.box(x, y + 0.04, z, 0.22, 0.03, 0.16, g, { group: 2 });
+    near.box(x, y + 1.2, z + 0.02, 0.36, 0.24, 0.03, g, { group: 2, pitch: -0.3 });
+    near.box(x, y + 1.22, z + 0.07, 0.31, 0.2, 0.012, rgb('#fff8ea'), { group: 2, pitch: -0.3 });
+    for (let k = 0; k < 3; k++) near.box(x, y + 1.12 + k * 0.1, z + 0.1 - k * 0.03, 0.25, 0.01, 0.01, g, { group: 2 });
+  }
+  function footlight(x, y, z) {
+    near.box(x, y + 0.14, z, 0.2, 0.14, 0.18, rgb('#3a2f45'), { group: 2, pitch: -0.5 });
+    near.box(x, y + 0.26, z + 0.1, 0.15, 0.05, 0.12, rgb('#ffe0a0'), { group: 2, glow: 2.2, pitch: -0.5 });
+    if (part === parts.main) lamps.push({ x, y: y + 0.6, z: z + 0.6, col: [1.3, 0.8, 0.35], radius: 5, group: 2 });
+  }
+  function metronome(x, y, z) {
+    for (let k = 0; k < 4; k++) near.box(x, y + 0.16 + k * 0.28, z, 0.34 - k * 0.07, 0.15, 0.28 - k * 0.05, rgb('#8c5230'), { group: 2 });
+    near.box(x + 0.06, y + 0.7, z + 0.3, 0.02, 0.42, 0.02, rgb('#f0b429'), { group: 2, rot: -0.2, sway: 2.5 });
   }
   function crate(x, y, z) {
     near.box(x, y + 0.36, z, 0.36, 0.36, 0.36, rgb('#7a5aa8'), { group: 2, yaw: 0.2 });
@@ -492,6 +514,42 @@ function distance(level, F, r) {
     F(mx).box(mx, my, -58, 5, 5, 2, rgb('#fff1cf'), { group: 3, glow: 1.4, bevel: 1.2, rot: 0.3 });
     for (const [a, b, s] of [[1.6, 1.8, 0.9], [-1.8, -0.6, 1.2], [0.8, -2.2, 0.6]]) F(mx).box(mx + a, my + b, -56.1, s, s, 0.2, rgb('#e6cfa0'), { group: 3, glow: 1.1, bevel: 0.2, rot: 0.3 });
     sky(9, h * 0.4 + 6, h + 12, -48, 1.8, ['#3a3a86', '#46419a']);
+  } else if (level.world === 5) {
+    // A theatre with no roof: curtains that part here and there on the evening.
+    const reds = ['#8f1d3a', '#a3264a', '#7c1733', '#b03050'];
+    for (const [z, tall, open] of [[-20, 30, 0.32], [-34, 44, 0.12]]) {
+      const s = r() * 10;
+      for (let x = -span(z); x < w + span(z); x += 1.7) {
+        if (Math.sin(x * 0.11 + s) > 1 - open * 2) continue;
+        const y = baseAt(x), fold = Math.sin(x * 1.9) * 0.9;
+        F(x).box(x, y + tall / 2 - 8 - DEEP / 2, z + fold, 0.98, tall / 2 + 8 + DEEP / 2, 0.8, scalec(rgb(pick(r, reds)), 0.8 + fold * 0.18), g({ bevel: 0.3 }));
+        F(x).box(x, y + 1.2, z + fold + 0.7, 0.9, 0.35, 0.25, rgb('#f0b429'), g({ bevel: 0.1, gloss: 0.7 }));
+      }
+    }
+    // Boxes, and everyone in them.
+    for (let x = -14; x < w + 14; x += 15 + r() * 7) {
+      const y = baseAt(x) + 6.5 + r() * 5, z = -15, wide = 3 + r() * 1.4;
+      F(x).box(x, y, z, wide, 0.3, 1.5, rgb('#d79a3a'), g({ gloss: 0.6 }));
+      F(x).box(x, y + 0.75, z + 1.35, wide, 0.5, 0.14, rgb('#f7e3b6'), g());
+      for (let k = -2; k <= 2; k++) F(x).box(x + k * wide * 0.4, y + 0.75, z + 1.52, 0.16, 0.3, 0.05, rgb('#f0b429'), g({ rot: 0.785 }));
+      F(x).box(x, y + 4.4, z, wide * 1.05, 0.28, 1.6, rgb('#8f1d3a'), g());
+      for (const k of [-1, 1]) F(x).box(x + k * wide * 0.97, y + 2.3, z + 0.6, 0.14, 2.2, 0.14, rgb('#f0b429'), g({ gloss: 0.6 }));
+      for (let k = 0; k < 4; k++) {
+        const px = x + (k - 1.5) * wide * 0.45, c = rgb(pick(r, ['#fff0dc', '#ff9a3d', '#8fce6d', '#9883ea', '#2f8fff', '#ff5c8a']));
+        F(x).box(px, y + 1.55, z, 0.45, 0.45, 0.4, c, g({ sway: 1.6, bevel: 0.14 }));
+        for (const e of [-0.15, 0.15]) F(x).box(px + e, y + 1.62, z + 0.42, 0.06, 0.09, 0.02, rgb('#101528'), g({ sway: 1.6 }));
+      }
+    }
+    for (let x = -6; x < w + 6; x += 19 + r() * 8) {
+      const y = baseAt(x) + 14 + r() * 4, z = -11;
+      F(x).box(x, y + 8, z, 0.05, 8, 0.05, rgb('#f0b429'), g());
+      for (const [ry, n, rad] of [[0, 8, 1.7], [0.7, 5, 1]]) for (let k = 0; k < n; k++) {
+        const a = (k / n) * 6.283;
+        F(x).box(x + Math.cos(a) * rad, y + ry, z + Math.sin(a) * rad, 0.14, 0.2, 0.14, rgb('#ffe3a1'), g({ glow: 1.8, bevel: 0.05 }));
+      }
+      F(x).box(x, y - 0.1, z, 1.8, 0.08, 1.8, rgb('#d79a3a'), g({ gloss: 0.8 }));
+      F(x).box(x, y + 0.6, z, 1.1, 0.07, 1.1, rgb('#d79a3a'), g({ gloss: 0.8 }));
+    }
   } else {
     // Monoliths. They were houses, hills and trees once.
     for (const [z, gap] of [[-14, 6.5], [-24, 8.5], [-40, 12]]) {

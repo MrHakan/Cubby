@@ -160,7 +160,7 @@ h3 { font-weight: 700; font-size: 1.05em; margin-bottom: 0.7em; }
 .map header { padding: max(0.9em, env(safe-area-inset-top)) max(1.4em, env(safe-area-inset-right)) 1em max(1.4em, env(safe-area-inset-left)); }
 .map header p { margin-left: auto; font-size: 0.95em; text-align: right; }
 .map h2, .sheet h2 { font-size: 1.6em; }
-#bands { flex: 1; display: grid; grid-template-rows: repeat(5, minmax(7.4em, 1fr)); overflow-y: auto; overscroll-behavior: contain; }
+#bands { flex: 1; display: grid; grid-template-rows: repeat(6, minmax(6.6em, 1fr)); overflow-y: auto; overscroll-behavior: contain; }
 .band {
   position: relative; display: grid; grid-template-columns: minmax(9em, 1fr) minmax(0, 2.9fr); align-items: end; gap: 1em;
   padding: 0 max(1.4em, env(safe-area-inset-right)) 0 max(1.4em, env(safe-area-inset-left));
@@ -243,7 +243,7 @@ body.touch #card { bottom: calc(max(1.3em, env(safe-area-inset-bottom)) + clamp(
   .band > div:first-child { padding: 0; }
   .tiles { gap: 0.4em; }
   .tile { font-size: clamp(0.6em, 2.55vw, 0.7em); }
-  #bands { grid-template-rows: repeat(5, auto); }
+  #bands { grid-template-rows: repeat(6, auto); }
   .map header p { font-size: 0.8em; }
 }
 @media (orientation: portrait) { body.on-title #touch { display: none; } }

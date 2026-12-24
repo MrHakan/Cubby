@@ -50,6 +50,12 @@ const SPRING_BIG = 18.5;
 const SPRING_SMALL = 19.5;
 const SPRING_SLAM = 24;
 
+const HORN_SPEED = 22;
+const HORN_FLIGHT = 0.26;      // how long a shot from a horn ignores gravity
+const ON_BEAT = 0.115;         // seconds either side that count as hitting a drum in time
+const SLIDE_PULL = 26;
+const SLIDE_MAX = 16.5;
+
 const DEATH_TIME = 0.55;
 const PAPER_CREAK = 0.16;
 const PAPER_REGROW = 2.6;
@@ -76,6 +82,9 @@ export class World {
     /** What happened this step, for whoever is drawing or making noise. */
     this.events = [];
     this.silent = false;       // the solver has no use for events
+    /** Helping hands: `shells` never run out, `safe` means nothing hurts. */
+    this.help = null;
+    this.safeAt = null;
 
     const { w, h, tiles } = level;
     this.w = w;
@@ -113,6 +122,10 @@ export class World {
       charge: true, slam: false, boost: 0, cut: false, prev: 0,
       ghostBeat: 0,            // swap block colour we are inside of, if any
       flipCool: 0,
+      horn: -1, hornT: 0, hornCool: 0, fly: 0,   // inside a horn, and just out of one
+      rail: -1, railV: 0, railCool: 0,          // sliding down a string
+      key: -1,                                  // the piano key last stepped on
+      tune: new Uint8Array(this.level.tune.length),
       notes: 0, graces: 0, doors: 0, bell: -1,
       dyn: new Float32Array(this.dynCells.length),   // crack: 1 = gone. paper: >0 load, <0 regrowing
       shells: new Float32Array(this.level.shells.length),
@@ -130,6 +143,7 @@ export class World {
       ...s,
       dyn: s.dyn.slice(),
       shells: s.shells.slice(),
+      tune: s.tune.slice(),
       walkers: s.walkers.map((k) => ({ ...k })),
       shots: s.shots.map((k) => ({ ...k })),
       boss: s.boss ? { ...s.boss } : null,
@@ -146,6 +160,7 @@ export class World {
     this.s = this._copy(snap.s);
     this.checkpoint = snap.cp;
     this.checkpointIndex = snap.ci;
+    this._phase = this.swapPhase();      // or the next step would think the blocks just swapped
     this._placeMovers();
   }
 
@@ -204,6 +219,8 @@ export class World {
           case T.SLAB_HI: b0 = cy + 0.5; break;
           case T.SLAB_LO: b1 = cy + 0.5; break;
           case T.SPRING: b1 = cy + 0.4; break;
+          case T.DRUM: b1 = cy + 0.5; break;
+          case T.KEY: break;
           case T.BEAT_A: if (this._phase !== 0 || s.ghostBeat === 1) continue; break;
           case T.BEAT_B: if (this._phase !== 1 || s.ghostBeat === 2) continue; break;
           case T.DOOR_A: if (s.doors & 1) continue; break;
@@ -416,7 +433,7 @@ export class World {
     if (t === T.CRACK) return this.s.dyn[this.slot[cy * this.w + cx]] === 0;
     if (t === T.DOOR_A) return !(this.s.doors & 1);
     if (t === T.DOOR_B) return !(this.s.doors & 2);
-    return t === T.SOLID || t === T.SLICK || t === T.PLANK || t === T.SLAB_LO || t === T.PAPER || t === T.SPRING;
+    return t === T.SOLID || t === T.SLICK || t === T.PLANK || t === T.SLAB_LO || t === T.PAPER || t === T.SPRING || t === T.KEY || t === T.DRUM;
   }
 
   /** Carried by, and pushed by, platforms. */
@@ -452,6 +469,11 @@ export class World {
     const pressed = input & ~s.prev;
     const jump = (input & IN.JUMP) !== 0;
     s.prev = input;
+    if (this.help?.shells) s.charge = true;
+    s.hornCool = Math.max(0, s.hornCool - DT);
+    s.railCool = Math.max(0, s.railCool - DT);
+    if (s.horn >= 0) { this._wait(b); return; }
+    if (s.rail >= 0) { this._slide(b, input, pressed); return; }
 
     let ax = ((input & IN.RIGHT) ? 1 : 0) - ((input & IN.LEFT) ? 1 : 0);
     if (ax !== 0) s.face = ax;
@@ -469,6 +491,17 @@ export class World {
     if (pressed & IN.SHIFT) {
       this._shift(ax);
       b = s.big ? BIG : SMALL;
+    }
+
+    // Straight out of a horn there is nothing to steer with.
+    if (s.fly > 0) {
+      s.fly -= DT;
+      const vx = s.vx, vy = s.vy;
+      this._moveX(b);
+      const landed = this._moveY(b);
+      this._probe(b, landed);
+      if (s.vx !== vx || s.vy !== vy || landed || pressed & IN.SHIFT) s.fly = 0;
+      return;
     }
 
     // --- run
@@ -527,6 +560,53 @@ export class World {
     this._probe(b, landed);
 
     if (s.ghostBeat && !this._touches(s.x, s.y, b.hw, b.hh, s.ghostBeat === 1 ? T.BEAT_A : T.BEAT_B)) s.ghostBeat = 0;
+  }
+
+  /** Held inside a horn until the beat comes round. */
+  _wait(b) {
+    const s = this.s, h = this.level.horns[s.horn];
+    s.x = h.x; s.y = h.y; s.vx = 0; s.vy = 0;
+    s.ground = false; s.wall = 0;
+    s.hornT += DT;
+    const was = Math.floor(this.beat - (DT * this.level.bpm) / 60);
+    if (s.hornT < 0.12 || Math.floor(this.beat) === was) return;
+    s.vx = h.dx * HORN_SPEED; s.vy = h.dy * HORN_SPEED;
+    if (h.dx) s.face = h.dx < 0 ? -1 : 1;
+    s.fly = HORN_FLIGHT; s.horn = -1; s.hornCool = 0.4; s.charge = true; s.cut = false; s.coyote = 0;
+    this.emit('toot', { x: h.x, y: h.y, dx: h.dx, dy: h.dy });
+    void b;
+  }
+
+  /** Riding a string. Gravity does the work; steering only leans on it. */
+  _slide(b, input, pressed) {
+    const s = this.s, k = this.level.strings[s.rail];
+    const lx = k.x1 - k.x0, ly = k.y1 - k.y0, len = Math.sqrt(lx * lx + ly * ly);
+    const ux = lx / len, uy = ly / len;
+    if (pressed & IN.SHIFT) { this._resize(); b = s.big ? BIG : SMALL; }
+    const ax = ((input & IN.RIGHT) ? 1 : 0) - ((input & IN.LEFT) ? 1 : 0);
+    s.railV += (-uy * SLIDE_PULL + ax * 9) * DT;
+    s.railV = Math.max(-SLIDE_MAX, Math.min(SLIDE_MAX, s.railV));
+    if (Math.abs(s.railV) > 0.5) s.face = s.railV < 0 ? -1 : 1;
+    const was = s.x;
+    s.x += s.railV * ux * DT;
+    s.y = k.y0 + ((s.x - k.x0) / lx) * ly + b.hh;
+    s.vx = s.railV * ux; s.vy = s.railV * uy;
+    s.ground = true; s.wall = 0; s.charge = true; s.coyote = COYOTE; s.slam = false; s.mover = -1;
+    if (Math.floor(s.x) !== Math.floor(was)) this.emit('pluck', { x: s.x, y: s.y - b.hh, n: Math.floor(s.x - k.x0), of: Math.floor(lx) });
+    if (pressed & IN.JUMP) {
+      s.vy = b.jump + Math.max(0, s.vy * 0.4);
+      s.rail = -1; s.railCool = 0.22; s.ground = false; s.coyote = 0; s.buf = 0; s.cut = true;
+      this.emit('jump', { x: s.x, y: s.y - b.hh });
+    } else if (s.x <= k.x0 || s.x >= k.x1 || !this.free(s.x, s.y, b.hw - 0.05, b.hh - 0.05)) {
+      s.rail = -1; s.railCool = 0.3; s.ground = false; s.coyote = COYOTE;
+    }
+  }
+
+  /** Change size in place, without launching or slamming. */
+  _resize() {
+    const s = this.s;
+    s.big = !s.big;
+    this.emit(s.big ? 'grow' : 'tuck', { x: s.x, y: s.y });
   }
 
   /** Average wind over the cells Cubby is in. Only felt when small. */
@@ -651,6 +731,19 @@ export class World {
         s.slam = false; s.charge = true; s.cut = false;
         return false;
       }
+      if (best.type === T.DRUM && speed > 0.5) {
+        // In time, it throws you for two beats: you land in time again. Out of
+        // time it is one and a half, which puts you right for the next one.
+        const beats = this.beat, off = Math.abs(beats - Math.round(beats)) * (60 / this.level.bpm);
+        const good = off < ON_BEAT, k = s.big ? BIG : SMALL;
+        const air = ((good ? 2 : 1.5) * 60) / this.level.bpm;
+        let v = air / (1 / k.rise + 1 / Math.sqrt(k.rise * k.fall));
+        if (s.slam) v += 3;
+        s.vy = Math.min(23, v) * s.g;
+        this.emit('drum', { x: (best.cell % this.w) + 0.5, y: ((best.cell / this.w) | 0) + 0.5, cell: best.cell, good, hard: s.slam });
+        s.slam = false; s.charge = true; s.cut = false;
+        return false;
+      }
       if (s.slam && best.mover >= 0 && this.movers[best.mover].creature) {
         // It does not mind being stood on. It does mind that.
         s.vy = SPRING_BIG * s.g;
@@ -700,11 +793,15 @@ export class World {
         const r = this._rects[i];
         const surf = s.g > 0 ? r.y1 : -r.y0;
         if (surf > feet + 0.03) continue;
-        if (r.type === T.SPRING) continue;
+        if (r.type === T.SPRING || r.type === T.DRUM) continue;
         stand = { type: r.type, mover: r.mover, cell: r.cell };
       }
     }
     s.ground = !!stand;
+    if (stand && stand.type === T.KEY) {
+      const at = Math.floor(s.x);
+      if (at !== s.key) { s.key = at; this.emit('key', { x: at, y: Math.floor(s.y - s.g * (b.hh + 0.2)) }); }
+    } else if (stand) s.key = -1;
     s.mover = stand ? stand.mover : -1;
     if (s.ground) {
       s.charge = true;
@@ -720,13 +817,15 @@ export class World {
       }
     }
 
+    if (this.help?.safe && stand && stand.mover < 0 && s.g > 0 && (stand.type === T.SOLID || stand.type === T.KEY)) this.safeAt = { x: s.x, y: s.y };
+
     s.wall = 0;
     if (!s.ground) {
       for (const dir of [1, -1]) {
         const n = this._query(s.x + dir * SKIN - b.hw, s.y - b.hh * 0.6, s.x + dir * SKIN + b.hw, s.y + b.hh * 0.6);
         for (let i = 0; i < n; i++) {
           const t = this._rects[i].type;
-          if (t !== T.PLANK && t !== T.SLICK && t !== T.SPRING) { s.wall = dir; break; }
+          if (t !== T.PLANK && t !== T.SLICK && t !== T.SPRING && t !== T.DRUM) { s.wall = dir; break; }
         }
         if (s.wall) break;
       }
@@ -830,6 +929,42 @@ export class World {
         if (s.boss) this._keepProgress();
       }
     }
+    for (let i = 0; i < L.tune.length; i++) {
+      if (s.tune[i]) continue;
+      const n = L.tune[i];
+      if (Math.abs(s.x - n.x) < b.hw + 0.34 && Math.abs(s.y - n.y) < b.hh + 0.4) {
+        s.tune[i] = 1;
+        let left = 0;
+        for (const k of s.tune) if (!k) left++;
+        this.emit('tune', { x: n.x, y: n.y, index: i, left });
+      }
+    }
+    // Horns only have room for somebody small.
+    if (!s.big && s.horn < 0 && s.hornCool <= 0) {
+      for (let i = 0; i < L.horns.length; i++) {
+        const h = L.horns[i];
+        if (Math.abs(s.x - h.x) < 0.62 && Math.abs(s.y - h.y) < 0.62) {
+          s.horn = i; s.hornT = 0; s.fly = 0; s.slam = false; s.rail = -1;
+          this.emit('inhale', { x: h.x, y: h.y });
+          break;
+        }
+      }
+    }
+    // A string catches feet coming down on it.
+    if (s.rail < 0 && s.horn < 0 && s.railCool <= 0 && s.fly <= 0 && s.g > 0 && s.vy <= 0.5) {
+      for (let i = 0; i < L.strings.length; i++) {
+        const k = L.strings[i];
+        if (s.x < k.x0 + 0.1 || s.x > k.x1 - 0.1) continue;
+        const line = k.y0 + ((s.x - k.x0) / (k.x1 - k.x0)) * (k.y1 - k.y0), feet = s.y - b.hh;
+        if (feet > line + 0.12 || feet < line - 0.34) continue;
+        const lx = k.x1 - k.x0, ly = k.y1 - k.y0, len = Math.sqrt(lx * lx + ly * ly);
+        s.rail = i;
+        s.railV = (s.vx * lx + s.vy * ly * 0.5) / len;
+        s.slam = false; s.cut = false;
+        this.emit('string', { x: s.x, y: line });
+        break;
+      }
+    }
     for (let i = 0; i < L.graces.length; i++) {
       if (s.graces & (1 << i)) continue;
       const n = L.graces[i];
@@ -917,9 +1052,20 @@ export class World {
   _die(cause) {
     const s = this.s;
     if (s.dead > 0) return;
+    if (this.help?.safe) { this._rescue(cause); return; }
     s.dead = DEATH_TIME;
     s.deaths++;
     this.emit('die', { x: s.x, y: s.y, cause });
+  }
+
+  /** With a helping hand, nothing hurts. A fall ends where you last stood. */
+  _rescue(cause) {
+    const s = this.s;
+    if (cause === 'hush') { s.chase.x = s.x - 2.5; return; }
+    if (cause !== 'fall' && cause !== 'crush') return;
+    const p = this.safeAt || { x: this.level.spawn.x, y: this.level.spawn.y };
+    s.x = p.x; s.y = p.y + 0.3; s.vx = 0; s.vy = 0; s.g = 1; s.slam = false; s.horn = -1; s.rail = -1; s.fly = 0;
+    this.emit('rescue', { x: s.x, y: s.y });
   }
 
   _respawn() {

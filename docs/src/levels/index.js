@@ -9,6 +9,7 @@ import world2 from './world2.js';
 import world3 from './world3.js';
 import world4 from './world4.js';
 import world5 from './world5.js';
+import world6 from './world6.js';
 import { TITLE } from './title.js';
 
 export const WORLDS = [
@@ -17,6 +18,7 @@ export const WORLDS = [
   { name: 'Windfall', note: 'Small things blow away', bpm: 96, levels: world3 },
   { name: 'Nightworks', note: 'Down is whichever way you say', bpm: 126, levels: world4 },
   { name: 'The Hush', note: 'No colour here but what you bring', bpm: 132, levels: world5 },
+  { name: 'Encore', note: 'The song is whole. Time to play it', bpm: 126, levels: world6 },
 ];
 
 /** Flat list, in play order. Levels are parsed once, on first use. */
