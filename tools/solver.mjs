@@ -192,7 +192,7 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
     return masks;
   };
 
-  if (level.boss) return brawl();
+  if (level.boss && !world.open) return brawl();
 
   /**
    * Fights are searched by time instead of by distance: at every moment, keep
@@ -208,6 +208,11 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
           const seg = play(node.snap, c);
           if (!seg) continue;
           expanded++;
+          // With the fight over, a grace note is only a walk away.
+          if (gr.length && world.open) {
+            const rest = solve(level, { budget, hold, greed, wantGrace, from: world.save() });
+            return { ...rest, expanded: expanded + rest.expanded, inputs: rest.ok ? [...trace({ parent: node, seg }), ...rest.inputs] : null };
+          }
           if (world.s.won) return { ok: true, expanded, inputs: trace({ parent: node, seg }), time: world.tick * DT };
           const k = key(world.s, 0), h = hfun(world.s), was = born.get(k);
           if (!was || h < was.h) born.set(k, { snap: world.save(), parent: node, seg, h });
