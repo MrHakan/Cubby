@@ -79,10 +79,10 @@ if (!isMainThread) {
       // Par is a good human time, not the machine's: the solver never
       // hesitates, so it gets a head start on the clock.
       const par = Math.ceil((r.time * 1.35 + 2.5) * 2) / 2;
-      return `  '${metaOf(r.index).id}': { par: ${par}, demo: '${r.inputs}' },`;
+      return `  '${metaOf(r.index).id}': { par: ${par}, time: ${r.time.toFixed(3)}, demo: '${r.inputs}' },`;
     });
     writeFileSync(new URL('../docs/src/levels/pars.js', import.meta.url),
-      `// Written by tools/solve.mjs. Each demo is a list of key presses that finishes\n// the level; par is what the clock mark asks for.\nexport const PARS = {\n${rows.join('\n')}\n};\n`);
+      `// Written by tools/solve.mjs. Each demo is a list of key presses that finishes\n// the level in time seconds; par is what the clock mark asks for.\nexport const PARS = {\n${rows.join('\n')}\n};\n`);
     console.log(`\nwrote pars.js for ${rows.length} levels`);
   }
   console.log(failed ? `\n${failed} FAILED` : '\nall solved');

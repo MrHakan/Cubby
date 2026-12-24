@@ -44,7 +44,10 @@ jobs:
       - name: Check the levels
         run: |
           node tools/lint.mjs
+          node tools/offline.mjs --check
           node tools/test.mjs
+          node tools/test-play.mjs
+          node tools/bars.mjs
 
       - uses: actions/configure-pages@v5
 

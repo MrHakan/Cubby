@@ -16,7 +16,7 @@ import { CubbyView, COATS, frame } from './cubby.js';
 import { t } from '../core/i18n.js';
 import { Cast } from './cast.js';
 import { buildDiorama } from './diorama.js';
-import { THEMES, KEY } from './themes.js';
+import { THEMES, KEY, rainbow } from './themes.js';
 import { rgb, clamp, damp, lerp, smooth, mixc, scalec } from './math.js';
 
 const FOV = (25 * Math.PI) / 180;
@@ -71,6 +71,9 @@ class Place {
     this.swing = this.level.bells.map(() => 0);
     this.fade = new Float32Array(world.dynCells.length);
     this.doorT = [0, 0];
+    this.struck = new Map();                         // keys and drums, still ringing
+    this.ring = this.level.strings.map(() => ({ t: 0, x: 0 }));
+    this.blow = this.level.horns.map(() => 0);
     this.swapT = world.swapPhase();
     this.sunk = 0;                                   // blocks in front of the way out
     this.paintOn.fill(false);
@@ -131,6 +134,8 @@ class Place {
       plate: pickCells(T.PLATE_A, T.PLATE_B),
       door: pickCells(T.DOOR_A, T.DOOR_B),
       wind: pickCells(T.WIND_U, T.WIND_R, T.WIND_L),
+      key: pickCells(T.KEY),
+      drum: pickCells(T.DRUM),
     };
   }
 
@@ -169,6 +174,7 @@ export class Stage {
     this.front = renderer.group();      // Cubby and the particles
     this.cubby = new CubbyView();
     this.setCoat('blue');
+    this.friends = ['#fff0dc', '#ff9a3d', '#8fce6d', '#5c7cff', '#9883ea', '#c79bff'].map(rgb);
     this.particles = Array.from({ length: MAX_PARTICLES }, () => ({ life: 0 }));
     this.cursor = 0;
     this.time = 0;
@@ -328,6 +334,23 @@ export class Stage {
           this.burst(e.x, e.y, 10, 5, [KEY.ink], { ink: 1 });
           this.shake(0.55);
           break;
+        case 'key': this.cur.struck.set(e.y * world.w + e.x, 1); break;
+        case 'drum':
+          this.cur.struck.set(e.cell, e.good ? 1.6 : 1); this.cubby.kick(e.good ? 10 : 6);
+          this.ringOut(e.x, e.y, e.good ? KEY.note : KEY.white, e.good ? 22 : 8, e.good ? 9 : 5);
+          if (e.good) this.shake(0.16);
+          break;
+        case 'inhale': this.cur.blow[world.s.horn] = 0.2; this.cubby.kick(-6); this.puff(e.x, e.y, 6, 0, 1); break;
+        case 'toot': {
+          const i = world.level.horns.findIndex((k) => k.x === e.x && k.y === e.y);
+          this.cur.blow[i] = 1; this.cubby.spin = -Math.sign(e.dx || 1) * Math.PI * 2; this.shake(0.3);
+          this.burst(e.x + e.dx, e.y + e.dy, 18, 9, [KEY.note, KEY.white, KEY.gold], { glow: 0.6, grav: 6 });
+          break;
+        }
+        case 'string': this.cubby.kick(-5); this.ringOut(e.x, e.y, KEY.gold, 8, 4); break;
+        case 'pluck': { const k = this.cur.ring[world.s.rail]; if (k) { k.t = 1; k.x = e.x; } break; }
+        case 'tune': this.burst(e.x, e.y, 6, 4, [KEY.gold, KEY.white], { glow: 1.2, grav: 4 }); break;
+        case 'rescue': this.ringOut(e.x, e.y, KEY.cubbySmall, 16, 6); this.cubby.reset(s); this.shellIn(s); break;
         case 'huff': this.cubby.kick(9); this.ringOut(e.x, e.y, KEY.white, 12, 6); this.shake(0.15); break;
         case 'spit': this.ringOut(e.x, e.y, KEY.flip, 8, 4); break;
         case 'splat': this.burst(e.x, e.y, 5, 4, [KEY.ink], { ink: 1 }); break;
@@ -462,7 +485,7 @@ export class Stage {
    * @param {number} alpha how far we are into the next simulation step
    * @param {{x:number,y:number}} prev Cubby at the previous step
    */
-  draw(dt, world, alpha, prev, { ghost = null, camera = null } = {}) {
+  draw(dt, world, alpha, prev, { ghosts = [], camera = null } = {}) {
     this.time += dt;
     // What the neighbours dance to: the song you can hear, whichever level it is from.
     this.beat = world.s.started ? world.beat : this.back ? this.back.world.beat : 0;
@@ -478,7 +501,7 @@ export class Stage {
     if (next) next.g.carry[2] = damp(next.g.carry[2], world.open ? 1 : 0, 2.2, dt);
     if (back) cur.g.carry[2] = damp(cur.g.carry[2], 1, 2.2, dt);
 
-    this._camera(dt, s, px, py, false, camera);
+    this._camera(dt, s, px, py, !!camera?.snap, camera);
 
     const F = this.fine, X = this.fx;
     F.clear(); X.clear();
@@ -502,7 +525,7 @@ export class Stage {
         p.cast.draw(B, dt, seen, px - p.x, py - p.y, p === cur ? alpha : 1);
         if (p === cur) {
           if (s.chase && s.chase.on) this._hush(B, world);
-          if (ghost) this._ghost(B, ghost);
+          for (const g of ghosts) this._ghost(B, g);
         }
         this._wind(p, dt, seen);
         const night = p.theme.night || 0;
@@ -516,7 +539,7 @@ export class Stage {
     }
     this.ox = this.oy = 0;
 
-    if (s.dead <= 0) this.cubby.draw(F, px, py, s, b.hh);
+    if (s.dead <= 0 && s.horn < 0) this.cubby.draw(F, px, py, s, b.hh);
     this._drawParticles(X, dt);
     this.front.paint = cur.g.paint;
     this.front.carry = cur.g.carry;
@@ -715,6 +738,53 @@ export class Stage {
       B.box(x, y + 0.4 + up, -0.25, 0.2, 0.025, 0.3, KEY.white, { bevel: 0.02 });
     }
 
+    // --- the orchestra
+    const pulse = Math.max(0, 1 - (beat - Math.floor(beat)) * 2.4);
+    for (const c of C.key) {
+      if (!seen(c.x)) continue;
+      const k = p.struck.get(c.i) || 0;
+      if (k > 0) p.struck.set(c.i, Math.max(0, k - dt * 2.2));
+      const down = Math.min(1, k * 1.6) * 0.1, hue = rainbow((c.x % 14) / 14);
+      B.box(c.x + 0.5, c.y + 0.5 - down, -0.3, 0.482, 0.49, 0.86, k > 0 ? mixc(KEY.ivory, hue, Math.min(1, k)) : KEY.ivory, { bevel: 0.05, gloss: 0.7, glow: k * 0.7 });
+      B.box(c.x + 0.5, c.y + 0.2 - down, 0.565, 0.3, 0.035, 0.012, KEY.gold, { gloss: 0.8 });
+      if ([0, 1, 3, 4, 5].includes(c.x % 7) && world.tile(c.x + 1, c.y) === T.KEY) B.box(c.x + 1, c.y + 0.94, -0.85, 0.24, 0.14, 0.46, KEY.ebony, { bevel: 0.05, gloss: 0.9 });
+    }
+    for (const c of C.drum) {
+      if (!seen(c.x)) continue;
+      const k = p.struck.get(c.i) || 0, x = c.x + 0.5;
+      if (k > 0) p.struck.set(c.i, Math.max(0, k - dt * 3));
+      const skin = c.y + 0.5 - Math.sin(k * 16) * k * 0.09, on = world.s.started ? pulse : 0;
+      B.box(x, c.y + 0.23, -0.25, 0.47, 0.2, 0.62, KEY.drum, { bevel: 0.1, gloss: 0.4 });
+      for (const yy of [0.05, 0.42]) B.box(x, c.y + yy, -0.25, 0.5, 0.045, 0.66, KEY.gold, { bevel: 0.03, gloss: 0.9 });
+      for (const q of [-0.3, 0, 0.3]) B.box(x + q, c.y + 0.23, 0.38, 0.018, 0.2, 0.012, KEY.gold, { rot: q ? 0.35 * Math.sign(q) : 0 });
+      B.box(x, skin, -0.25, 0.44, 0.03, 0.58, KEY.ivory, { bevel: 0.02, glow: on * 0.4 + k * 0.7 });
+    }
+    p.level.horns.forEach((h, i) => {
+      if (!seen(h.x)) return;
+      const k = p.blow[i] = Math.max(0, p.blow[i] - dt * 2.4), full = world.s.horn === i, a = Math.atan2(h.dy, h.dx);
+      const swell = full ? 1.12 + Math.sin(t * 26) * 0.05 : 1 + k * 0.25 + (world.s.started ? pulse * 0.05 : 0);
+      const put = (d, half, wide, col, opt) => B.box(h.x + Math.cos(a) * d, h.y + Math.sin(a) * d, -0.1, half, wide * swell, wide * swell, col, { rot: a, bevel: 0.06, gloss: 0.9, glow: full ? 0.4 : k * 0.5, ...opt });
+      put(-0.62, 0.16, 0.12, KEY.gold); put(-0.36, 0.14, 0.2, KEY.gold); put(-0.1, 0.16, 0.3, KEY.gold); put(0.2, 0.16, 0.43, KEY.gold); put(0.46, 0.12, 0.56, KEY.gold); put(0.56, 0.05, 0.62, KEY.ivory);
+      put(0.6, 0.03, 0.42, KEY.ebony, { gloss: 0, glow: 0 });
+      for (const q of [-0.3, -0.1, 0.1]) B.box(h.x + Math.cos(a) * q - Math.sin(a) * 0.4, h.y + Math.sin(a) * q + Math.cos(a) * 0.4, -0.1, 0.05, 0.12, 0.05, KEY.ivory, { rot: a });
+      if (full || k > 0) this._light(h.x, h.y, 1, 4, [1.4, 0.9, 0.3]);
+    });
+    p.level.strings.forEach((k, i) => {
+      if (!seen(k.x0) && !seen(k.x1) && !(seen((k.x0 + k.x1) / 2))) return;
+      const g = p.ring[i];
+      g.t = Math.max(0, g.t - dt * 1.4);
+      const n = Math.max(4, Math.round((k.x1 - k.x0) / 0.9)), lx = (k.x1 - k.x0) / n, ly = (k.y1 - k.y0) / n, a = Math.atan2(ly, lx), half = Math.hypot(lx, ly) / 2 + 0.02;
+      const at = (q) => Math.sin((q / n) * Math.PI) * Math.sin(t * 46 + q * 0.8) * g.t * 0.13;
+      for (let q = 0; q < n; q++) {
+        const mx = k.x0 + lx * (q + 0.5), near = g.t * Math.max(0, 1 - Math.abs(mx - g.x) / 4);
+        B.box(mx, k.y0 + ly * (q + 0.5) + at(q + 0.5), 0, half, 0.04, 0.04, KEY.gold, { rot: a, bevel: 0.015, gloss: 1, glow: 0.35 + near * 1.6 });
+      }
+      for (const [x, y] of [[k.x0, k.y0], [k.x1, k.y1]]) {
+        B.box(x, y, 0, 0.2, 0.2, 0.2, KEY.ebony, { rot: 0.785, bevel: 0.05, gloss: 0.8 });
+        B.box(x, y, 0.2, 0.09, 0.09, 0.05, KEY.gold, { rot: 0.785, glow: 0.3 });
+      }
+    });
+
     for (const c of C.plate) {
       const bit = c.t === T.PLATE_A ? 1 : 2, down = s.doors & bit;
       const col = bit === 1 ? KEY.plate : KEY.plate2;
@@ -770,6 +840,19 @@ export class Stage {
       frame(B, n.x, y, 0, 0.35, 0.055, this.cubby.coat.small, { yaw, glow: 0.45, bevel: 0.03 });
       B.box(n.x, y, 0, 0.08, 0.08, 0.08, KEY.white, { yaw: -yaw * 2, rot: 0.785, glow: 1 });
     });
+    // The tune: small, and lighting up in the order it is played.
+    if (L.tune.length) {
+      let first = -1;
+      L.tune.forEach((n, i) => {
+        if (s.tune[i]) return;
+        if (first < 0) first = i;
+        if (!seen(n.x)) return;
+        const lead = Math.max(0, 1 - Math.abs(((world.beat * 2) % 8) - ((i - first) % 8)) * 0.8), k = 0.8 + lead * 0.25;
+        const y = n.y + Math.sin(t * 2.2 + n.x * 0.6) * 0.07;
+        B.box(n.x - 0.07, y - 0.12, 0, 0.12 * k, 0.09 * k, 0.09, KEY.gold, { rot: 0.35, glow: 0.35 + lead * 1.1, bevel: 0.04 });
+        B.box(n.x + 0.035, y + 0.08, 0, 0.022, 0.2 * k, 0.03, KEY.gold, { glow: 0.35 + lead * 1.1, bevel: 0.01 });
+      });
+    }
     for (const f of L.flips) {
       if (!seen(f.x)) continue;
       const y = f.y + Math.sin(t * 1.7 + f.x) * 0.06, yaw = t * 1.4;
@@ -875,11 +958,21 @@ export class Stage {
     }
   }
 
-  _ghost(B, g) {
-    if (g.s.dead > 0 || g.s.won) return;
-    const h = g.s.big ? 0.46 : 0.23;
-    frame(B, g.s.x, g.s.y, -0.75, h, 0.028, KEY.white, { glow: 0.5, yaw: g.s.face * 0.3 });
+  /** An empty shell for your own best run, coloured for a friend's; solid for a try that didn't make it. */
+  _ghost(B, { world: { s }, who }) {
+    if (s.dead > 0 || s.won || s.horn >= 0) return;
+    const h = s.big ? 0.46 : 0.23, yaw = s.face * 0.3;
+    if (who === -2) {
+      const c = this.cubby.coat;
+      B.box(s.x, s.y, -0.8, h, h, h, mixc(s.big ? c.body : c.small, KEY.white, 0.35), { yaw, bevel: 0.07 });
+      for (const e of [-0.36, 0.36]) B.box(s.x + e * h + s.face * h * 0.3, s.y + h * 0.15, -0.8 + h, h * 0.13, h * 0.22, 0.02, KEY.eye, { yaw });
+      return;
+    }
+    frame(B, s.x, s.y, -0.75, h, who < 0 ? 0.028 : 0.04, who < 0 ? KEY.white : this.friends[who], { glow: 0.5, yaw });
   }
+
+  /** One of the tries in a replay, ending the way it did. */
+  fallen(x, y) { this.burst(x, y, 9, 7, [this.cubby.coat.body, this.cubby.coat.small], {}); }
 
   _drawParticles(B, dt) {
     for (const p of this.particles) {

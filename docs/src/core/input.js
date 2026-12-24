@@ -130,6 +130,15 @@ export class Input {
     return m;
   }
 
+  /** Shake whatever is in your hands. @param {number} k 0 to 1 */
+  rumble(k, ms) {
+    if (!this.rumbles) return;
+    try {
+      if (this.device === 'touch') navigator.vibrate?.(Math.round(ms * k));
+      else if (this.device === 'pad') for (const p of navigator.getGamepads()) p?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: k, weakMagnitude: Math.min(1, k * 1.4) })?.catch?.(() => {});
+    } catch { /* not every pad can */ }
+  }
+
   release() {
     this.down.clear();
     this.latch = 0;

@@ -8,9 +8,14 @@ const KEY = 'cubby.save.v2';
 
 const FRESH = () => ({
   v: 2,
-  levels: {},      // id -> { time, grace, clean, run }
+  levels: {},      // id -> { time, grace, clean, friend, run }
   coat: 'blue',
-  settings: { lang: null, music: 0.7, sfx: 0.8, speed: 1, shake: true, ghost: true, calm: null, high: null },
+  runs: {},        // world runs: id -> { time, splits }
+  daily: { log: {}, run: null },          // day -> { first, tries, best, grace }, and the best run of the latest
+  made: [],        // levels from the workshop
+  stickers: {},    // id -> day it was earned
+  tally: {},       // things worth counting across visits
+  settings: { lang: null, music: 0.7, sfx: 0.8, speed: 1, shake: true, ghost: 'best', calm: null, high: null, rumble: true, shells: false, safe: false },
 });
 
 export class Save {
@@ -21,6 +26,9 @@ export class Save {
       if (raw && raw.v === 2) {
         this.data = { ...FRESH(), ...raw, settings: { ...FRESH().settings, ...raw.settings } };
         if (!this.data.levels || typeof this.data.levels !== 'object') this.data.levels = {};
+        // It used to be a tick box.
+        const s = this.data.settings;
+        if (typeof s.ghost === 'boolean') s.ghost = s.ghost ? 'best' : 'off';
       }
     } catch { /* unreadable: start fresh */ }
   }
@@ -43,10 +51,10 @@ export class Save {
    * File a finished run.
    * @returns what was new about it, for the results screen
    */
-  record(id, { time, grace, deaths, run, assisted }) {
+  record(id, { time, grace, deaths, run, assisted, friend }) {
     const was = this.data.levels[id];
     const now = was ? { ...was } : { time: null, grace: false, clean: false, run: null };
-    const news = { first: !was, best: false, grace: grace && !now.grace, was: now.time };
+    const news = { first: !was, best: false, grace: grace && !now.grace, friend: !!friend && !now.friend, was: now.time };
     // A slowed-down run still opens the next level; it just doesn't set times.
     if (!assisted && (now.time == null || time < now.time)) {
       now.time = Math.round(time * 1000) / 1000;
@@ -55,10 +63,55 @@ export class Save {
     }
     now.grace = now.grace || grace;
     now.clean = now.clean || deaths === 0;
+    if (friend) now.friend = true;
     this.data.levels[id] = now;
     this.flush();
     return news;
   }
+
+  /** The first finish of the day is kept for good. The best can keep improving. */
+  recordDaily(day, { time, grace, tries, run, assisted }) {
+    const { daily } = this.data, was = daily.log[day], now = was ? { ...was } : { first: assisted ? null : time, tries, best: null, grace: false };
+    const news = { first: !was, best: false, was: now.best };
+    if (!assisted && (now.best == null || time < now.best)) {
+      now.best = time;
+      news.best = true;
+      daily.run = { day, ...run };
+    }
+    now.grace = now.grace || grace;
+    daily.log[day] = now;
+    this.flush();
+    return news;
+  }
+
+  dailyRun(day) { const r = this.data.daily.run; return r?.day === day ? r : null; }
+
+  /** Days in a row, up to today or, if today's is still to come, yesterday. */
+  streak(today) {
+    const { log } = this.data.daily;
+    let d = log[today] ? today : today - 1, n = 0;
+    while (log[d]) { n++; d--; }
+    return n;
+  }
+
+  recordRun(id, time, splits) {
+    const was = this.data.runs[id];
+    if (was && was.time <= time) return false;
+    this.data.runs[id] = { time, splits };
+    this.flush();
+    return true;
+  }
+
+  /** @returns {boolean} whether it is new */
+  sticker(id) {
+    if (this.data.stickers[id]) return false;
+    this.data.stickers[id] = Date.now();
+    this.flush();
+    return true;
+  }
+
+  /** Count something. Written down with whatever is saved next. */
+  tally(key, by = 1) { return (this.data.tally[key] = (this.data.tally[key] || 0) + by); }
 
   get graces() { return Object.values(this.data.levels).filter((l) => l.grace).length; }
   get cleared() { return Object.keys(this.data.levels).length; }
@@ -68,7 +121,8 @@ export class Save {
 
   wipe() {
     const settings = this.data.settings;
-    this.data = { ...FRESH(), settings };
+    // Levels you built are yours, not progress.
+    this.data = { ...FRESH(), settings, made: this.data.made };
     this.flush();
   }
 }

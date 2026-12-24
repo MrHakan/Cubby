@@ -99,7 +99,8 @@ export class Audio {
     this.tail = null;
     this.meta = meta;
     this.bpm = meta.bpm;
-    this.song_ = compose(meta.world, meta.index + 1);
+    this.song_ = compose(meta.world, (meta.seed ?? meta.index) + 1);
+    this.line = null;
     this.next = 0;
     this.anchor = null;
     this.quiet = quiet;
@@ -151,6 +152,9 @@ export class Audio {
     this.share = Math.max(fight ? 0.45 : 0, total ? have / total : 0);
     this._mix(0.5);
   }
+
+  /** The band room: exactly these players, right up close. */
+  players(on) { this.on = new Set(on); this.share = 1; this._mix(0.2); }
 
   _mix(time) {
     if (!this.ctx) return;
@@ -345,6 +349,10 @@ export class Audio {
       add('sine', 1, g); add('triangle', 1, this._filter('lowpass', 2600, 0.5, g));
       const br = this._env(t, 0.01, v * 0.22, 0.05, 0.25, len, 0.05, this.music);
       this._noise(t, len, this._filter('bandpass', f * 2, 5, br));
+    } else if (kind === 'brass') {
+      const lp = this._filter('lowpass', 700, 1.4, g);
+      lp.frequency.setValueAtTime(700, t); lp.frequency.linearRampToValueAtTime(3400, t + 0.06); lp.frequency.setTargetAtTime(1900, t + 0.08, 0.15);
+      add('sawtooth', 1, lp, -6); add('sawtooth', 1, lp, 7); add('square', 0.5, lp);
     } else if (kind === 'reed' || kind === 'square') {
       const lp = this._filter('lowpass', kind === 'reed' ? 1900 : 3000, 1, g); lp.gain.value = 0;
       add('square', 1, lp, -4); add(kind === 'reed' ? 'triangle' : 'square', 1, lp, 5);
@@ -362,6 +370,26 @@ export class Audio {
     const b = this.song_.band;
     const bar = Math.floor(world.beat / 4) % BARS;
     return b.chords[bar % b.chords.length].map((c) => b.root + c);
+  }
+
+  /** The nth step of the scale, up and down like a hand on a keyboard. */
+  _step(n) {
+    const b = this.song_.band, k = ((n % 14) + 14) % 14, up = k < 8 ? k : 14 - k, l = b.scale.length;
+    return b.root + b.scale[up % l] + 12 * Math.floor(up / l);
+  }
+
+  _note(t, m, v, kind, wet = 0) {
+    this._pluck(t, m, v, kind, this.sfxGain);
+    if (wet) this._pluck(t, m, v * wet, kind, this.sfxVerb);
+  }
+
+  /** The crotchets carry the level's own melody, one note at a time. */
+  _tune(t, i, world) {
+    this.line ||= [...this.song_.lead.entries()].sort((a, b) => a[0] - b[0]).map(([, n]) => n.midi);
+    const m = this.line[i % this.line.length], c = this._chord(world);
+    // Bend it to the chord that happens to be sounding, so it is never wrong.
+    const ok = [-12, 0, 12, 24].flatMap((o) => c.map((k) => k + o)).reduce((a, k) => (Math.abs(k - m) < Math.abs(a - m) ? k : a), c[0]);
+    this._chime(t, ok, 0.13, 0.4); this._note(t, ok, 0.14, 'marimba');
   }
 
   _blip(t, f0, f1, dur, v, type = 'triangle', wet = 0) {
@@ -418,6 +446,17 @@ export class Audio {
         case 'tear': this._sweep(t, 0.13, 2400, 6500, 0.16); break;
         case 'squash': this._sweep(t, 0.14, 1200, 90, 0.4, 'lowpass', 3); this._blip(t, 300, 620, 0.12, 0.2, 'square'); break;
         case 'shell': this._blip(t, hz(c[1] + 12), hz(c[1] + 24), 0.12, 0.17, 'sine', 0.4); this._chime(t + 0.04, c[3] + 12, 0.1, 0.3); break;
+        case 'key': this._note(t, this._step(e.x) + 12, 0.2, 'musicbox', 0.4); break;
+        case 'drum':
+          this._kick(t, e.good ? 0.95 : 0.6, this.sfxGain); this._blip(t, e.good ? 240 : 170, 84, 0.16, 0.3, 'sine');
+          if (e.good) [0, 2].forEach((k) => this._chime(t + k * 0.02, c[k] + 12, 0.1, 0.35));
+          break;
+        case 'inhale': this._sweep(t, 0.2, 1400, 240, 0.16); this._blip(t, 300, 120, 0.16, 0.14, 'sine'); break;
+        case 'toot': [0, 1, 2, 3].forEach((k) => this._lead(t, c[k], 0.22, 0.12, 'brass')); this._kick(t, 0.6, this.sfxGain); break;
+        case 'string': this._note(t, c[0], 0.16, 'guitar', 0.4); break;
+        case 'pluck': this._note(t, this._step(e.of - e.n), 0.15, 'guitar', 0.5); break;
+        case 'tune': this._tune(t, e.index, world); break;
+        case 'rescue': this._blip(t, 300, 640, 0.14, 0.14, 'sine', 0.3); break;
         case 'huff': this._blip(t, 180, 420, 0.16, 0.3, 'sine', 0.2); this._sweep(t, 0.14, 700, 200, 0.2); break;
         case 'spit': this._blip(t, 520, 190, 0.11, 0.16, 'square'); this._sweep(t, 0.08, 1800, 600, 0.12); break;
         case 'splat': this._sweep(t, 0.07, 900, 160, 0.1, 'lowpass', 3); break;

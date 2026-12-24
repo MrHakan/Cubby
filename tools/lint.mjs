@@ -7,10 +7,10 @@ const say = (id, msg) => { bad++; console.log(`  ${id}  ${msg}`); };
 for (const [i, L] of LEVELS.entries()) {
   const l = getLevel(i), { w, h, tiles } = l;
   const at = (x, y) => (y < 0 ? tiles[x] : x < 0 || x >= w || y >= h ? T.SOLID : tiles[y * w + x]);
-  const firm = (t) => [T.SOLID, T.SLICK, T.SLAB_HI, T.SLAB_LO, T.CRACK].includes(t);
+  const firm = (t) => [T.SOLID, T.SLICK, T.SLAB_HI, T.SLAB_LO, T.CRACK, T.KEY].includes(t);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const t = at(x, y);
-    const base = { [T.THORN_U]: [0, -1], [T.PISTON]: [0, -1], [T.SPRING]: [0, -1], [T.PLATE_A]: [0, -1], [T.PLATE_B]: [0, -1], [T.THORN_D]: [0, 1], [T.THORN_L]: [1, 0], [T.THORN_R]: [-1, 0] }[t];
+    const base = { [T.THORN_U]: [0, -1], [T.PISTON]: [0, -1], [T.SPRING]: [0, -1], [T.DRUM]: [0, -1], [T.PLATE_A]: [0, -1], [T.PLATE_B]: [0, -1], [T.THORN_D]: [0, 1], [T.THORN_L]: [1, 0], [T.THORN_R]: [-1, 0] }[t];
     if (base && !firm(at(x + base[0], y + base[1])) && !(t === T.SPRING && at(x, y - 1) === T.PLANK)) say(L.id, `tile ${t} at ${x},${y} is attached to nothing`);
   }
   const stand = (p, what) => { const t = at(Math.floor(p.x), Math.floor(p.y) - 1); if (!firm(t) && t !== T.PLANK) say(L.id, `${what} at ${p.x},${p.y} has no floor`); };
@@ -35,15 +35,20 @@ for (const [i, L] of LEVELS.entries()) {
   const { WORLDS } = await import('../docs/src/levels/index.js');
   const { FRIENDS, FREED } = await import('../docs/src/levels/friends.js');
   const { COATS } = await import('../docs/src/render/cubby.js');
+  const { NAMES } = await import('../docs/src/levels/daily.js');
+  const { STICKERS } = await import('../docs/src/core/stickers.js');
+  const { PIECES } = await import('../docs/src/levels/workshop.js');
   const { readFileSync } = await import('node:fs');
   const read = (p) => readFileSync(new URL(`../docs/${p}`, import.meta.url), 'utf8');
   const blanks = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
-  const main = read('src/main.js'), page = read('index.html').split('<body>')[1].replace(/<script[\s\S]*|<noscript>.*<\/noscript>|<select name="lang"[\s\S]*?<\/select>/g, '');
+  const main = ['src/main.js', 'src/ui/workshop.js', 'src/ui/editor.js', 'src/ui/extras.js'].map(read).join('\n'), page = read('index.html').split('<body>')[1].replace(/<script[\s\S]*|<noscript>.*<\/noscript>|<select name="lang"[\s\S]*?<\/select>/g, '');
   const words = new Set([
-    ...LEVELS.map((l) => l.title), ...LEVELS.flatMap((l) => getLevel(l.index).signs.map((s) => s.text)),
+    ...LEVELS.map((l) => l.title), ...NAMES.flat(), ...STICKERS.flatMap((s) => [s.name, s.how]), ...PIECES.flatMap(([d, list]) => [d, ...list.map(([, name]) => name)]),
+    'Rub out', 'Move along', 'Drums', 'Bass', 'Chords', 'Sparkle', 'Melody', 'Last song', 'Next song', 'Song', 'World',
+    ...[...read('src/levels/workshop.js').matchAll(/return '([^']+ [^']+)';/g)].map((m) => m[1]), ...LEVELS.flatMap((l) => getLevel(l.index).signs.map((s) => s.text)),
     ...WORLDS.flatMap((w) => [w.name, w.note]), ...COATS.map((c) => c.name),
     ...FRIENDS.flatMap((f) => [f.name, ...f.lines]), ...Object.values(FREED), 'jump', 'size', 'stick',
-    ...[...main.matchAll(/\bt\(([^;]*?)\)/g)].flatMap((m) => [...m[1].matchAll(/'([^']+)'/g)].map((k) => k[1])),
+    ...[...main.matchAll(/\bt\(([^;]*?)\)/g)].flatMap((m) => [...m[1].matchAll(/'((?:[^'\\]|\\.)+)'/g)].map((k) => k[1].replace(/\\'/g, "'"))),
     ...[...page.matchAll(/>([^<>]+)</g)].map((m) => m[1].trim()).filter((s) => /[a-z]{2}/i.test(s) && s !== 'Cubby' && s !== 'Esc'),
     ...[...page.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]),
   ]);

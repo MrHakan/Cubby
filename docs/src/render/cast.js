@@ -47,7 +47,7 @@ export class Cast {
           if (r() < 0.45) continue;
           const pair = r() < 0.35 ? 2 : 1;
           for (let k = 0; k < pair; k++) {
-            this.folk.push({ ...body(x + 0.4 + k * 0.85, y, -1.45 - k * 0.25, k ? 0.42 : 0.5 + r() * 0.16), kind: CREW[Math.min(level.world, 3)], beat: r(), turn: (r() - 0.5) * 0.9 });
+            this.folk.push({ ...body(x + 0.4 + k * 0.85, y, -1.45 - k * 0.25, k ? 0.42 : 0.5 + r() * 0.16), kind: level.world === 5 ? CREW[Math.floor(r() * CREW.length)] : CREW[Math.min(level.world, 3)], beat: r(), turn: (r() - 0.5) * 0.9 });
           }
           last = x + 13 + Math.floor(r() * 8);
           break;
@@ -60,6 +60,9 @@ export class Cast {
     this.party = [];
     if (level.data.last) {
       CREW.forEach((kind, i) => this.party.push({ ...body(level.w + 5.2 + i * 2 + (i > 1 ? 1.2 : 0), level.exit.y, i % 2 ? -1.5 : -0.95, 0.95), kind, beat: i * 0.2, turn: 0 }));
+    } else if (level.world === 5 && level.data.nth === 0) {
+      // They have been waiting along the road since you went in to face him.
+      CREW.slice(0, 5).forEach((kind, i) => this.party.push({ ...body(6 + i * 2.6, level.entry.y, i % 2 ? -1.55 : -1.0, 0.92), kind, beat: i * 0.2, turn: 0, up: true }));
     }
 
     this.boss = level.boss ? { healed: 0, sq: 0, sqV: 0, yaw: -0.5, lean: 0, eyes: 0, mouth: 0, flash: 0, step: 0, flap: 0, tuck: 0, vy: 0, was: 0, freed: 0 } : null;
@@ -92,7 +95,7 @@ export class Cast {
     const beat = stage.beat;
     if (this.friend && seen(this.friend.x)) this._friend(B, dt, t, beat);
     for (const f of this.folk) if (seen(f.x)) this._neighbour(B, f, dt, t, beat, this._reached(f));
-    for (const f of this.party) if (seen(f.x)) this._neighbour(B, f, dt, t, beat, world.open);
+    for (const f of this.party) if (seen(f.x)) this._neighbour(B, f, dt, t, beat, f.up || world.open);
     this._giants(B, dt, t, seen, alpha);
     this._hushlings(B, t, seen);
     if (this.boss && seen(world.s.boss.x)) this._boss(B, dt, t, beat);
@@ -109,7 +112,7 @@ export class Cast {
     const f = this.friend, d = this.px - f.x, near = Math.abs(d) < 6.5 && Math.abs(this.py - f.y) < 6;
     if (near && !f.said) {
       f.said = true; f.vy = 5.5; f.wave = 1.6;
-      this.stage.onTalk?.(f.voice, 7);
+      this.stage.onTalk?.(f.voice, 7, this.place.level.world);
       this.stage.burstAt(this.place, f.x, f.y + 0.8, 14);
     }
     f.wake = damp(f.wake, f.said ? 1 : 0, 5, dt);

@@ -20,6 +20,7 @@ export const KEY = {
   plate: rgb('#ffb01f'), plate2: rgb('#8f6bff'),
   flip: rgb('#a46bff'), wind: rgb('#ffffff'),
   brass: rgb('#ffb937'), idle: rgb('#8d93a3'), dark: rgb('#2b2a3a'),
+  gold: rgb('#f0b429'), ivory: rgb('#e6d8bd'), ebony: rgb('#1d1822'), drum: rgb('#e23c4e'),
   paper: rgb('#fff4dc'), paperTrim: rgb('#ff8a73'),
 };
 
@@ -68,6 +69,15 @@ export const THEMES = [
     fog: [8, 0.018], pit: [0.6, -5], bloom: 0.6, vignette: 0.4, exposure: 1.0, stars: 0.5, night: 0.5,
     top: ['#e6def5', '#dcd3ef', '#efe8fb'], body: ['#ff7a7a'], deep: '#4a3f70', rainbow: true,
     slick: ['#cfc6f2', '#b5a9e6'], crack: ['#ffe9b8', '#ffd98f'], plank: '#8b79c2', mover: ['#ffffff', '#ff6f91'],
+  },
+  { // Encore
+    sunDir: norm(-0.32, 0.9, 0.64), sunCol: [1.16, 1.0, 0.82],
+    ambUp: [0.42, 0.35, 0.42], ambDown: [0.32, 0.2, 0.24],
+    sky: flat('#2b1040', '#8a2650', '#ffb765'), glowDir: norm(0, 0.42, -0.9), glowCol: [0.9, 0.55, 0.25],
+    primer: rgb('#bdb3ba'), primerSky: rgb('#968c97'), edge: [1.0, 0.84, 0.45],
+    fog: [9, 0.011], pit: [0.6, -5], bloom: 0.68, vignette: 0.4, exposure: 1.02, night: 0.35,
+    top: ['#e6ae62', '#dba052', '#eebb74'], body: ['#a92b49', '#952340', '#bb3854'], deep: '#4c1330',
+    slick: ['#f6e9cf', '#e4d0aa'], crack: ['#ffe08a', '#f3cc6a'], plank: '#c98a4a', mover: ['#fff3d6', '#e0a020'],
   },
 ];
 
