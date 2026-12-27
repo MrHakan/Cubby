@@ -22,7 +22,8 @@ export function transplant(old, level) {
     for (const [k, v] of Object.entries(s)) if (typeof v !== 'object') out[k] = v;
     out.notes = 0; out.graces = 0;
     // A boss level has no rooms to move, and its notes are wherever the fight left them.
-    if (level.boss) out.notes = s.notes;
+    // On a rope a room may be longer for more, but the notes and bells come in the same order.
+    if (level.boss || level.data.rope) out.notes = s.notes;
     else each(from.notes, level.notes, (i, j) => { if (s.notes & (1 << i)) out.notes |= 1 << j; });
     each(from.graces, level.graces, (i, j) => { if (s.graces & (1 << i)) out.graces |= 1 << j; });
     each(from.tune, level.tune, (i, j) => { out.tune[j] = s.tune[i]; });
@@ -36,7 +37,7 @@ export function transplant(old, level) {
     out.shots = s.shots.flatMap((k) => { const x = to(k.x); return x === null ? [] : [{ ...k, x }]; });
     out.boss = s.boss ? { ...s.boss } : null;
     out.loose = s.loose.map((k) => ({ ...k }));
-    out.bell = s.bell < 0 ? -1 : twin(from.bells[s.bell], level.bells);
+    out.bell = s.bell < 0 || level.data.rope ? s.bell : twin(from.bells[s.bell], level.bells);
     out.mover = s.mover < 0 ? -1 : old.movers[s.mover] ? twin({ x: from.movers[s.mover].x, y: from.movers[s.mover].y }, level.movers) : -1;
     out.horn = s.horn < 0 ? -1 : twin(from.horns[s.horn], level.horns);
     out.rail = s.rail < 0 ? -1 : twin({ x: from.strings[s.rail].x0, y: from.strings[s.rail].y0 }, level.strings.map((k) => ({ x: k.x0, y: k.y0 })));
@@ -66,6 +67,7 @@ export function transplant(old, level) {
   world.safeAt = s.ground ? { x: s.x, y: s.y } : safe ? { x: safe, y: old.safeAt.y } : null;
   // Whatever is behind him already has nothing left to ask.
   for (const d of level.duets) if (old.solved & (1 << d.slot) || (d.below ? s.y < d.below : s.x > d.x1)) world.solved |= 1 << d.slot;
+  if (level.data.rope) world.latched = old.latched;
   world.shield = 2.6;
   world.released = old.released;
   world.footing = { x: s.x, y: s.y - (s.big ? BIG : SMALL).hh };

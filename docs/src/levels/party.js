@@ -103,6 +103,8 @@ export function partyOf(level, n) {
   if (n <= 1) return base;
   base.parties ||= [];
   if (base.parties[n]) return base.parties[n];
+  // Levels for people on a rope are drawn for company in the first place.
+  if (base.tied) return (base.parties[n] = base.tied(n));
   const { data, pieces } = arrange(base, n), out = parseLevel(data);
   Object.assign(out, { base, pieces, place: base.place, redrawn: !!base.boss || TALL.has(data.id) });
   let more = 10;

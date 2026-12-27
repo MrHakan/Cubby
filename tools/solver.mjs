@@ -87,7 +87,7 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
   const H = h + 6;
   const N = goal ? 0 : level.notes.length;
   const targets = goal ? [] : [...level.notes];
-  const there = () => { const s = world.s; return s.ground && Math.abs(s.x - goal.x) < 0.45 && Math.abs(s.y - (s.big ? BIG : SMALL).hh - goal.y) < 0.2; };
+  const there = () => { const s = world.s; if (goal.test) return goal.test(world); return s.ground && Math.abs(s.x - goal.x) < 0.45 && Math.abs(s.y - (s.big ? BIG : SMALL).hh - goal.y) < 0.2; };
   const gr = wantGrace ? level.graces : [];
   const plates = [];
   level.tiles.forEach((t, i) => {
@@ -167,17 +167,20 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
       `${s.big ? 1 : 0}${s.charge ? 1 : 0}${s.slam ? 1 : 0}${s.ground ? 1 : 0}${s.g > 0 ? 1 : 0}${s.horn >= 0 ? 'h' + Math.floor(s.hornT * 20) : ''}${s.rail >= 0 ? 'r' + Math.round(s.railV) : ''},${s.notes},${s.doors},${s.graces}`;
     if (s.boss) k += `,${s.boss.hits}${s.boss.mode[0]}${s.boss.i},${Math.floor(s.boss.t * 7)},${Math.round(s.boss.x)},${s.shots.length}`;
     else if (s.shots.length) k += `,s${s.shots.length}`;
+    if (world.ropes.length) k += `,${Math.round(s.reel)}`;
     if (timed) k += ',' + (Math.floor(tick * DT * level.bpm / 60 * 1) & 15);
     return k;
   };
 
   /** Every press worth trying from here, as [first step, the rest, fresh jump]. */
   const choices = (s) => {
-    const canJump = s.ground || s.coyote > 0 || s.wall !== 0 || s.wcoyote > 0;
+    // On a rope the button always does something: it climbs.
+    const tied = world.ropes.length > 0 && !s.ground;
+    const canJump = tied || s.ground || s.coyote > 0 || s.wall !== 0 || s.wcoyote > 0;
     const jumpHeld = (s.prev & JUMP) !== 0, opts = [];
     for (const d of DIRS) {
       opts.push([d, d]);
-      if (jumpHeld && s.vy * s.g > 0) opts.push([d | JUMP, d | JUMP]);
+      if (jumpHeld && (tied || s.vy * s.g > 0)) opts.push([d | JUMP, d | JUMP]);
       if (canJump) opts.push([d | JUMP, d | JUMP, true]);
       opts.push([d | SHIFT, d]);
       if (jumpHeld && s.vy * s.g > 0) opts.push([d | SHIFT | JUMP, d | JUMP]);

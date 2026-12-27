@@ -2,8 +2,8 @@
  * Builds a level's scenery away from the main thread, so the next level can be
  * put up while you are still playing this one, without costing a frame.
  *
- * A request says which level: { index } for one of the campaign's, { data } for
- * any other, and in both cases for how many players.
+ * A request says which level: { index } for one of the campaign's, { rope } for
+ * one of those for people tied together, { data } for any other, and in both cases for how many players.
  */
 import { buildDiorama } from './diorama.js';
 import { levelFor } from './scenery.level.js';

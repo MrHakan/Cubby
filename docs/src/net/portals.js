@@ -108,6 +108,23 @@ class Friend {
       .map((k) => ({ x: k.x, y: k.y - (k.flags & F.big ? BIG.hh : SMALL.hh), party: k.party })).reverse();
   }
 
+  /** Whether they have just lost a life. */
+  get down() { return !!(this.poses.at(-1).flags & F.dead); }
+
+  /**
+   * Not where they are drawn, but the latest anybody has heard of them, and how
+   * far they may have got since. `lag` is how long a message takes, in seconds.
+   */
+  ahead(now, lag, ride) {
+    const k = this.poses, a = k.at(-1), m = a.ride >= 0 ? ride(a.ride) : null, f = a.flags;
+    let b = a;
+    for (let i = k.length - 2; i >= 0 && a.t - k[i].t <= STEP * 3.5; i--) if (k[i].place === a.place && k[i].round === a.round && k[i].ride === a.ride) b = k[i]; else break;
+    const age = Math.max(0, Math.min(0.35, (now - this.drift - a.t) / 1000 + lag)), dt = (a.t - b.t) / 1000;
+    let vx = 0, vy = 0;
+    if (dt > 0 && Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < dt * 40) { vx = (a.x - b.x) / dt; vy = f & F.ground ? 0 : (a.y - b.y) / dt; }
+    return { x: a.x + (m ? m.x : 0), y: a.y + (m ? m.y : 0), dx: vx * age, dy: vy * age, party: a.party, ground: !!(f & F.ground), dead: !!(f & F.dead), hidden: !!(f & F.hidden) };
+  }
+
   /** What they had found by the moment they are drawn at, so a note goes as they touch it. */
   has(now) { return this.poses[this._now(now)]; }
 
