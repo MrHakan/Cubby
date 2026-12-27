@@ -29,7 +29,14 @@
   </button>
 </div>
 <div id="card" aria-live="polite" hidden><span class="num"></span><span class="name"></span></div>
-<button id="portal" data-do="portal" hidden><span id="portal-who" aria-hidden="true"></span><span id="portal-text"></span><kbd id="portal-key" translate="no">T</kbd></button>
+<div id="company">
+  <button id="portal" data-do="portal" hidden><span id="portal-who" aria-hidden="true"></span><span id="portal-text"></span><kbd id="portal-key" translate="no">T</kbd></button>
+  <button id="invite" data-do="invite" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1a3.2 3.2 0 1 1 0 6.4A3.2 3.2 0 0 1 6 1zM0.5 15c0-3.6 2.4-6 5.5-6s5.5 2.4 5.5 6zM12 3h2v2h2v2h-2v2h-2V7h-2V5h2z"/></svg><span>Invite</span></button>
+</div>
+<div id="emotes" hidden>
+  <button id="emotes-open" data-do="emotes" aria-label="Pictures for your friends"></button>
+  <div id="emotes-all" hidden></div>
+</div>
 <div id="party" role="status" hidden><b></b><span></span></div>
 <div id="toast" role="status" hidden></div>
 <div id="wipe" aria-hidden="true"></div>
@@ -50,7 +57,7 @@
 </section>
 
 <section id="s-levels" class="screen map" hidden>
-  <header><button class="block small" data-do="back">Back</button><h2>Levels</h2><p id="map-note"></p></header>
+  <header><button class="block small" data-do="back">Back</button><h2>Levels</h2><div id="map-teams" role="group" aria-label="Show times" hidden></div><p id="map-note"></p></header>
   <div id="bands"></div>
 </section>
 
@@ -62,6 +69,7 @@
     <button class="block" data-do="watch" id="pause-watch">Watch every try</button>
     <button class="block" data-do="levels" id="pause-levels">Levels</button>
     <button class="block" data-do="workshop" id="pause-workshop">Back to the workshop</button>
+    <button class="block" data-do="invite" id="pause-invite">Invite a friend</button>
     <button class="block" data-do="part" id="pause-part">Go your own way</button>
     <button class="block" data-do="photo">Take a picture</button>
     <button class="block" data-do="settings">Settings</button>
@@ -100,6 +108,15 @@
   <nav class="stack">
     <button class="block go" data-do="openpost" id="post-play">Play</button>
     <button class="block" data-do="keep" id="post-keep">Keep a copy to change</button>
+    <button class="block quiet" data-do="title">Quit to title</button>
+  </nav>
+</section>
+
+<section id="s-invite" class="screen side" hidden>
+  <h2 id="invite-name"></h2>
+  <p id="invite-line"></p>
+  <nav class="stack">
+    <button class="block go" data-do="accept" id="invite-go"></button>
     <button class="block quiet" data-do="title">Quit to title</button>
   </nav>
 </section>
@@ -198,10 +215,11 @@
         <dt><kbd>X</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>↓</kbd></dt><dd>Change size</dd>
         <dt><kbd>R</kbd></dt><dd>Restart level</dd>
         <dt><kbd>T</kbd></dt><dd>Open a portal, or go through one</dd>
+        <dt><kbd>1</kbd>–<kbd>8</kbd> or <kbd>Q</kbd></dt><dd>Show your friends a picture</dd>
         <dt><kbd>Esc</kbd> <kbd>P</kbd></dt><dd>Pause</dd>
         <dt><kbd>M</kbd></dt><dd>Mute</dd>
       </dl>
-      <p class="hint">Gamepads work: A jumps, X changes size.</p>
+      <p class="hint">Gamepads work: A jumps, X changes size, and the right stick shows pictures.</p>
       <h3>Changing size</h3>
       <dl class="keys">
         <dt>On the ground</dt><dd>Shrink to fit half-height gaps, or grow back</dd>

@@ -36,6 +36,7 @@ is heavy: it presses plates, flattens hushlings and ignores the weather.
 | Change size | `X`, `J`, `K`, `↓`, `Shift` | X |
 | Restart level | `R` | |
 | Open a portal, or go through one | `T` | LB |
+| Show a picture | `1` to `8`, or `Q` | right stick |
 | Pause | `Esc`, `P` | Start |
 | Mute | `M` | |
 
@@ -77,6 +78,14 @@ be switched in Settings.
   same level sees it and comes out right there. No names, no codes, up to four of
   you. The way out of a level waits until you are all at it, and if somebody picks
   another level from the map, `T` takes you to them.
+- **Invitations.** *Invite* makes a link. Whoever opens it comes out beside you, in
+  a room nobody else can see. Up to four fit.
+- **Pictures instead of words.** Eight of them, built out of blocks: a wave, here,
+  go, wait, yes, a heart, laughing and crying. Keys `1` to `8`, a button on a phone,
+  or the right stick. From far away they wait at the edge of the screen.
+- **Times together.** Cross the start line together and leave together, and the
+  level keeps your best time as two, three or four. `R` starts over, and asks the
+  others along.
 - **Levels that rebuild themselves for company.** When somebody comes through,
   the whole map comes apart, block by block, and lands as a different one, with
   rooms nobody can get through alone: plates to hold for each other, bridges that

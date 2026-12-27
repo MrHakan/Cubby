@@ -184,6 +184,24 @@ const here = (p) => p.net.here().length, SPOT = { x: 33.5, y: 4, party: 1 };
   check('a portal nobody tends goes out', d.net.portals.length === 0);
 }
 {
+  // A link: a room nobody else can see, found by its name. Whoever sent it may be away for a while.
+  const A = hash('level a'), B = hash('level b'), a = player('a'), b = player('b'), c = player('c');
+  all = [a, b, c];
+  a.net.at(A); c.net.at(A); a.net.host(); run(400);
+  check('a room without a portal', !!a.net.room && c.net.portals.length === 0 && c.heard.appear === 0);
+  a.asleep = a.deaf = true; b.net.at(A); b.net.join(a.net.room); run(20000);
+  check('nobody answers yet', b.net.friends.size === 0 && b.net.room === a.net.room);
+  a.asleep = a.deaf = false; run(1500);
+  check('and then they do', here(a) === 1 && here(b) === 1 && c.net.friends.size === 0);
+  // Starting over: the same level, but not the same run of it.
+  a.net.at(A, 1); run(700);
+  check('starting over parts them', here(b) === 0 && b.net.elsewhere().length === 1 && b.net.parted(5000).length === 1);
+  b.net.at(A, 1); run(700);
+  check('until the other does too', here(a) === 1 && here(b) === 1 && b.net.elsewhere().length === 0);
+  a.net.at(B); run(700); a.net.at(A); run(700);
+  check('and a level left is begun anew', here(b) === 0);
+}
+{
   // A room holds four.
   const A = hash('busy');
   all = Array.from({ length: 7 }, (_, i) => player(`p${i}`));
@@ -196,6 +214,22 @@ const here = (p) => p.net.here().length, SPOT = { x: 33.5, y: 4, party: 1 };
   run(14000);
   check('is no longer offered', all[5].net.portals.length === 0);
 
+  // Somebody with a link to it is told so, and nobody inside notices.
+  const late = all[6]; let turned = 0; late.net.on.full = () => { turned++; };
+  late.net.join(room); run(1500);
+  check('one too many is turned away', turned === 1 && late.net.room === null && all.slice(0, 4).every((p) => p.net.friends.size === MOST - 1), `${turned} ${late.net.room}`);
+  // Nobody can be sent out of a room they have been in for a while.
+  all[0].net.hear(all[0].words[1], 'p1', { v: 1, a: 'full', to: 'p0' });
+  check('and nobody else is', all[0].net.room === room);
+
+  // Pictures: to everybody in the room, and not in a flood.
+  const seen = []; all[1].net.on.emote = (f, e) => seen.push([f.id, e]);
+  all[0].net.emote(5); run(500);
+  check('a picture arrives', seen.length === 1 && seen[0][0] === 'p0' && seen[0][1] === 5, JSON.stringify(seen));
+  for (let i = 0; i < 50; i++) all[0].net.emote(i % 8);
+  run(300);
+  check('but not fifty at once', seen.length === 2, `${seen.length}`);
+
   // Rubbish, on every word, in the thousands.
   const [a] = all, level = a.words[0], word = a.words[1];
   a.net.leave(); a.net.open(SPOT); run(400);
@@ -203,12 +237,13 @@ const here = (p) => p.net.here().length, SPOT = { x: 33.5, y: 4, party: 1 };
   const odd = [null, NaN, Infinity, -1, 1e99, '', 'x'.repeat(50), [], {}, [[]], [[1, 2, 3]], [[1e9, 0, 0, 0]], [[0, 0, 0, 1e6]], true, '__proto__', Array(500).fill([0, 0, 0, -1])];
   let threw = null;
   try {
-    for (const key of ['a', 'l', 'c', 'n', 'd', 'z', 'u', 'q', 'b', 'w', 'h', 'i', 'k', 't', 's', 'r']) for (const v of odd) for (const w of [a.words[0], a.words[1]]) {
+    for (const key of ['a', 'l', 'c', 'n', 'd', 'z', 'u', 'q', 'b', 'w', 'h', 'i', 'o', 'k', 't', 's', 'r']) for (const v of odd) for (const w of [a.words[0], a.words[1]]) {
       const m = JSON.parse(JSON.stringify({ ...good, [key]: v }) || '{}');
       a.net.hear(w, `z${key}${Math.random()}`, m);
       a.net.hear(w, 'y', { v: 1, a: 'open', r: v, c: v });
       for (const who of ['y', [...a.net.friends.keys()][0]]) for (const m of [{ l: v, n: v }, { l: A, n: v }, { l: v, n: 1 }]) a.net.hear(w, who, { v: 1, a: 'go', ...m });
-      a.net.coming(); a.net.elsewhere();
+      a.net.coming(); a.net.elsewhere(); a.net.left(1000); a.net.parted(1000);
+      for (const m of [{ a: 'em', e: v }, { a: 'full', to: v }, { a: 'end', l: v, k: v, n: v }, { a: 'end', l: A, k: v, n: 2 }]) a.net.hear(w, [...a.net.friends.keys()][0], { v: 1, ...m });
       for (const at of ['x', 'y', 'z']) a.net.hear(a.words[0], `w${Math.random()}`, { v: 1, a: 'open', r: hash(`${Math.random()}`), c: 1, x: 100, y: 100, z: 1, [at]: v });
       run(20);
       for (const f of a.net.friends.values()) { const p = f.pose(a.net.now(), () => null); check('poses are numbers', Number.isFinite(p.x + p.y + p.vx + p.vy)); f.has(a.net.now()); }

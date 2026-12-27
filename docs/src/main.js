@@ -41,7 +41,7 @@ const workshop = new Workshop({ save, show, ui: (k) => audio.ui(k), play: (data,
 
 // ------------------------------------------------------------------ screens
 
-const SCREENS = ['title', 'levels', 'pause', 'end', 'done', 'post', 'extras', 'outfits', 'scrapbook', 'band', 'workshop', 'editor', 'photo', 'settings'];
+const SCREENS = ['title', 'levels', 'pause', 'invite', 'end', 'done', 'post', 'extras', 'outfits', 'scrapbook', 'band', 'workshop', 'editor', 'photo', 'settings'];
 /** What each screen needs doing as it opens, and as it closes. */
 const OPEN = {
   title: fillTitle, levels: fillLevels, outfits: fillOutfits, settings() { disarm(); fillSettings(); }, pause: fillPause,
@@ -62,7 +62,7 @@ function show(name, { back = false } = {}) {
   document.body.classList.toggle('on-title', name === 'title');
   $('#s-title').style.opacity = 1;
   $('#hud').hidden = !playing;
-  $('#portal').style.visibility = playing ? '' : 'hidden';
+  $('#company').style.visibility = $('#emotes').style.visibility = playing ? '' : 'hidden';
   $('#touch').hidden = !((playing || name === 'title') && input.device === 'touch');
   if (!playing) $('#card').hidden = true;
   $('#signs').style.visibility = playing ? '' : 'hidden';
@@ -169,7 +169,24 @@ function runButton(id, from, to, label, short = label) {
   return b;
 }
 
-function fillLevels() {
+/** Whose times the map shows: names for 0, or the best of 1, 2, 3 or 4. */
+let mapFor = 0;
+function fillTeams() {
+  const some = Object.keys(save.data.teams).some((id) => LEVELS.some((L) => L.id === id));
+  if (!some) mapFor = 0;
+  $('#map-teams').hidden = !some;
+  $('#map-teams').replaceChildren(...[1, 2, 3, 4].map((n) => {
+    const b = el('button', {}, ...Array.from({ length: n }, () => el('i')));
+    b.setAttribute('aria-pressed', String(mapFor === n));
+    b.setAttribute('aria-label', t(['Your own times', 'Times for two', 'Times for three', 'Times for four'][n - 1]));
+    b.onclick = () => { mapFor = mapFor === n ? 0 : n; audio.ui('move'); const at = $('#bands').scrollTop; fillLevels(true); $('#bands').scrollTop = at; $('#map-teams').children[n - 1].focus(); };
+    return b;
+  }));
+}
+const mapTime = (id) => (mapFor === 1 ? save.level(id)?.time : save.team(id, mapFor));
+
+function fillLevels(still = false) {
+  fillTeams();
   const host = $('#bands');
   host.replaceChildren();
   let marks = 0;
@@ -197,7 +214,7 @@ function fillLevels() {
         wrap.append(pips);
       }
       const level = `${L.id} ${t(L.title)}`;
-      tile.append(el('span', { className: 'name', textContent: can ? t(L.title) : '' }), wrap);
+      tile.append(el('span', { className: 'name', textContent: !can ? '' : mapFor ? clock(mapTime(L.id)) : t(L.title) }), wrap);
       tile.setAttribute('aria-label', !can ? t('{level}, locked', { level: L.id }) : rec ? t('{level}, best {time}', { level, time: clock(rec.time) }) : level);
       if (rec?.time != null) tile.title = t('Best {time}, par {par}', { time: clock(rec.time), par: clock(PARS[L.id]?.par) });
       tile.onclick = () => { audio.ui('go'); play(index); };
@@ -209,7 +226,7 @@ function fillLevels() {
   });
   if (save.cleared >= LEVELS.length) host.append(el('div', { className: 'band all' }, runButton('all', 0, LEVELS.length - 1, t('Run the whole song, start to finish'))));
   $('#map-note').textContent = t('{a} of {b} songs whole, {c} marks', { a: save.cleared, b: LEVELS.length, c: marks });
-  requestAnimationFrame(() => { const n = host.querySelector('[data-next]'); n?.focus({ preventScroll: true }); n?.scrollIntoView({ block: 'nearest' }); });
+  requestAnimationFrame(() => { const n = host.querySelector('[data-next]'); if (still) return; n?.focus({ preventScroll: true }); n?.scrollIntoView({ block: 'nearest' }); });
 }
 
 // ----------------------------------------------------------------- outfits
@@ -253,7 +270,8 @@ function fillPause() {
   $('#pause-watch').hidden = !(kind === 'song' && game.last?.tries.length && game.last.index === game.index - 1 && !game.world.s.started && !game.run);
   $('#pause-levels').hidden = kind !== 'song';
   $('#pause-workshop').hidden = kind !== 'made';
-  $('#pause-part').hidden = !game.net?.friends.size;
+  $('#pause-part').hidden = !portals.tied;
+  $('#pause-invite').hidden = !portals.canInvite;
 }
 
 const calmDefault = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -326,7 +344,7 @@ game.on.level = () => {
   fillSlots();
   if (walkedIn) $('#card').hidden = true; else card();
 };
-game.on.begin = () => { if (walkedIn) card(); walkedIn = false; if (!game.run) split(null); };
+game.on.begin = () => { news = line = null; if (walkedIn) card(); walkedIn = false; if (!game.run) split(null); };
 game.on.note = () => { if (game.mode === 'play' || game.mode === 'replay') fillSlots(); };
 
 /** The level has been rebuilt for however many there are now. */
@@ -341,6 +359,20 @@ game.on.party = (g, n) => {
   setTimeout(() => { b.hidden = true; }, 3300);
   input.rumble(1, 500);
 };
+
+/** The time we took together. It can come a moment after the board it belongs on. */
+let news = null, line = null;
+const TEAMS = [2, 3, 4];
+game.on.team = (r) => { news = r; if (line?.id === r.id) teamLine(line.el); };
+const teamText = (r) => t(['Time for two: {time}', 'Time for three: {time}', 'Time for four: {time}'][r.n - 2], { time: clock(r.time) }) + (r.was === null || !r.best ? '' : `, ${t('{n} s faster than your best', { n: (r.was - r.time).toFixed(2) })}`);
+function teamLine(p) { p.textContent = teamText(news); p.classList.add('team'); news = line = null; }
+/** @param {string} id the level, or d and a day */
+function teamResult(id) {
+  const p = el('p', { textContent: t('For a time together, cross the start line together') });
+  line = { id, el: p };
+  if (news?.id === id) teamLine(p);
+  return p;
+}
 
 /** What each thing that happens feels like: how hard, and for how long. */
 const FEEL = { die: [0.9, 180], slamland: [0.6, 90], bosshit: [1, 220], break: [0.8, 140], squash: [0.7, 90], toot: [0.7, 120], spring: [0.35, 60], leap: [0.4, 60], solved: [0.5, 160], pop: [0.35, 50], walljump: [0.15, 30], bell: [0.2, 60], note: [0.3, 90] };
@@ -397,7 +429,7 @@ game.on.end = (g, r) => {
   if (r.kind !== 'song') done = r;
   setTimeout(() => {
     if (game.mode !== 'won' || screen !== null) return;
-    if (r.kind === 'song') { fillEnd(r); show('end'); } else { fillDone(); show('done'); }
+    if (r.kind === 'song') { fillEnd(r); show('end'); if (news?.id === r.meta.id) { toast(teamText(news)); news = null; } } else { fillDone(); show('done'); }
   }, r.kind === 'song' ? 4200 : 2300);
 };
 
@@ -421,28 +453,29 @@ function mark(icon, colour, got, title, line) {
 }
 
 const marksFor = (r) => el('ul', {},
-  mark('clock', '--note', r.par != null ? r.time <= r.par && !r.assisted : r.news.best || r.kind === 'made', clock(r.time), r.par != null ? t('par {time}', { time: clock(r.par) }) : ''),
+  // What we took together has a line of its own.
+  ...(r.together ? [] : [mark('clock', '--note', r.par != null ? r.time <= r.par && !r.assisted : r.news.best || r.kind === 'made', clock(r.time), r.par != null ? t('par {time}', { time: clock(r.par) }) : '')]),
   ...(r.kind === 'song' || r.grace ? [mark('grace', '--grace', r.grace, t(r.grace ? 'Grace note' : 'Grace note missed'))] : []),
   mark('clean', '--gate', r.deaths === 0, r.deaths === 0 ? t('No deaths') : t(r.deaths === 1 ? '{n} death' : '{n} deaths', { n: r.deaths })),
   ...(r.news.friend ? [mark('friend', '--friend', true, t('Quicker than {name}', { name: t(friendOf(r.meta).name) }), clock(friendTime(r.meta.id)))] : []));
 
 function results(r) {
   const lines = [], k = r.run_;
-  if (r.together) lines.push(t('Played together, so the time isn’t kept'));
+  if (r.together) { /* that has a line of its own */ }
   else if (r.assisted) lines.push(t('Played with a helping hand, so the time isn’t kept'));
   else if (r.news.best && r.news.was != null) lines.push(t('{n} s faster than your best', { n: (r.news.was - r.time).toFixed(2) }));
   const coat = r.news.grace && COATS.find((c) => c.need === save.graces);
   if (coat) lines.push(t('New outfit: {name}', { name: t(coat.name) }));
   if (k?.done) lines.push(t(k.best && k.was != null ? 'The whole run: {time}, your best yet' : 'The whole run: {time}', { time: clock(k.total) }));
   else if (r.tries > 1 && !k) lines.push(t('Pause here to watch all {n} tries', { n: r.tries }));
-  return el('div', { className: 'result' }, el('strong', { textContent: nameOf(r.meta) }), marksFor(r), ...lines.map((textContent) => el('p', { textContent })));
+  return el('div', { className: 'result' }, el('strong', { textContent: nameOf(r.meta) }), marksFor(r), ...(r.together ? [teamResult(r.meta.id)] : []), ...lines.map((textContent) => el('p', { textContent })));
 }
 
 /** The end of a daily song, a level of your own, or one from a link. */
 function fillDone() {
   const r = done, day = r.meta.day, n = day ? save.streak(day) : 0, first = day && save.data.daily.log[day].first;
   $('#done-name').textContent = nameOf(r.meta);
-  const marks = el('div', { className: 'result' }, marksFor(r));
+  const marks = el('div', { className: 'result' }, marksFor(r), ...(r.together && day ? [teamResult(`d${day}`)] : []));
   $('#done-marks').replaceChildren(marks);
   $('#done-line').textContent = {
     daily: () => [first != null && t('Your first finish today was {time}.', { time: clock(first) }), n > 1 && t('{n} days in a row.', { n }), t('There is a new song tomorrow.')].filter(Boolean).join(' '),
@@ -498,6 +531,9 @@ const ACTIONS = {
   songback() { band.step(-1); },
   songnext() { band.step(1); },
   portal() { if (screen === null) portals.press(); },
+  invite() { portals.invite(language()); },
+  accept() { if (call) portals.accept(call); },
+  emotes() { portals.tray(); },
   part() { portals.part(); show(null); game.resume(); },
   photo() { show('photo'); },
   async snap() { if (await camera.snap()) { book.give('photo'); toast(t('Picture saved')); } },
@@ -560,8 +596,11 @@ function disarm() {
 document.addEventListener('pointerdown', () => audio.unlock());
 input.onAny = () => audio.unlock();
 document.addEventListener('click', (e) => {
+  const say = e.target.closest('[data-emote]');
+  if (say) { say.blur(); portals.emote(Number(say.dataset.emote)); return; }
   const b = e.target.closest('[data-do]');
   if (!b) return;
+  if (b.id === 'invite' || b.id === 'emotes-open') b.blur();
   if (!['back', 'portal', 'part'].includes(b.dataset.do)) audio.ui('go');
   ACTIONS[b.dataset.do]();
 });
@@ -596,6 +635,8 @@ addEventListener('keydown', (e) => {
     else if (game.mode === 'replay' && !e.repeat && ['Space', 'Enter'].includes(e.code)) game.on.replayed();
     else if (e.code === 'KeyR' && !e.repeat && game.mode === 'play') restart();
     else if (e.code === 'KeyT' && !e.repeat) portals.press();
+    else if (e.code === 'KeyQ' && !e.repeat && !$('#emotes').hidden) portals.tray();
+    else if (/^(Digit|Numpad)[1-8]$/.test(e.code) && !e.repeat) portals.emote(Number(e.code.at(-1)) - 1);
     return;
   }
   if (e.code === 'Escape' && !e.repeat) {
@@ -622,6 +663,7 @@ addEventListener('keydown', (e) => {
   steer(...dir);
 });
 
+input.onStick = (k) => { if (screen === null) portals.emote(k); };
 input.onPad = (b) => {
   if (screen === null && b & 128) portals.press();
   if (screen === null) { if (b & 4 || (game.mode === 'replay' && b & 3)) ACTIONS.pause(); return; }
@@ -658,13 +700,31 @@ show('title');
 
 // ------------------------------------------------------------------- links
 
-/** #daily opens today's song. #level=… opens somebody's level. */
+/** Somebody has sent us a link to where they are. Asking first also lets the sound start. */
+let call = null;
+function ring(k) {
+  if (!k) return;                       // our own address, from long ago
+  call = k.way ? k : null;
+  const tell = () => {
+    if (game.mode !== 'title') game.title(save.cleared > 0);
+    $('#invite-name').textContent = t(!call ? 'That link didn’t work' : k.again ? 'Back to your friends?' : 'A friend is calling you');
+    $('#invite-line').textContent = !call ? t('It leads to a level this game does not have. Ask for it again.')
+      : k.where < LEVELS.length ? t('They are in {level}.', { level: `${LEVELS[k.where].id} ${t(LEVELS[k.where].title)}` }) : t('They are playing today’s song.');
+    $('#invite-go').textContent = t(k.again ? 'Go back' : 'Go to them');
+    $('#invite-go').hidden = !call;
+    show('invite');
+  };
+  if (game.mode !== 'title') wipe(tell); else tell();
+}
+
+/** #daily opens today's song. #level=… opens somebody's level. #join=… goes to somebody. */
 let post = null;
 async function follow() {
   const link = location.hash;
   if (!link) return;
   try { history.replaceState(null, '', home()); } catch { /* some frames won't allow it */ }
   if (link === '#daily') { ACTIONS.today(); return; }
+  if (/^#(join|back)=/.test(link)) { ring(portals.read(link)); return; }
   if (!link.startsWith('#level=')) return;
   const code = link.slice(7);
   post = null;

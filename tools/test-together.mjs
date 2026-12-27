@@ -15,8 +15,8 @@ let failed = 0, landings = 0, exact = 0;
 const check = (name, ok, detail = '') => { if (!ok) { failed++; console.log(`  FAIL ${name} ${detail}`); } };
 /** As much of a game as this needs. */
 function game(level, friends = []) {
-  const g = Object.create(Game.prototype);
-  return Object.assign(g, { world: new World(level), prev: {}, tries: [], stage: { land() {}, rewind() {}, handle() {} }, audio: { events() {} }, net: { here: () => friends, now: () => 0, clock: () => null } });
+  const g = Object.create(Game.prototype); g.round = 0; g.on = {};
+  return Object.assign(g, { world: new World(level), prev: {}, tries: [], stage: { land() {}, rewind() {}, handle() {}, restart() {} }, audio: { events() {} }, net: { here: () => friends, left: () => [], finish() {}, now: () => 0, clock: () => null } });
 }
 
 const levels = [...LEVELS.map((L, i) => [L.id, getLevel(i), decodeInputs(PARS[L.id].demo)]), [`day ${dayOf()}`, getDaily(dayOf())[1], null]];
@@ -55,7 +55,7 @@ for (const [id, level, demo] of levels) {
     for (let x = l.w - 6.5; x < l.w; x++) for (let y = Math.max(0, l.exit.y - 4); y < l.exit.y + 5; y++) if (w.firm(x, y) && w.free(x, y + SMALL.hh + 0.02, SMALL.hw, SMALL.hh - 0.02)) { stand.push({ x, y }); break; }
     check(`${id} for ${l.party} has room to wait`, stand.length >= 3, `${stand.length}`);
     if (!stand.length) continue;
-    const at = stand.at(-1), pose = { place: l.place, party: l.party, x: 40, y: l.entry.y }, friend = { pose: () => pose };
+    const at = stand.at(-1), pose = { place: l.place, round: 0, party: l.party, x: 40, y: l.entry.y }, friend = { pose: () => pose };
     const g = game(l, [friend]), s = g.world.s;
     g.world.s.notes = (1 << l.notes.length) - 1;
     if (s.boss) s.boss.mode = 'free';
@@ -73,7 +73,7 @@ for (const [id, level, demo] of levels) {
     put(); walk(240);
     check(`${id} for ${l.party} goes on together`, s.won && g.holding === null, `${s.x} of ${l.w}`);
     // Alone again: the friend went to another level.
-    const h = game(l, []); h.world.s.notes = g.world.s.notes; h.world.waiting = true; h._wait();
+    const h = game(l, []); h.world.s.notes = g.world.s.notes; h.world.waiting = true; h._wait(); h.net.now = () => 1000; h._wait();
     check(`${id} waits for nobody who is gone`, !h.world.waiting && h.holding === null);
   }
 }
@@ -99,14 +99,14 @@ let races = 0, back = 0, slowest = 0;
 {
   let seed = 7;
   const r = () => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) / 16777216; };
-  const race = ({ start, lag, press, ids }) => {
+  const crew = ({ start, lag, ids }) => {
     let clock = 1000;
     const board = [], room = hash('room'), team = [];
     ids.forEach((id, k) => {
       const net = new Portals({ coats: 9, now: () => clock, random: r, office: { me: id, listen() {}, say: (word, what) => { for (const o of team) if (o.id !== id) board.push({ at: clock + lag * (0.7 + 0.6 * r()), to: o, word, from: id, what: JSON.parse(JSON.stringify(what)) }); } } });
       const g = game(getLevel(start[k]));
       const p = { id, net, g, moves: 0, wipe: null };
-      Object.assign(g, { net, kind: 'song', mode: 'play', index: start[k], holding: null, load(i) { g.index = i; g.world = new World(getLevel(i)); net.at(g.world.level.place); p.moves++; } });
+      Object.assign(g, { net, kind: 'song', mode: 'play', meta: LEVELS[start[k]], index: start[k], holding: null, held: null, team: 0, mates: [], finish: null, helped: false, slowed: false, load(i, mode, round = 0) { g.index = i; g.round = round; g.meta = LEVELS[i]; g.world = new World(getLevel(i)); net.at(g.world.level.place, round); p.moves++; } });
       p.desk = new PortalDesk({ game: g, save: { settings: { portals: true } }, audio: { portal() {} }, enter: (open) => { if (p.wipe) return false; p.wipe = { open, at: clock + 250 }; return true; } });
       p.desk.office = { up: true }; p.desk.sign = () => {};
       net.place = g.world.level.place; net._enter(room);
@@ -126,14 +126,18 @@ let races = 0, back = 0, slowest = 0;
         }
       }
     };
+    return { team, run, now: () => clock };
+  };
+  const race = ({ start, lag, press, ids }) => {
+    const { team, run, now } = crew({ start, lag, ids });
     // Something to lose, and somewhere to come back to.
     run(4000);
     for (const p of team) { const { s } = p.g.world; s.notes = 1; if (s.boss) s.boss.hits = 1; p.was = p.g.world; }
-    const offered = team.map((p) => p.desk.offer), t0 = clock, pressed = team.map(() => false);
+    const offered = team.map((p) => p.desk.offer), t0 = now(), pressed = team.map(() => false);
     let last = t0;
     const at = () => team.map((p) => p.net.place).join();
     let before = at();
-    run(6000, () => { team.forEach((p, k) => { if (!pressed[k] && clock - t0 >= press[k]) { pressed[k] = true; if (p.desk.offer === 'follow') p.desk.press(); } }); if (at() !== before) { before = at(); last = clock; } });
+    run(6000, () => { team.forEach((p, k) => { if (!pressed[k] && now() - t0 >= press[k]) { pressed[k] = true; if (p.desk.offer === 'follow') p.desk.press(); } }); if (at() !== before) { before = at(); last = now(); } });
     races++; slowest = Math.max(slowest, last - t0 - Math.max(...press));
     return { team, offered };
   };
@@ -155,11 +159,44 @@ let races = 0, back = 0, slowest = 0;
     const { team } = race({ start: [2, 2, 14], lag, press: [0, 0, 0], ids });
     check(`three, ${ids} at ${lag} ms`, team.every((p) => p.g.index === 2), team.map((p) => p.g.index).join());
   }
+  // Together from the start line to the way out: one time, the same for everybody.
+  for (const n of [2, 3, 4]) for (const lag of [20, 150, 400]) for (const how of ['fair', 'fair', 'late', 'helped']) {
+    const { team, run } = crew({ start: Array(n).fill(3), lag, ids: ['aa', 'bb', 'cc', 'dd'].slice(0, n) }), l = partyOf(getLevel(3), n), where = `${n} of them, ${lag} ms, ${how}`;
+    for (const p of team) { p.kept = {}; p.g.save = { recordTeam(id, k, time) { p.kept[`${id}/${k}`] = time; return { was: null, best: true }; } }; p.g.world = new World(l); p.g.world.tick = 0; }
+    const each = () => { for (const p of team) { p.g._wait(); p.g._team(); if (p.g.world.s.won) p.g.load(4); } };
+    run(1500, each);
+    if (how === 'late') for (const p of team) p.g.team = 0;
+    if (how === 'helped') team[0].g.helped = true;
+    // Everybody sets off; the clocks are a little apart, as they would be.
+    team.forEach((p, k) => { const { s } = p.g.world; Object.assign(s, { x: 40 + k, started: true, notes: (1 << l.notes.length) - 1 }); p.g.world.solved = 7; p.g.world.tick = 5000 + k * 9; });
+    run(300, each);
+    // One after the other to the way out, pushing.
+    team.forEach((p, k) => { p.push = false; p.due = k * 700; });
+    let gone = 0;
+    run(9000, () => { gone += 1000 / 60; for (const p of team) if (gone > p.due && p.g.index === 3) { const { s } = p.g.world; if (!p.push) { p.push = true; Object.assign(s, { x: l.w - 4, y: l.exit.y + 0.5, vx: 0, vy: 0 }); } p.g.world.shield = 2; p.g.world.step(2); p.g.world.step(2); } each(); });
+    check(`${where}: all through`, team.every((p) => p.g.index === 4), team.map((p) => `${p.g.index} ${p.g.world.s.x.toFixed(1)}`).join());
+    const times = team.map((p) => p.kept[`1-4/${n}`]);
+    if (how === 'fair') check(`${where}: one time for all`, times.every((x) => x > 41 && x === times[0]), times.join());
+    else check(`${where}: no time`, times.every((x) => x === undefined), times.join());
+  }
+
   // Three in three levels: at least two of them meet.
   for (let k = 0; k < 24; k++) {
     const ids = ['aa', 'bb', 'cc'].sort(() => r() - 0.5), { team } = race({ start: [1, 9, 17], lag: [30, 150, 500][k % 3], press: [r() * 300, r() * 300, r() * 300], ids }), n = new Set(team.map((p) => p.net.place)).size;
     check(`three apart, ${ids}`, n < 3, team.map((p) => p.g.index).join());
   }
+}
+
+// What an address may say about a room.
+{
+  const desk = new PortalDesk({ game: {}, save: {}, stage: {}, audio: {}, toast() {}, enter() {} }), id = '0123456789abcdef', now = Math.floor(Date.now() / 6e4);
+  check('a link is read', desk.read(`#join=${id}.7`)?.where === 7 && desk.read(`#join=${id}.7`).room === id && !!desk.read(`#join=${id}.7`).way && !desk.read(`#join=${id}.7`).again);
+  check('today’s song too', !!desk.read(`#join=${id}.${1000 + dayOf()}`).way);
+  check('a level nobody has', desk.read(`#join=${id}.999`).way === null);
+  check('our own address leads back', desk.read(`#back=${id}.7.${(now - 5).toString(36)}`)?.again === true);
+  check('but not the next day', desk.read(`#back=${id}.7.${(now - 1440).toString(36)}`) === null && desk.read(`#back=${id}.7`) === null);
+  for (const bad of ['', '#join=', `#join=${id}`, `#join=${id}.`, `#join=${id}.-1`, `#join=${id.slice(1)}.7`, `#join=${id}.7<b>`, `#join=${id}.123456`, '#back=x.1.1']) check(`nonsense is not: ${bad}`, desk.read(bad) === null);
+  clearInterval(desk.heart);
 }
 
 console.log(`everybody at once ${races} times, ${back} had to turn back, settled ${(slowest / 1000).toFixed(1)} s after the last press at the slowest`);

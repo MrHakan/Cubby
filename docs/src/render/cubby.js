@@ -67,6 +67,7 @@ export class CubbyView {
     this.ear += this.earV * dt;
     this.lookY = damp(this.lookY, clamp(s.vy * s.g * 0.006, -0.09, 0.09), 10, dt);
 
+    this.face = s.face;
     this.blink -= dt;
     if (this.blink < -0.11) this.blink = 1.4 + (Math.sin(this.step + this.idle * 3) + 1) * 1.8;
     this.idle += dt;

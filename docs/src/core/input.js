@@ -31,7 +31,9 @@ export class Input {
     this.onDevice = null;
     this.onAny = null;
     this.onPad = null;              // menu navigation from a gamepad
+    this.onStick = null;            // the right stick, flicked one of eight ways
     this._padWas = 0;
+    this._stick = false;
 
     addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -96,11 +98,13 @@ export class Input {
   /** Once per frame. */
   poll() {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    let bits = 0, menu = 0;
+    let bits = 0, menu = 0, far = 0, way = 0;
     for (const p of pads) {
       if (!p || !p.connected) continue;
       const b = (i) => p.buttons[i]?.pressed;
       const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
+      const f = Math.hypot(p.axes[2] || 0, p.axes[3] || 0);
+      if (f > far) { far = f; way = Math.atan2(p.axes[2] || 0, -(p.axes[3] || 0)); }
       if (ax < -0.35 || b(14)) bits |= IN.LEFT;
       if (ax > 0.35 || b(15)) bits |= IN.RIGHT;
       if (b(0) || b(1)) bits |= IN.JUMP;
@@ -114,6 +118,9 @@ export class Input {
       if (bits & IN.LEFT) menu |= 32;
       if (bits & IN.RIGHT) menu |= 64;
     }
+    // Once a flick. Back to the middle before the next.
+    if (far > 0.75 && !this._stick) { this._stick = true; this._use('pad'); this.onStick?.((Math.round(way / (Math.PI / 4)) + 8) % 8); }
+    else if (far < 0.35) this._stick = false;
     if (bits || menu) { this._use('pad'); if (menu & ~this._padWas) this.onAny?.(); }
     this.latch |= bits & ~this.padBits;
     this.padBits = bits;
