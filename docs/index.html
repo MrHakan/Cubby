@@ -49,6 +49,7 @@
   <nav class="cubes title">
     <button class="key go" data-do="play" data-icon="play" id="play" aria-label="Play"><small id="play-note"></small></button>
     <button class="key wide" data-do="today" data-icon="today" id="today" aria-label="Today's song"><small id="daily-note"></small></button>
+    <button class="key long" data-do="rope" data-icon="rope" aria-label="Tied together"></button>
     <button class="key" data-do="levels" data-icon="levels" aria-label="Levels"></button>
     <button class="key" data-do="workshop" data-icon="workshop" aria-label="Workshop"></button>
     <button class="key" data-do="extras" data-icon="extras" aria-label="Extras"></button>
@@ -63,6 +64,22 @@
   <div id="bands"></div>
 </section>
 
+<section id="s-rope" class="screen map" hidden>
+  <header><button class="key small" data-do="back" data-icon="back" aria-label="Back"></button><h2>Tied together</h2></header>
+  <div id="rope-band">
+    <div class="band">
+      <div>
+        <h3 id="rope-name" aria-live="polite"></h3>
+        <p id="rope-line"></p>
+        <p id="rope-times"></p>
+        <nav class="cubes low"><button class="key go" id="rope-go" data-do="tieup"></button></nav>
+        <p class="cap" aria-hidden="true"></p>
+      </div>
+      <div class="tiles" id="rope-tiles"></div>
+    </div>
+  </div>
+</section>
+
 <section id="s-pause" class="screen side" hidden>
   <h2 id="pause-name">Paused</h2>
   <p id="pause-line" class="strip" role="img" aria-label="The others play on. Nothing can hurt you here."></p>
@@ -70,6 +87,7 @@
     <button class="key go" data-do="resume" data-icon="play" aria-label="Resume"></button>
     <button class="key" data-do="restart" data-icon="again" aria-label="Restart level"></button>
     <button class="key" data-do="levels" data-icon="levels" aria-label="Levels" id="pause-levels"></button>
+    <button class="key" data-do="rope" data-icon="rope" aria-label="Tied together" id="pause-rope"></button>
     <button class="key" data-do="watch" data-icon="watch" aria-label="Watch every try" id="pause-watch"></button>
     <button class="key" data-do="workshop" data-icon="workshop" aria-label="Back to the workshop" id="pause-workshop"></button>
     <button class="key" data-do="invite" data-icon="invite" aria-label="Invite a friend" id="pause-invite"></button>
@@ -103,6 +121,7 @@
     <button class="key go" data-do="share" data-icon="share" aria-label="Share" id="done-share"></button>
     <button class="key" data-do="again" data-icon="again" aria-label="Play it again"></button>
     <button class="key" data-do="watch" data-icon="watch" aria-label="Watch every try" id="done-watch"></button>
+    <button class="key" data-do="rope" data-icon="rope" aria-label="Tied together" id="done-rope"></button>
     <button class="key" data-do="keep" data-icon="keep" aria-label="Keep a copy to change" id="done-keep"></button>
     <button class="key" data-do="workshop" data-icon="workshop" aria-label="Back to the workshop" id="done-workshop"></button>
     <button class="key" data-do="title" data-icon="home" aria-label="Quit to title"></button>

@@ -9,6 +9,7 @@ import { Audio } from './audio/audio.js';
 import { Game, friendOf, friendTime } from './game.js';
 import { LEVELS, WORLDS } from './levels/index.js';
 import { PARS } from './levels/pars.js';
+import { ROPES, ROPE_AT } from './levels/ropes.js';
 import { dateOf, dayOf, getDaily } from './levels/daily.js';
 import { unpack } from './levels/workshop.js';
 import { Scrapbook } from './core/stickers.js';
@@ -44,10 +45,10 @@ const workshop = new Workshop({ save, show, ui: (k) => audio.ui(k), play: (data,
 
 // ------------------------------------------------------------------ screens
 
-const SCREENS = ['title', 'levels', 'pause', 'invite', 'dare', 'clip', 'end', 'done', 'post', 'extras', 'outfits', 'scrapbook', 'band', 'workshop', 'editor', 'photo', 'settings'];
+const SCREENS = ['title', 'levels', 'rope', 'pause', 'invite', 'dare', 'clip', 'end', 'done', 'post', 'extras', 'outfits', 'scrapbook', 'band', 'workshop', 'editor', 'photo', 'settings'];
 /** What each screen needs doing as it opens, and as it closes. */
 const OPEN = {
-  title: fillTitle, levels: fillLevels, outfits: fillOutfits, settings() { disarm(); fillSettings(); }, pause: fillPause,
+  title: fillTitle, levels: fillLevels, rope: fillRope, outfits: fillOutfits, settings() { disarm(); fillSettings(); }, pause: fillPause,
   extras() { $('#sticker-count').textContent = stickerCount(save); }, scrapbook() { fillScrapbook(save); },
   band() { band.enter(); }, photo() { camera.enter(); }, workshop() { workshop.shelf(); },
   clip() { const v = $('#clip-video'); v.src = clip.url; v.currentTime = 0; v.play().catch(() => {}); }, end() { $('#end-dare').hidden = !boast(); },
@@ -74,7 +75,7 @@ function show(name, { back = false } = {}) {
   input.release();
   document.activeElement?.blur?.();
   OPEN[name]?.();
-  if (name) caption($(`#s-${name} .cubes .go:not([hidden]), #s-${name} .cubes .key:not([hidden]), #s-${name} nav .key`));
+  if (name) caption($(`#s-${name} .cubes .go:not([hidden]), #s-${name} .cubes .key:not([hidden]), #s-${name} nav .key:not([hidden])`));
   if (name && name !== 'title' && name !== 'editor') $(`#s-${name} .go, #s-${name} button:not(:disabled)`)?.focus({ focusVisible: false });
 }
 
@@ -132,7 +133,7 @@ function toast(text, ms = 3600) {
 /** What a level is called. A daily song's name is two words, each with its own translation. */
 const nameOf = (meta) => (meta.words ? meta.words.map((w) => t(w)).join(' ') : t(meta.title));
 const dateText = (day, opt = { day: 'numeric', month: 'long' }) => dateOf(day).toLocaleDateString(language(), { ...opt, timeZone: 'UTC' });
-const labelOf = (meta) => (meta.day ? dateText(meta.day, { day: 'numeric', month: 'short' }) : LEVELS.includes(meta) ? meta.id : '');
+const labelOf = (meta) => (meta.day ? dateText(meta.day, { day: 'numeric', month: 'short' }) : meta.rope ? String(meta.nthRope + 1) : LEVELS.includes(meta) ? meta.id : '');
 
 // -------------------------------------------------------------------- title
 
@@ -243,6 +244,45 @@ function fillLevels(still = false) {
   requestAnimationFrame(() => { const n = host.querySelector('[data-next]'); if (still) return; n?.focus({ preventScroll: true }); n?.scrollIntoView({ block: 'nearest' }); });
 }
 
+// ------------------------------------------------------------ tied together
+
+/** The level picked, and whether there is anybody to go there with. */
+let ropeAt = null;
+const company = () => !!game.net?.friends.size;
+const nextRope = () => { const i = ROPES.findIndex((L, k) => !save.rope(L.id) && save.ropeOpen(k, ROPES)); return i < 0 ? 0 : i; };
+
+function fillRope() {
+  ropeAt = game.roped && game.mode !== 'title' ? game.meta.nthRope : ropeAt ?? nextRope();
+  $('#rope-tiles').replaceChildren(...ROPES.map((L, i) => {
+    const can = save.ropeOpen(i, ROPES), rec = save.rope(L.id), b = BANDS[L.world];
+    const tile = el('button', { className: `tile${can ? ' open' : ''}${rec ? ' done' : ''}`, disabled: !can }, el('span', { className: 'name', textContent: can ? t(L.title) : '' }), el('span', { className: 'wrap' }, el('span', { className: 'cube' }, el('b', { textContent: i + 1 }))));
+    tile.style.setProperty('--top', b.top); tile.style.setProperty('--earth', b.earth);
+    tile.setAttribute('aria-label', can ? `${i + 1} ${t(L.title)}` : t('{level}, locked', { level: i + 1 }));
+    tile.onclick = () => {
+      ropeAt = i;
+      // With somebody to go with, there is nothing left to ask.
+      if (company()) { ACTIONS.tieup(); return; }
+      audio.ui('move'); pickRope(); $('#rope-go').focus();
+    };
+    return tile;
+  }));
+  const band = $('#rope-band .band');
+  SKIES[1].forEach((c, k) => band.style.setProperty(`--s${k}`, c));
+  pickRope();
+  requestAnimationFrame(() => $('#rope-go').focus({ focusVisible: false }));
+}
+
+function pickRope() {
+  const L = ROPES[ropeAt], go = $('#rope-go'), alone = !company();
+  [...$('#rope-tiles').children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === ropeAt)));
+  $('#rope-name').textContent = `${ropeAt + 1} ${t(L.title)}`;
+  $('#rope-line').textContent = t(alone ? 'A rope needs somebody at the other end. Ask a friend along: two to four of you fit' : 'Everybody is here. Off you go');
+  $('#rope-times').innerHTML = TEAMS.filter((n) => save.team(L.id, n) !== null).map((n) => `<span>${cubs(n)}${clock(save.team(L.id, n))}</span>`).join('');
+  go.innerHTML = glyph(alone ? 'invite' : 'play');
+  go.setAttribute('aria-label', t(alone ? 'Invite a friend' : 'Play'));
+  caption(go);
+}
+
 // ----------------------------------------------------------------- outfits
 
 function portrait(c) {
@@ -283,6 +323,7 @@ function fillPause() {
   // Only on the road, before the next level has begun: there is nothing there to lose.
   $('#pause-watch').hidden = !(kind === 'song' && game.last?.tries.length && game.last.index === game.index - 1 && !game.world.s.started && !game.run);
   $('#pause-levels').hidden = kind !== 'song';
+  $('#pause-rope').hidden = kind !== 'rope' && !company();
   $('#pause-workshop').hidden = kind !== 'made';
   $('#pause-line').hidden = !game.resting;
   $('#pause-dare').hidden = !boast();
@@ -406,7 +447,7 @@ function teamResult(id) {
 }
 
 /** What each thing that happens feels like: how hard, and for how long. */
-const FEEL = { die: [0.9, 180], slamland: [0.6, 90], bosshit: [1, 220], break: [0.8, 140], squash: [0.7, 90], toot: [0.7, 120], spring: [0.35, 60], leap: [0.4, 60], solved: [0.5, 160], wear: [0.5, 300], mist: [0.4, 90], uncurse: [1, 600], pop: [0.35, 50], walljump: [0.15, 30], bell: [0.2, 60], note: [0.3, 90] };
+const FEEL = { die: [0.9, 180], slamland: [0.6, 90], bosshit: [1, 220], break: [0.8, 140], squash: [0.7, 90], toot: [0.7, 120], spring: [0.35, 60], leap: [0.4, 60], taut: [0.2, 40], solved: [0.5, 160], wear: [0.5, 300], mist: [0.4, 90], uncurse: [1, 600], pop: [0.35, 50], walljump: [0.15, 30], bell: [0.2, 60], note: [0.3, 90] };
 game.on.events = (events, world) => {
   book.events(events, world);
   for (const e of events) {
@@ -542,17 +583,19 @@ function results(r) {
 function fillDone() {
   const r = done, day = r.meta.day, n = day ? save.streak(day) : 0, first = day && save.data.daily.log[day].first;
   $('#done-name').textContent = nameOf(r.meta);
-  const marks = el('div', { className: 'result' }, marksFor(r), ...(r.together && day ? [teamResult(`d${day}`)] : []));
+  const marks = el('div', { className: 'result' }, marksFor(r), ...(r.together && (day || r.kind === 'rope') ? [teamResult(day ? `d${day}` : r.meta.id)] : []));
   $('#done-marks').replaceChildren(marks);
   $('#done-line').textContent = {
     daily: () => [first != null && t('Your first finish today was {time}.', { time: clock(first) }), n > 1 && t('{n} days in a row.', { n }), t('There is a new song tomorrow.')].filter(Boolean).join(' '),
     made: () => t(r.helped ? 'Finish it without helping hands to share it.' : 'You finished it, so it’s fair. Now you can share it.'),
+    rope: () => t('That was the last of the rope. Now you know each other.'),
     post: () => t(r.time < r.meta.theirs ? 'You beat its maker’s {time}.' : 'Its maker took {time}.', { time: clock(r.meta.theirs) }),
   }[r.kind]();
-  $('#done-share').hidden = r.kind === 'made' && !workshop.draft?.proof;
+  $('#done-share').hidden = r.kind === 'rope' || (r.kind === 'made' && !workshop.draft?.proof);
   $('#done-watch').hidden = !game.last.tries.length;
   $('#done-keep').hidden = r.kind !== 'post';
   $('#done-workshop').hidden = r.kind !== 'made';
+  $('#done-rope').hidden = r.kind !== 'rope';
 }
 
 /** Words first, so that it reads as well as it looks. */
@@ -660,6 +703,12 @@ const ACTIONS = {
   today() { const day = dayOf(); enter(() => game.open(...getDaily(day), 'daily')); },
   play() { if (save.cleared >= LEVELS.length) show('levels'); else play(nextIndex()); },
   levels() { show('levels'); },
+  rope() { show('rope'); },
+  /** Into a level on the rope. Alone, that means calling somebody, and waiting for them where they will turn up. */
+  tieup() {
+    const alone = !company(), i = ropeAt;
+    enter(() => { game.loadRope(i); if (alone) portals.invite(language()); });
+  },
   outfits() { show('outfits'); },
   settings() { show('settings'); },
   extras() { show('extras'); },
@@ -683,7 +732,7 @@ const ACTIONS = {
   async snap() { if (await camera.snap()) { book.give('photo'); toast(t('Picture saved')); } },
   watch,
   share,
-  again() { const { meta, level, kind } = game.last; enter(() => game.open(meta, level, kind)); },
+  again() { const { meta, level, kind } = game.last; enter(() => (kind === 'rope' ? game.loadRope(meta.nthRope) : game.open(meta, level, kind))); },
   openpost() { if (post) enter(() => game.open(post.meta, post.level, 'post')); },
   keep() {
     if (!post) return;
@@ -857,6 +906,7 @@ function ring(k) {
     if (game.mode !== 'title') game.title(save.cleared > 0);
     $('#invite-name').textContent = t(!call ? 'That link didn’t work' : k.again ? 'Back to your friends?' : 'A friend is calling you');
     $('#invite-line').textContent = !call ? t('It leads to a level this game does not have. Ask for it again.')
+      : k.where >= ROPE_AT ? t('They are holding a rope in {level}, and the other end is yours.', { level: t(ROPES[k.where - ROPE_AT].title) })
       : k.where < LEVELS.length ? t('They are in {level}.', { level: `${LEVELS[k.where].id} ${t(LEVELS[k.where].title)}` }) : t('They are playing today’s song.');
     $('#invite-go').setAttribute('aria-label', t(k.again ? 'Go back' : 'Go to them'));
     $('#invite-go').hidden = !call;

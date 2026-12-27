@@ -472,6 +472,7 @@ export class Audio {
         case 'grow': this._blip(t, 420, 210, 0.09, 0.2, 'sine'); break;
         case 'bonk': this._wood(t, 300, 0.4, this.sfxGain); break;
         case 'bump': this._wood(t, 420, 0.14, this.sfxGain); break;
+        case 'taut': this._wood(t, 240, 0.2, this.sfxGain); this._blip(t, 150, 210, 0.12, 0.12, 'triangle'); break;
         case 'spring': this._blip(t, 170, e.hard ? 980 : 700, 0.2, 0.3, 'sine', 0.2); this._blip(t + 0.02, 340, e.hard ? 1900 : 1400, 0.16, 0.08, 'triangle'); break;
         case 'note':
           this.setProgress(e.count, e.total);

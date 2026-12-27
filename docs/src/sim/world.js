@@ -13,6 +13,7 @@
 
 import { T } from './level.js';
 import { bossAtHome, stepBoss, touchBoss } from './boss.js';
+import { DOZE, EASY, FASTEST, HEAVE, HOLD, LEGS, SACK, SLIP, STILL, SWING, TUG, tug } from './rope.js';
 
 export const DT = 1 / 120;
 
@@ -103,6 +104,10 @@ export class World {
     this.footing = { x: level.spawn.x, y: Math.floor(level.spawn.y) };   // the last firm ground we stood on
     this.on = new Uint8Array(level.channels.length);
     this.latched = 0; this.solved = 0;                // channels, and duets, that stay open
+    /** Ropes, to whoever is tied to us: { id, x, y, ax, ay, len }. And where to come back to: beside one of them. */
+    this.ropes = [];
+    this.refuge = null;
+    this._slack = 99;                                 // steps since one was last tight
     this.shield = 0;                                  // seconds in which nothing can hurt: the map is changing
     /** Talismans: which one we wear, since when by the level's clock, and what the others say they wear: { id, eye, at }. */
     this.wear = -1; this.wornAt = 0; this.claims = [];
@@ -158,6 +163,8 @@ export class World {
       boss: this.level.boss ? bossAtHome(this.level.boss, 0) : null,
       loose: [],               // notes knocked out of the boss, and where they landed
       chase: this.level.chase ? { on: false, x: this.level.chase.start ?? -8 } : null,
+      fresh: 0,                                 // on a rope, notes not yet brought back to firm ground
+      reel: 0, idle: 0,                         // rope climbed, and steps since a button was last touched
       started: false, dead: 0, won: false, deaths: 0,
     };
   }
@@ -555,7 +562,7 @@ export class World {
   }
 
   /** The notes we have, numbered so that every layout agrees. */
-  get found() { const { noteIds } = this.level; return noteIds ? noteIds.reduce((m, id, i) => (this.s.notes & (1 << i) ? m | (1 << id) : m), 0) : this.s.notes; }
+  get found() { const { noteIds } = this.level, notes = this.s.notes & ~this.s.fresh; return noteIds ? noteIds.reduce((m, id, i) => (notes & (1 << i) ? m | (1 << id) : m), 0) : notes; }
 
   /** Take up somebody else's clock, so that lifts and swaps are in step for both. */
   join(tick) {
@@ -741,16 +748,37 @@ export class World {
       return;
     }
 
+    // --- the rope
+    const tied = this.ropes.length ? tug(this, jump && s.vy * s.g < 7, ax, DT) : null;
+    if (tied) {
+      s.idle = input ? 0 : s.idle + 1;
+      // Heard once each time it goes tight, however much it bounces.
+      if (tied.taut) { if (!(this._slack < 24)) this.emit('taut', { x: s.x, y: s.y }); this._slack = 0; } else this._slack++;
+    }
+
     // --- run
     const wind = this._wind();
     let target = ax * b.run;
     if (s.slam) target *= 0.35;
+    if (tied) target *= tied.leash;
     if (!s.big) target += wind.x * 6.5;
     const over = Math.abs(s.vx) > b.run + 0.01 && s.vx * target > 0 && Math.abs(target) <= Math.abs(s.vx);
     let rate;
     if (over) rate = s.ground ? OVERSPEED_DRAG * 1.6 : OVERSPEED_DRAG;
     else if (target === 0) rate = s.ground ? BRAKE_GROUND : BRAKE_AIR;
     else rate = s.ground ? ACCEL_GROUND : ACCEL_AIR;
+    if (tied?.taut) {
+      // With feet on the ground it slows you down and turns you round, but never throws you.
+      if (Math.abs(s.vx) > 16) s.vx = approach(s.vx, Math.sign(s.vx) * 16, 400 * DT);
+      s.vx += (s.ground ? Math.max(-TUG, Math.min(TUG, tied.x)) * (tied.weight && ax * tied.x < 0 ? LEGS : 1) : tied.x) * DT;
+      if (tied.hang) {
+        // Nothing to push against but the rope.
+        if (Math.abs(s.vx) < FASTEST || s.vx * ax < 0) s.vx += ax * SWING * DT;
+        rate = 0.6; target = 0;
+        // And if that ends in somebody who is hanging too, it has to die down by itself.
+        if (tied.weight) s.vx -= s.vx * STILL * DT;
+      } else if (s.ground && ax === 0) rate = !s.big ? SLIP : tied.weight ? HOLD : s.idle > DOZE ? SACK : EASY;
+    }
     s.vx = approach(s.vx, target, rate * DT);
 
     // --- jump
@@ -779,7 +807,13 @@ export class World {
     let up = s.vy * s.g;
     if (s.cut && up > 0 && !jump) { up *= 0.46; s.cut = false; }
     if (up <= 0) s.cut = false;
-    if (s.slam) up = -SLAM;
+    if (tied?.taut) {
+      // A slam at the end of a rope is weight, and nothing more.
+      up += (tied.y * s.g - b.fall * (s.slam ? HEAVE : 1)) * DT;
+      if (s.slam && up > -0.5) s.slam = false;
+      up = Math.max(-SLAM, Math.min(20, up));
+      if (tied.scramble && this._scramble(b, tied.scramble)) { up = Math.max(up, 7); s.vx = approach(s.vx, tied.scramble * 4, 90 * DT); }
+    } else if (s.slam) up = -SLAM;
     else {
       let grav = up > 0 ? b.rise : b.fall;
       if (jump && Math.abs(up) < APEX) grav *= 0.55;
@@ -1055,6 +1089,7 @@ export class World {
     } else if (stand) s.key = -1;
     s.mover = stand ? stand.mover : -1;
     if (s.ground) {
+      s.fresh = 0;
       s.charge = true;
       s.slam = false;
       // Paper holds the light and gives way under the heavy.
@@ -1182,6 +1217,7 @@ export class World {
       if (!n || (n.at && this.tick < n.at)) continue;
       if (Math.abs(s.x - n.x) < b.hw + 0.42 && Math.abs(s.y - n.y) < b.hh + 0.5) {
         s.notes |= 1 << i;
+        if (L.data.rope) s.fresh |= 1 << i;
         this.emit('note', { x: n.x, y: n.y, index: i, count: this.notesTaken, total: L.notes.length });
         if (this.open) this.emit('open', { x: L.exit.x, y: L.exit.y });
         if (s.boss) this._keepProgress();
@@ -1332,11 +1368,40 @@ export class World {
 
   _respawn() {
     const deaths = this.s.deaths;
+    if (this.level.data.rope) { this._backOnTheRope(); return; }
     this.s = this._copy(this.checkpoint);
     this.s.deaths = deaths;
     this.s.started = true;                // the clock does not wait twice
     if (this.s.chase && this.s.chase.on) this.s.chase.x = this.s.x - (this.level.chase.lead ?? 9);
     this.emit('spawn', { x: this.s.x, y: this.s.y });
+  }
+
+  /** Is there a ledge right here, on that side, that somebody being pulled up could get over? */
+  _scramble(b, side) {
+    const { x, y } = this.s;
+    if (this.free(x + side * 0.12, y, b.hw, b.hh)) return false;
+    for (const up of [0.3, 0.65, 1]) if (this.free(x + side * 0.5, y + up, b.hw, b.hh)) return this.free(x, y + up, b.hw, b.hh);
+    return false;
+  }
+
+  /** Tied together, nothing is lost once somebody has stood on firm ground with it. Back beside a friend who is standing, or at the last bell. */
+  _backOnTheRope() {
+    const s = this.s, bell = this.level.bells[s.bell], home = bell ? { x: bell.x, y: bell.y - 0.5 } : { x: this.level.spawn.x, y: this.level.entry.y };
+    const at = [this.refuge, home].find((k) => k && this.free(k.x, k.y + SMALL.hh + 0.03, SMALL.hw, SMALL.hh)) || home;
+    const b = this.free(at.x, at.y + BIG.hh + 0.03, BIG.hw, BIG.hh) ? BIG : SMALL, fresh = this._fresh();
+    s.notes &= ~s.fresh; s.fresh = 0;
+    for (const k of [...CARRIED, 'g', 'mover', 'flipCool', 'ghostBeat', 'ghostCh', 'horn', 'rail', 'fly', 'reel', 'idle', 'dead']) s[k] = fresh[k];
+    Object.assign(s, { x: at.x, y: at.y + b.hh + 0.03, big: b === BIG, vy: at === home ? 0 : 6, started: true });
+    this.shield = Math.max(this.shield, 1.2);
+    this.emit('spawn', { x: s.x, y: s.y });
+  }
+
+  /** A bell somebody else has reached. */
+  hearBell(i) {
+    const s = this.s, c = this.level.bells[i];
+    if (!c || i <= s.bell) return;
+    s.bell = i;
+    this.emit('bell', { x: c.x, y: c.y, index: i });
   }
 }
 
