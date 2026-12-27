@@ -121,6 +121,8 @@ be switched in Settings.
 - **A scrapbook** of things worth trying once, **a band room** where you decide
   who plays, and **a camera**.
 - **It works offline** after the first visit, and installs to a home screen.
+- **Take it along.** Your whole progress fits in one link, or in a file. Opened on another
+  device it is added to what is there: the better time stays, and nothing is lost.
 - **The 2021 game**, all 59 levels of it, at
   [`/classic/`](https://mrhakan.github.io/Cubby/classic/).
 

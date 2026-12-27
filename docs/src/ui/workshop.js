@@ -7,8 +7,7 @@ import { drawLevel } from './draw.js';
 import { HIGH, build, fresh, pack, problem } from '../levels/workshop.js';
 import { WORLDS } from '../levels/index.js';
 import { clock } from '../core/save.js';
-
-const SHELF = 40;
+import { SHELF } from '../core/carry.js';
 
 export class Workshop {
   /** @param {{save, show:(name:string)=>void, play:(data:object, level:object)=>void, ui:(kind:string)=>void}} deps */

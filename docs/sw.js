@@ -1,6 +1,6 @@
 // Written by tools/offline.mjs. Keeps one whole copy of the game for when there
 // is no connection. With one, everything comes fresh from the network.
-const VERSION = 'cubby-7a4a74cff62d';
+const VERSION = 'cubby-2e1d068ca92f';
 const FILES = [
   './',
   'assets/favicon.svg',
@@ -17,6 +17,7 @@ const FILES = [
   'manifest.webmanifest',
   'src/audio/audio.js',
   'src/audio/songs.js',
+  'src/core/carry.js',
   'src/core/clip.js',
   'src/core/i18n.js',
   'src/core/input.js',

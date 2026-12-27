@@ -122,10 +122,9 @@ async function squeeze(bytes, Stream) {
   return all;
 }
 
-export async function pack(draft) {
-  const { title, world, a, b, rows, signs, proof } = draft;
-  return seal({ t: title, w: world, a, b, n: rows[0].length, r: rows.map((k) => k.trimEnd()), s: signs, f: proof.from, k: proof.keys });
-}
+/** A level and its maker's run, if there is one yet, with as little around them as possible. */
+export const folded = ({ title, world, a, b, rows, signs, proof }) => ({ t: title, w: world, a, b, n: rows[0].length, r: rows.map((k) => k.trimEnd()), s: signs, ...(proof ? { f: proof.from, k: proof.keys } : {}) });
+export const pack = (draft) => seal(folded(draft));
 
 /** Anything, as text that can stand in a link. */
 export async function seal(what) {
@@ -156,22 +155,25 @@ export function readRun(d) {
 const whole = (v, lo, hi) => { if (!Number.isInteger(v) || v < lo || v > hi) throw new Error('out of range'); return v; };
 const words = (v, most) => { if (typeof v !== 'string') throw new Error('not text'); return v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, most); };
 
-/** Read a link. Everything in it came from a stranger, so nothing is taken on trust. */
-export async function unpack(code) {
-  const d = await unseal(code);
+/** A level as it was packed, checked piece by piece: it came from a stranger, so nothing is taken on trust. */
+export function readDraft(d, id = '') {
   const n = whole(d.n, ...WIDE);
   if (!Array.isArray(d.r) || d.r.length !== HIGH) throw new Error('wrong height');
   const rows = d.r.map((row) => {
     if (typeof row !== 'string' || row.length > n || [...row].some((ch) => !ALLOWED.has(ch))) throw new Error('unknown piece');
     return row.padEnd(n, ' ');
   });
-  const proof = readRun(d);
-  const draft = {
-    id: '', title: words(d.t, 40), world: whole(d.w, 0, WORLDS.length - 1),
+  return {
+    id, title: words(d.t, 40), world: whole(d.w, 0, WORLDS.length - 1),
     a: whole(d.a, 1, HIGH - 5), b: whole(d.b, 1, HIGH - 5), rows,
-    signs: [0, 1, 2].map((i) => words(d.s?.[i] ?? '', 90)), proof,
+    signs: [0, 1, 2].map((i) => words(d.s?.[i] ?? '', 90)), proof: d.k === undefined ? null : readRun(d),
   };
-  if (problem(draft)) throw new Error('not finished');
+}
+
+/** Read a link. */
+export async function unpack(code) {
+  const draft = readDraft(await unseal(code));
+  if (!draft.proof || problem(draft)) throw new Error('not finished');
   const [data, level] = build(draft), time = proven(level, draft.proof);
   if (time == null) throw new Error('nobody has finished this');
   return { draft, data, level, time };

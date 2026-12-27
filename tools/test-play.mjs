@@ -189,5 +189,73 @@ check('drawings were built', built > 20, `only ${built}`);
   check('a dare fits in a message', longest < 1500, `${longest}`);
 }
 
+// --- everything taken along to another device, and back
+{
+  const { ROOM, SHELF, file, merge, readFile, readLink, wrap } = await import('../docs/src/core/carry.js');
+  const { ROPES } = await import('../docs/src/levels/ropes.js');
+  const empty = () => new Save().data, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const played = (seed) => {
+    const r = rand(seed), d = empty();
+    for (const L of LEVELS.slice(0, 5 + Math.floor(r() * 30))) d.levels[L.id] = { time: Math.round(23000 + r() * 60000) / 1000, grace: r() < 0.5, clean: r() < 0.5, run: null, ...(r() < 0.3 ? { friend: true } : {}) };
+    for (const L of LEVELS.slice(0, 12)) d.teams[L.id] = { 2: 30 + r() * 9 | 0, 3: 40 + r() * 9 | 0 };
+    d.teams.d4 = { 4: 61.5 };
+    for (const L of ROPES.slice(0, 3)) d.ropes[L.id] = { times: 1 + Math.floor(r() * 4), 2: 80 + (r() * 30 | 0) };
+    for (let day = 1; day < 90; day++) if (r() < 0.7) d.daily.log[day] = { first: 30 + (r() * 30 | 0), tries: 1 + Math.floor(r() * 5), best: 25 + (r() * 5 | 0), grace: r() < 0.2 };
+    d.runs.w1 = { time: 200 + (r() * 50 | 0), splits: [30, 70, 110, 150, 190] };
+    d.stickers.whale = 1.7e12 + (r() * 1e9 | 0); if (r() < 0.5) d.stickers.photo = 1.7e12;
+    d.tally = { deaths: Math.floor(r() * 90), heard: Math.floor(r() * 64), 'sign-open': 2 };
+    d.coat = 'honey'; d.settings.speed = 0.85; d.settings.lang = 'tr';
+    const m = fresh(1); m.title = `Ev ${seed} “ğ”`; m.rows[7] = `${' '.repeat(10 + seed % 9)}##*${' '.repeat(35)}`.slice(0, 48).padEnd(48); d.made.push(m);
+    return d;
+  };
+  const coats = ['blue', 'honey'];
+  for (let seed = 1; seed <= 12; seed++) {
+    const a = played(seed), b = played(seed + 100), was = JSON.stringify(b), { code, left } = await wrap(a), got = await readLink(code);
+    check(`save ${seed} fits in a link`, code.length <= ROOM && !left && !/[^\w-]/.test(code), `${code.length} ${left}`);
+    const onNew = merge(empty(), got, coats).data;
+    for (const k of ['levels', 'teams', 'ropes', 'runs', 'stickers', 'tally', 'daily', 'coat']) check(`save ${seed}: ${k} arrive whole`, same(onNew[k], a[k]), `${JSON.stringify(onNew[k]).slice(0, 200)} ${JSON.stringify(a[k]).slice(0, 200)}`);
+    check(`save ${seed}: a new game takes the habits, and keeps its language`, onNew.settings.speed === 0.85 && onNew.settings.lang === null);
+    check(`save ${seed}: levels of one's own`, onNew.made.length === 1 && same(onNew.made[0].rows, a.made[0].rows) && onNew.made[0].title === a.made[0].title && onNew.made[0].id === a.made[0].id);
+    const both = merge(b, got, coats).data, other = merge(a, await readLink((await wrap(b)).code), coats).data;
+    check(`save ${seed}: what was there is untouched`, JSON.stringify(b) === was);
+    for (const [id, v] of [...Object.entries(a.levels), ...Object.entries(b.levels)]) check(`save ${seed}: ${id} is never worse`, both.levels[id].time <= v.time && both.levels[id].grace >= v.grace && both.levels[id].clean >= v.clean);
+    check(`save ${seed}: it does not matter which way round`, same(Object.entries(both.levels).map(([k, v]) => [k, v.time, v.grace, v.clean]).sort(), Object.entries(other.levels).map(([k, v]) => [k, v.time, v.grace, v.clean]).sort()) && same(both.stickers.whale, other.stickers.whale) && both.tally.heard === other.tally.heard && both.made.length === 2 && other.made.length === 2);
+    check(`save ${seed}: with a game of its own, its habits stay`, both.settings.speed === b.settings.speed && both.coat === b.coat);
+    const twice = merge(both, got, coats);
+    check(`save ${seed}: a second time changes nothing`, same(twice.data, both) && !Object.values(twice.news).some(Boolean), JSON.stringify(twice.news));
+  }
+  // With the runs behind the times: they arrive if there is room, and a run has to be what it says.
+  const big = played(3); big.levels = {};
+  const g = game();
+  for (const L of LEVELS) { g.load(L.index); feed(g, decodeInputs(PARS[L.id].demo)); big.levels[L.id] = { ...g.save.data.levels[L.id] }; }
+  check('every level has its run', Object.values(big.levels).every((l) => l.run?.keys && l.time), Object.entries(big.levels).filter(([, l]) => !l.run).map(([k]) => k).join());
+  const { code, left } = await wrap(big), light = await readLink(code), full = readFile(file(big));
+  check('ghosts stay behind when there is no room', code.length <= ROOM && left === 'ghosts' && Object.values(light.levels).every((l) => l.time && !l.run), `${code.length} ${left}`);
+  check('a file takes all of them', LEVELS.every((L) => full.levels[L.id].run?.keys === big.levels[L.id].run.keys && full.levels[L.id].time === big.levels[L.id].time));
+  const lie = JSON.parse(file(big)); lie.l['1-1'].t = 4; lie.l['1-2'].k = '01'; delete lie.l['1-3'].k; lie.l['1-3'].t = 0.01; lie.l['9-9'] = { t: 5 }; lie.l.constructor = { t: 5 };
+  const told = readFile(JSON.stringify(lie));
+  check('a time is what its run says', told.levels['1-1'].time === big.levels['1-1'].time && told.levels['1-2'].run === null && told.levels['1-3'].time === null && !Object.hasOwn(told.levels, '9-9') && !Object.hasOwn(told.levels, 'constructor'));
+  const lots = played(5); lots.made = Array.from({ length: SHELF }, (_, i) => { const m = fresh(i % 6), r = rand(i + 5); m.rows = m.rows.map((k) => [...k].map((c) => (r() < 0.3 ? '#^=_XO'[Math.floor(r() * 6)] : c)).join('')); return m; });
+  const tight = await wrap(lots);
+  check('and your own levels, last of all', tight.left === 'made' && tight.code.length <= ROOM && !(await readLink(tight.code)).made.length, `${tight.left} ${tight.code.length}`);
+  const over = merge(played(6), readFile(file(lots)), coats);
+  check('a workshop is never fuller than full', over.data.made.length === SHELF && over.news.full === 1 && over.news.made === SHELF - 1);
+  // Strangers.
+  for (const bad of ['', '1', '0e30', '1abc', code.slice(0, 900), `0${'A'.repeat(300000)}`]) check(`a broken link is refused: ${bad.slice(0, 8)}`, await readLink(bad).then(() => false, () => true));
+  const r = rand(77), junk = () => [null, -1, 1e99, NaN, 'x', [], {}, true, '__proto__', { t: {} }, [1, 2]][Math.floor(r() * 11)];
+  const worst = JSON.parse(file(played(9)));
+  for (let i = 0; i < 400; i++) {
+    const d = structuredClone(worst);
+    for (let n = 0; n < 6; n++) { const k = Object.keys(d)[Math.floor(r() * Object.keys(d).length)]; if (k === 'cubby') continue; if (r() < 0.4 || !d[k] || typeof d[k] !== 'object') d[k] = junk(); else { const ks = Object.keys(d[k]); d[k][ks[Math.floor(r() * ks.length)] ?? 'x'] = junk(); } }
+    let ok = true, why = '';
+    try {
+      const { data } = merge(played(10), readFile(JSON.stringify(d)), coats);
+      const nums = [...Object.values(data.levels).map((l) => l.time), ...Object.values(data.teams).flatMap((k) => Object.values(k)), ...Object.values(data.tally), ...Object.values(data.stickers)];
+      ok = nums.every((v) => v === null || Number.isFinite(v)) && data.made.every((m) => m.rows.length === HIGH && typeof m.title === 'string') && Object.keys(data.daily.log).every((k) => /^\d+$/.test(k));
+    } catch (e) { ok = false; why = e.stack; }
+    if (!ok) { check(`junk ${i} does no harm`, false, why); break; }
+  }
+}
+
 console.log(failed ? `${failed} failures` : `all good: ${rescues} rescues, ${watched} replays of every try, ${built} drawings built, links hold`);
 process.exit(failed ? 1 : 0);
