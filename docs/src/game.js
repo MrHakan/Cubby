@@ -60,6 +60,8 @@ export class Game {
     this.team = 0;                  // how many have been in this run from the start line on, if it is more than one
     this.mates = [];                // and the others
     this.finish = null;             // a team time that still needs everybody's word
+    this.dare = null;               // somebody's run to beat: { index, run, time, coat }
+    this.proud = null;              // our own last run that could be sent as one: { index, run, time }
     this.first = null;              // where the road out of the title goes
     this._last = 0;
     this._slow = 0; this._fast = 0;
@@ -157,6 +159,11 @@ export class Game {
   _rival() {
     const want = this.save.settings.ghost, g = new World(this.world.level);
     g.silent = true;
+    // Somebody who asks for a race gets one, whatever the settings say.
+    if (this.kind === 'song' && this.dare?.index === this.index) {
+      g.arrive(this.dare.run.from);
+      return { world: g, run: decodeInputs(this.dare.run.keys), at: 0, pace: 1, due: 0, who: -3, coat: this.dare.coat };
+    }
     if (this.kind === 'song' && want === 'friend' && PARS[this.meta.id]) {
       const run = decodeInputs(PARS[this.meta.id].demo);
       let at = 0;
@@ -254,6 +261,14 @@ export class Game {
     this.stage.restart(this.world);
     this.audio.song(this.meta, this.world);
     this.on.level?.(this);
+  }
+
+  /** The run we could dare somebody with from here: the one just finished, on the road out of it, or the best in this level. */
+  get boast() {
+    if (this.kind !== 'song' || this.net?.friends.size) return null;
+    if (this.proud && this.proud.index === this.index - 1 && !this.world.s.started) return this.proud;
+    const best = this.save.level(this.meta.id);
+    return best?.run?.keys && best.run.keys.length < 9000 ? { index: this.index, run: best.run, time: best.time } : null;
   }
 
   /** Whether a portal could be opened here and now. It stands on the last firm ground there was. */
@@ -510,7 +525,7 @@ export class Game {
     return {
       x: s.x, y: s.y, big: s.big, ground: s.ground || s.rail >= 0, slam: s.slam, dead: s.dead > 0, g: s.g, face: s.face, hidden: s.horn >= 0, started: s.started && !s.won,
       ride: m ? s.mover : -1, rx: m ? m.x : 0, ry: m ? m.y : 0, tick: w.tick, notes: w.found, doors: s.doors,
-      where: this.where, party: w.level.party, solved: w.solved, latched: w.latched & 65535, boss: s.boss ? s.boss.hits : 0, resting: this.mode === 'paused',
+      where: this.where, party: w.level.party, solved: w.solved, latched: w.latched & 65535, boss: s.boss ? s.boss.hits : 0, resting: this.mode === 'paused', line: this.net.office.line?.ms,
       // Whoever is away has no say in where the boss is, or the Hush.
       view: s.boss && s.dead <= 0 && this.mode !== 'paused' ? bossView(s.boss) : null,
       hush: s.chase?.on && s.dead <= 0 && this.mode !== 'paused' ? s.chase.x : null,
@@ -678,6 +693,12 @@ export class Game {
     else if (this.kind === 'song') {
       out.news = this.save.record(L.id, { ...facts, friend: !this.assisted && time <= friendTime(L.id) });
       if (this.run) out.run_ = this._split(time);
+      this.proud = !this.assisted && run && run.keys.length < 9000 ? { index: this.index, run, time } : null;
+      if (this.dare?.index === this.index && !this.together) {
+        const won = !this.assisted && time < this.dare.time;
+        out.dare = { time: this.dare.time, won };
+        if (won) this.dare = null;
+      }
     }
     return out;
   }

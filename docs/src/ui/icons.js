@@ -28,6 +28,9 @@ const PATHS = {
   done: 'M13 2.6l2.2 2.2-8.6 8.8L.8 7.9 3 5.7l3.6 3.5z',
   longer: 'M.4 8l4.4-4.2v2.9h6.4V3.8L15.6 8l-4.4 4.2V9.3H4.8v2.9z',
   shorter: 'M.6 6.7h2.6V3.8L7.4 8l-4.2 4.2V9.3H.6zM15.4 6.7h-2.6V3.8L8.6 8l4.2 4.2V9.3h2.6z',
+  dare: 'M.6 1.4h9.2v2.2H2.8v6.2H.6zM5 5.2h10.4v9.4H5zM7.4 8.4v2.8h1.7V8.4zM11.3 8.4v2.8H13V8.4z',
+  clip: 'M.6 3.4h10.2v9.2H.6zM12 6.7l3.6-2.5v7.6L12 9.3z',
+  close: 'M3.6 1.6L8 6l4.4-4.4 2 2L10 8l4.4 4.4-2 2L8 10l-4.4 4.4-2-2L6 8 1.6 3.6z',
   portal: 'M2.6.6h10.8v14.8H2.6zM4.8 2.8v10.4h6.4V2.8zM6.2 4.6h3.6v6.8H6.2z',
   link: 'M.6 4.6h6.2v2.2H2.9v2.4h3.9v2.2H.6zM9.2 4.6h6.2v6.8H9.2V9.2h3.9V6.8H9.2zM4.9 7h6.2v2H4.9z',
   wait: 'M2.8.8h10.4v2.7L9.6 8l3.6 4.5v2.7H2.8v-2.7L6.4 8 2.8 3.5zM5.6 12.9h4.8L8 10.2z',
@@ -47,10 +50,13 @@ const PATHS = {
 
 /** @param {string} name one of the above @returns {string} */
 export const glyph = (name) => `<svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="${PATHS[name]}"/></svg>`;
-export const GLYPHS = Object.keys(PATHS);
+export const outline = (name) => PATHS[name];
 
 /** `n` friends in a row, in their own colours if we know them. */
 export const cubs = (n, colours = []) => Array.from({ length: n }, (_, i) => `<i class="cubling"${colours[i] ? ` style="--c:${colours[i]}"` : ''}>${glyph('cub')}</i>`).join('');
+
+/** How good somebody's line is: three blocks, so many of them lit. */
+export const bars = (q) => `<span class="bars" data-q="${q}"><i></i><i></i><i></i></span>`;
 
 /** Put the signs on every button in the page that asks for one. */
 export function sign(root = document) {

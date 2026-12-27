@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Can you beat this?</title>
+<meta name="description" content="Your friend has run it, and their ghost is waiting. Tap and race.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1a1430">
+<meta property="og:site_name" content="Cubby">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_US">
+<meta property="og:url" content="https://mrhakan.github.io/Cubby/beat/">
+<meta property="og:title" content="Can you beat this?">
+<meta property="og:description" content="Your friend has run it, and their ghost is waiting. Tap and race.">
+<meta property="og:image" content="https://mrhakan.github.io/Cubby/assets/dare-en.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A cub shaped like a cube, running with a ghost made of a frame behind it">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<style>html { background: #1a1430; color: #fff; font: 700 1.2rem system-ui, sans-serif; } body { min-height: 90vh; display: grid; place-items: center; } a { color: #ffc21a; }</style>
+<script>
+// The run is after the #, which only ever gets as far as this page.
+var run = location.hash.slice(1);
+location.replace('../' + location.search + (run ? '#dare=' + run : ''));
+</script>
+</head>
+<body><a href="../">Go to Cubby</a></body>
+</html>

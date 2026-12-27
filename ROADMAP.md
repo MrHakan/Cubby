@@ -158,6 +158,9 @@ and no list of rooms: the level you are in is the room.
 - **A menu stops nobody else.** The world goes on behind it, nothing can hurt whoever
   has it open, and they have no say over where the boss or the Hush is. After a
   minute and a half the others go on without them.
+- **Everybody measures their own line**, by how long a relay takes to say it has a
+  message, and tells the others. So it is clear whose connection it is when
+  something stutters. The pause menu has the numbers.
 - **Shared runs set times of their own**, for two, three and four. The same people
   have to be there from the start line to the way out, and everybody's game has to
   say so. The time is the longest any of them counted.

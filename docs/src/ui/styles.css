@@ -137,6 +137,7 @@ kbd {
 .result li { display: flex; align-items: center; gap: 0.5em; font-weight: 500; white-space: nowrap; }
 .result b { font-weight: 700; } .result b:empty { display: none; }
 .result small { font-weight: 500; display: inline-flex; align-items: center; gap: 0.25em; opacity: 0.85; }
+.result .won { color: #7dffb0; } .result .lost { color: #ff9fb8; }
 .result .bit { display: flex; align-items: center; gap: 0.45em; font-weight: 700; }
 .result .bit .glyph, .result small .glyph { overflow: visible; stroke: var(--ink); stroke-width: 2.2; paint-order: stroke fill; }
 .side .result .glyph { stroke: none; }
@@ -162,7 +163,8 @@ kbd {
 #split { position: absolute; right: calc(max(1.1em, env(safe-area-inset-right)) + 3.1em); top: calc(max(1em, env(safe-area-inset-top)) + 1.75em); font-weight: 700; color: #fff; -webkit-text-stroke: 0.28em rgb(26 20 48 / 0.75); paint-order: stroke fill; }
 #split.up { color: #7dffb0; } #split.down { color: #ff9fb8; }
 .chip { position: absolute; right: max(1.1em, env(safe-area-inset-right)); top: max(1em, env(safe-area-inset-top)); width: 2.3em; height: 2.3em; border: 0; border-radius: 0.5em; background: rgb(26 20 48 / 0.42); pointer-events: auto; cursor: pointer; display: grid; place-items: center; }
-.chip svg { width: 45%; fill: #fff; }
+.chip svg { width: 45%; height: auto; fill: #fff; }
+#clip .glyph { width: 56%; }
 .chip:hover { background: var(--ink); }
 
 #card { position: fixed; left: max(1.1em, env(safe-area-inset-left)); bottom: max(1.4em, env(safe-area-inset-bottom)); color: #fff; font-weight: 900; font-size: clamp(1.9em, 5vw, 3.4em); line-height: 1; letter-spacing: -0.02em; -webkit-text-stroke: 0.2em var(--ink); paint-order: stroke fill; animation: card 2.7s both; pointer-events: none; }
@@ -179,10 +181,10 @@ kbd {
 
 /* What can be done about a portal. */
 #company { position: fixed; left: 50%; top: calc(max(1em, env(safe-area-inset-top)) + 2.7em); translate: -50% 0; width: max-content; max-width: 94vw; display: flex; align-items: stretch; gap: 0.5em; }
-#portal, #invite { display: flex; align-items: center; gap: 0.7em; border: 0; border-radius: 0.55em; padding: 0.5em 0.9em 0.55em; background: rgb(26 20 48 / 0.78); color: #fff; font-weight: 700; font-size: 0.95em; text-align: left; cursor: pointer; animation: toast 260ms cubic-bezier(.2, 1.4, .4, 1); }
+#portal, #invite, #dare { display: flex; align-items: center; gap: 0.7em; border: 0; border-radius: 0.55em; padding: 0.5em 0.9em 0.55em; background: rgb(26 20 48 / 0.78); color: #fff; font-weight: 700; font-size: 0.95em; text-align: left; cursor: pointer; animation: toast 260ms cubic-bezier(.2, 1.4, .4, 1); }
 #portal.through, #portal.follow, #portal.anew, #portal.leave { background: var(--note); color: var(--ink); box-shadow: 0 0.28em 0 var(--note-lip); }
 #portal:disabled { cursor: default; pointer-events: none; }
-#portal .glyph, #invite .glyph { width: 1.4em; height: 1.4em; }
+#portal .glyph, #invite .glyph, #dare .glyph { width: 1.4em; height: 1.4em; }
 #portal-icon { display: flex; align-items: center; gap: 0.4em; }
 #portal-icon:empty { display: none; }
 #portal-icon b { font-weight: 900; }
@@ -193,18 +195,45 @@ kbd {
 .dots i { width: 0.32em; height: 0.32em; border-radius: 0.08em; background: currentColor; animation: dots 1.2s infinite; }
 .dots i:nth-child(2) { animation-delay: 160ms; } .dots i:nth-child(3) { animation-delay: 320ms; }
 @keyframes dots { 0%, 60%, 100% { opacity: 0.25; } 25% { opacity: 1; } }
-#invite:hover { background: var(--ink); }
-#portal[hidden], #invite[hidden] { display: none; }
+#invite:hover, #dare:hover { background: var(--ink); }
+/* You have just beaten somebody. Your turn to dare them. */
+#dare.hot { background: var(--note); color: var(--ink); box-shadow: 0 0.28em 0 var(--note-lip); }
+#portal[hidden], #invite[hidden], #dare[hidden] { display: none; }
 #portal kbd:empty { display: none; }
 #portal-who { display: flex; gap: 0.35em; }
 #portal-who:empty { display: none; }
 #portal-who i { width: 1.15em; height: 1.15em; border-radius: 0.3em; background: var(--c); box-shadow: inset 0 0.2em 0 rgb(255 255 255 / 0.4); }
 #portal-who i.far { opacity: 0.35; }
+#portal-who { align-items: center; }
+/* How good a line is. Quiet while there is nothing to say about it. */
+.bars { display: inline-flex; align-items: flex-end; gap: 0.12em; height: 0.95em; margin: 0 0.15em 0 -0.05em; }
+.bars > i, #portal-who .bars > i { width: 0.24em; height: 0.36em; border-radius: 0.06em; background: currentColor; box-shadow: none; opacity: 0.22; }
+.bars > i:nth-child(2), #portal-who .bars > i:nth-child(2) { height: 0.64em; }
+.bars > i:nth-child(3), #portal-who .bars > i:nth-child(3) { height: 0.95em; }
+.bars[data-q='3'] > i, #portal-who .bars[data-q='3'] > i { opacity: 0.65; }
+.bars[data-q='2'] > i:not(:last-child), #portal-who .bars[data-q='2'] > i:not(:last-child) { opacity: 1; background: var(--note); }
+.bars[data-q='1'] > i:first-child, #portal-who .bars[data-q='1'] > i:first-child { opacity: 1; background: #ff5a6e; }
+.bars[data-q='0'] > i, #portal-who .bars[data-q='0'] > i { background: #ff5a6e; animation: dots 1.2s infinite; }
+.strip .who { display: flex; align-items: center; gap: 0.35em; margin-right: 0.5em; font-size: 0.85em; font-weight: 700; }
+.strip .who small { font-weight: 700; opacity: 0.8; min-width: 2.6em; }
+
+#clip { top: calc(max(1em, env(safe-area-inset-top)) + 2.8em); }
+#clip.hot { background: var(--note); }
+#clip.hot .glyph { fill: var(--ink); }
+#clipcard { position: fixed; left: max(1.1em, env(safe-area-inset-left)); bottom: max(1.2em, env(safe-area-inset-bottom)); z-index: 3; padding: 0; border: 0.28em solid #fff; border-radius: 0.8em; background: var(--ink); box-shadow: 0 0.3em 0 var(--lip), 0 0.8em 1.6em rgb(26 20 48 / 0.4); cursor: pointer; overflow: hidden; animation: toast 260ms cubic-bezier(.2, 1.4, .4, 1); }
+#clipcard video { display: block; max-width: 11em; max-height: 9em; }
+#clipcard kbd { position: absolute; right: 0.3em; bottom: 0.4em; }
+body.touch #clipcard { bottom: auto; top: calc(max(1em, env(safe-area-inset-top)) + 3.4em); }
+body.touch #clipcard kbd { display: none; }
+#clip-video { max-width: min(38em, 100%); max-height: 56vh; align-self: flex-start; border-radius: 0.9em; background: #000; box-shadow: 0 0.8em 2em rgb(0 0 0 / 0.4); }
+.cubes.low { grid-template-rows: 4.5em; }
+.cubes.low .go { grid-row: span 1; border-radius: 0.95em; }
+.cubes.low .go .glyph { width: 2.2em; height: 2.2em; }
 
 /* Pictures instead of words. */
 #signs { transition: opacity 180ms; }
 #signs.aside { opacity: 0.12; }
-#emotes { position: fixed; right: max(1.1em, env(safe-area-inset-right)); top: calc(max(1em, env(safe-area-inset-top)) + 2.8em); display: grid; justify-items: end; gap: 0.5em; z-index: 2; }
+#emotes { position: fixed; right: max(1.1em, env(safe-area-inset-right)); top: calc(max(1em, env(safe-area-inset-top)) + 5.6em); display: grid; justify-items: end; gap: 0.5em; z-index: 2; }
 #emotes[hidden], #emotes-all[hidden] { display: none; }
 #emotes button { width: 2.3em; height: 2.3em; padding: 0; border: 0; border-radius: 0.5em; background: rgb(26 20 48 / 0.42); display: grid; place-items: center; cursor: pointer; position: relative; }
 #emotes button:hover, #emotes button:focus-visible { background: var(--ink); }

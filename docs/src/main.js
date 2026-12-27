@@ -13,7 +13,9 @@ import { dateOf, dayOf, getDaily } from './levels/daily.js';
 import { unpack } from './levels/workshop.js';
 import { Scrapbook } from './core/stickers.js';
 import { $, el, hand, home, ICON } from './ui/dom.js';
-import { cubs, glyph, sign } from './ui/icons.js';
+import { bars, cubs, glyph, outline, sign } from './ui/icons.js';
+import { Clips, handFile } from './core/clip.js';
+import { packDare, unpackDare } from './levels/dare.js';
 import { SKIES } from './ui/draw.js';
 import { Workshop } from './ui/workshop.js';
 import { PortalDesk } from './ui/portal.js';
@@ -42,14 +44,15 @@ const workshop = new Workshop({ save, show, ui: (k) => audio.ui(k), play: (data,
 
 // ------------------------------------------------------------------ screens
 
-const SCREENS = ['title', 'levels', 'pause', 'invite', 'end', 'done', 'post', 'extras', 'outfits', 'scrapbook', 'band', 'workshop', 'editor', 'photo', 'settings'];
+const SCREENS = ['title', 'levels', 'pause', 'invite', 'dare', 'clip', 'end', 'done', 'post', 'extras', 'outfits', 'scrapbook', 'band', 'workshop', 'editor', 'photo', 'settings'];
 /** What each screen needs doing as it opens, and as it closes. */
 const OPEN = {
   title: fillTitle, levels: fillLevels, outfits: fillOutfits, settings() { disarm(); fillSettings(); }, pause: fillPause,
   extras() { $('#sticker-count').textContent = stickerCount(save); }, scrapbook() { fillScrapbook(save); },
   band() { band.enter(); }, photo() { camera.enter(); }, workshop() { workshop.shelf(); },
+  clip() { const v = $('#clip-video'); v.src = clip.url; v.currentTime = 0; v.play().catch(() => {}); }, end() { $('#end-dare').hidden = !boast(); },
 };
-const CLOSE = { band() { band.leave(); }, photo() { camera.leave(); } };
+const CLOSE = { clip() { $('#clip-video').pause(); }, band() { band.leave(); }, photo() { camera.leave(); } };
 let screen = null;
 const trail = [];              // where Back goes
 
@@ -282,9 +285,17 @@ function fillPause() {
   $('#pause-levels').hidden = kind !== 'song';
   $('#pause-workshop').hidden = kind !== 'made';
   $('#pause-line').hidden = !game.resting;
-  if (game.resting) { const all = game.net.here(); $('#pause-line').innerHTML = `${cubs(all.length, all.map((f) => stage.coatOf(f).body))}${glyph('play')}${glyph('shield')}`; }
+  $('#pause-dare').hidden = !boast();
+  if (game.resting) fillLines();
   $('#pause-part').hidden = !portals.tied;
   $('#pause-invite').hidden = !portals.canInvite;
+}
+
+/** Who is here and how their line is, ours first. Behind it: they play on, and nothing can hurt us. */
+let linesAt = 0;
+function fillLines() {
+  linesAt = performance.now();
+  $('#pause-line').innerHTML = `${portals.lines().map((l) => `<span class="who">${cubs(1, [l.colour])}${bars(l.q)}<small>${l.ms === null ? '' : `${l.ms} ms`}</small></span>`).join('')}${glyph('play')}${glyph('shield')}`;
 }
 
 const calmDefault = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -302,7 +313,7 @@ function applySettings() {
 function fillSettings() {
   const f = $('#options'), s = save.settings;
   f.lang.value = language(); f.music.value = s.music; f.sfx.value = s.sfx; f.speed.value = String(s.speed);
-  f.ghost.value = s.ghost; f.rumble.checked = s.rumble; f.portals.checked = s.portals; f.shells.checked = s.shells; f.safe.checked = s.safe; f.shake.checked = s.shake; f.calm.checked = s.calm ?? calmDefault; f.high.checked = s.high === true;
+  f.ghost.value = s.ghost; f.rumble.checked = s.rumble; f.portals.checked = s.portals; f.clips.checked = s.clips; f.shells.checked = s.shells; f.safe.checked = s.safe; f.shake.checked = s.shake; f.calm.checked = s.calm ?? calmDefault; f.high.checked = s.high === true;
 }
 $('#options').addEventListener('input', (e) => {
   const { name, type, checked, value } = e.target;
@@ -312,6 +323,7 @@ $('#options').addEventListener('input', (e) => {
   if (name === 'sfx') audio.ui('move');
   if (name === 'rumble') input.rumble(0.8, 120);
   if (name === 'portals') portals.wake();
+  if (name === 'clips') clips.on = save.settings.clips;
 });
 $('#options').addEventListener('submit', (e) => e.preventDefault());
 
@@ -408,6 +420,11 @@ game.on.frame = () => {
   const at = performance.now(), dt = Math.min(0.1, (at - seenAt) / 1000);
   seenAt = at;
   portals.frame(dt);
+  if (renderer.scale < 0.8 && !clips.force) clips.tired = true;       // the game comes first
+  clips.frame(dt, screen === null && ['play', 'won', 'replay'].includes(game.mode));
+  if ($('#clip').hidden === clips.can) $('#clip').hidden = !clips.can;
+  offerDare();
+  if (screen === 'pause' && game.resting && at - linesAt > 1000) fillLines();
   if (game.jam) { band.frame(); return; }
   if (screen === 'title') {
     // Run off the end of the name and the menu lets you go.
@@ -428,6 +445,8 @@ game.on.through = (g, r) => {
   if (!r) { show(null); return; }
   book.finished(r, {});
   split(r.run_);
+  won = !!r.dare?.won;
+  if (r.dare) toast(won ? t('You beat them by {n} s. Your turn to dare them', { n: (r.dare.time - r.time).toFixed(2) }) : t(r.assisted ? 'Helping hands don’t count in a race' : 'So close: they are {n} s ahead', { n: (r.time - r.dare.time).toFixed(2) }), 5200);
   // How it went, hung over the road to be read on the way past.
   stage.post(12.5, game.world.level.entry.y + 4.5, results(r));
 };
@@ -490,6 +509,11 @@ function bit(icon, text, said) {
 
 function results(r) {
   const lines = [], k = r.run_;
+  if (r.dare) {
+    const n = (r.time - r.dare.time).toFixed(2), p = bit('dare', r.dare.won ? `−${Math.abs(n).toFixed(2)}` : r.assisted ? clock(r.dare.time) : `+${n}`, t(r.dare.won ? 'You beat them' : 'They are still ahead'));
+    p.classList.add(r.dare.won ? 'won' : 'lost');
+    lines.push(p);
+  }
   if (r.together) lines.push(teamResult(r.meta.id));
   else if (r.assisted) lines.push(bit('hands', '', t('Played with a helping hand, so the time isn’t kept')));
   else if (r.news.best && r.news.was != null) { const n = (r.news.was - r.time).toFixed(2); lines.push(bit('go', `−${n}`, t('{n} s faster than your best', { n }))); }
@@ -544,6 +568,76 @@ function fillEnd() {
   $('#end-more').textContent = left > 0 ? t(left === 1 ? '{n} grace note is still out there.' : '{n} grace notes are still out there.', { n: left }) : t('You found every grace note, too.');
 }
 
+// ----------------------------------------------------------------- the last few seconds
+
+/** In the corner of every clip: whose game it is, and where to find it. */
+const face = new Path2D(outline('cub'));
+function stamp(ctx, w, h) {
+  const u = Math.max(13, Math.min(w, h) * 0.034), x = u * 0.9, y = h - u * 1.1;
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#1a1430';
+  ctx.font = `700 ${u}px Rubik, sans-serif`; ctx.textBaseline = 'middle'; ctx.lineWidth = u * 0.3;
+  const text = home().replace(/^https?:\/\/|\/(index\.html)?$/g, '');
+  ctx.strokeText(text, x + u * 1.5, y); ctx.fillText(text, x + u * 1.5, y);
+  ctx.translate(x, y - u * 0.62); ctx.scale(u * 1.24 / 16, u * 1.24 / 16); ctx.lineWidth = 4;
+  ctx.stroke(face); ctx.fill(face, 'evenodd');
+  ctx.restore();
+}
+const clips = new Clips({ canvas: renderer.canvas, sound: () => audio.tap(), stamp });
+let clip = null, cardAt = 0;
+async function takeClip() {
+  if (!clips.can || clips.busy) return;
+  const got = await clips.take(`cubby-${game.meta.id}-${Date.now().toString(36)}`);
+  // Twice in a row is no question: there is one already.
+  if (!got) { if ($('#clipcard').hidden) toast(t('Play for a moment first')); return; }
+  if (clip) URL.revokeObjectURL(clip.url);
+  clip = { ...got, url: URL.createObjectURL(got.file) };
+  audio.ui('go');
+  input.rumble(0.3, 50);
+  const card = $('#clipcard'), v = card.querySelector('video');
+  v.src = clip.url; v.play().catch(() => {});
+  card.hidden = false;
+  $('#clip').classList.add('hot');
+  clearTimeout(cardAt);
+  cardAt = setTimeout(hideCard, 9000);
+}
+function hideCard() { clearTimeout(cardAt); $('#clipcard').hidden = true; $('#clipcard video').pause(); $('#clip').classList.remove('hot'); }
+
+// ----------------------------------------------------------------- dares
+
+/** The run that could be sent from here, with its link made ready: sharing has to follow a press at once. */
+let ready = null, won = false, daring = '';
+function boast() {
+  const b = game.boast;
+  if (b && ready?.run !== b.run) {
+    const mine = ready = { ...b, url: null };
+    packDare({ index: b.index, run: b.run, coat: Math.max(0, COATS.findIndex((c) => c.id === save.coat)) }).then((code) => { mine.url = `${home()}${language() === 'tr' ? 'gec' : 'beat'}/${location.search}#${code}`; });
+  }
+  return b;
+}
+/** Lost to somebody just now, and still on the road: it is one press back to the start. */
+const again = () => game.mode === 'play' && !!game.dare && game.dare.index === game.index - 1 && !game.world.s.started && !game.net?.friends.size;
+/** On the road out of a level, for as long as the run is still warm: send it, or have another go. */
+function offerDare() {
+  const now = screen !== null || game.mode !== 'play' ? '' : again() ? 'again' : game.proud && game.boast === game.proud ? 'dare' : '';
+  if (now === daring) return;
+  daring = now;
+  const b = $('#dare');
+  b.hidden = !now;
+  if (!now) return;
+  if (now === 'dare') boast();
+  b.innerHTML = glyph(now);
+  b.setAttribute('aria-label', { again: t('Race them again'), dare: t('Dare a friend to beat this') }[now]);
+  b.classList.toggle('hot', won || now === 'again');
+}
+async function sendDare() {
+  const b = boast();
+  if (!b || !ready.url) return;
+  const L = LEVELS[b.index], how = await hand(t('{level} in {time}. Can you beat that?', { level: `${L.id} ${t(L.title)}`, time: clock(b.time) }), ready.url);
+  if (how === 'copied') toast(t('Link copied. Send it to a friend'));
+  else if (how === 'no') toast(t('This browser won’t let me copy it.'));
+}
+
 // ----------------------------------------------------------------- actions
 
 function restart() { walkedIn = false; game.restart(); }
@@ -561,6 +655,13 @@ const ACTIONS = {
   songnext() { band.step(1); },
   portal() { if (screen === null) portals.press(); },
   invite() { portals.invite(language()); },
+  clip: takeClip,
+  openclip() { hideCard(); if (clip && game.pause()) show('clip'); },
+  async sendclip() { if (await handFile(clip.file, { text: `${t('Come and play Cubby with me')} ${home()}` }) === 'saved') toast(t('Saved to your device')); },
+  async saveclip() { await handFile(clip.file, { save: true }); toast(t('Saved to your device')); },
+  dare() { if (daring === 'again') ACTIONS.rematch(); else sendDare(); },
+  rematch() { const { dare } = game; enter(() => { game.run = null; game.dare = dare; game.load(dare.index); }); },
+  race() { if (dared) enter(() => { game.run = null; game.dare = dared; game.load(dared.index); }); },
   accept() { if (call) portals.accept(call); },
   emotes() { portals.tray(); },
   part() { portals.part(); show(null); game.resume(); },
@@ -629,7 +730,7 @@ document.addEventListener('click', (e) => {
   if (say) { say.blur(); portals.emote(Number(say.dataset.emote)); return; }
   const b = e.target.closest('[data-do]');
   if (!b) return;
-  if (b.id === 'invite' || b.id === 'emotes-open') b.blur();
+  if (['invite', 'emotes-open', 'clip', 'dare'].includes(b.id)) b.blur();
   if (!['back', 'portal', 'part'].includes(b.dataset.do)) audio.ui('go');
   ACTIONS[b.dataset.do]();
 });
@@ -662,8 +763,9 @@ addEventListener('keydown', (e) => {
   if (screen === null) {
     if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) ACTIONS.pause();
     else if (game.mode === 'replay' && !e.repeat && ['Space', 'Enter'].includes(e.code)) game.on.replayed();
-    else if (e.code === 'KeyR' && !e.repeat && game.mode === 'play') restart();
+    else if (e.code === 'KeyR' && !e.repeat && game.mode === 'play') { if (again()) ACTIONS.rematch(); else restart(); }
     else if (e.code === 'KeyT' && !e.repeat) portals.press();
+    else if (e.code === 'KeyV' && !e.repeat) { if ($('#clipcard').hidden) takeClip(); else ACTIONS.openclip(); }
     else if (e.code === 'KeyQ' && !e.repeat && !$('#emotes').hidden) portals.tray();
     else if (/^(Digit|Numpad)[1-8]$/.test(e.code) && !e.repeat) portals.emote(Number(e.code.at(-1)) - 1);
     return;
@@ -695,6 +797,7 @@ addEventListener('keydown', (e) => {
 input.onStick = (k) => { if (screen === null) portals.emote(k); };
 input.onPad = (b) => {
   if (screen === null && b & 128) portals.press();
+  if (screen === null && b & 256) { if ($('#clipcard').hidden) takeClip(); else ACTIONS.openclip(); }
   if (screen === null) { if (b & 4 || (game.mode === 'replay' && b & 3)) ACTIONS.pause(); return; }
   if (screen === 'title') { if (b & 4) ACTIONS.play(); return; }
   if (b & 8) steer(0, -1);
@@ -719,6 +822,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { if 
 // ---------------------------------------------------------------- start up
 
 sign();
+clips.on = save.settings.clips;
 input.attachTouch($('#touch'));
 document.body.classList.toggle('touch', input.device === 'touch');
 stage.names = input.names;
@@ -747,6 +851,22 @@ function ring(k) {
   if (game.mode !== 'title') wipe(tell); else tell();
 }
 
+/** Somebody says we can't beat them. */
+let dared = null;
+async function answer(code) {
+  dared = null;
+  try { dared = await unpackDare(code, COATS.length); } catch (err) { console.warn('This link holds no run:', err.message); }
+  const tell = () => {
+    if (game.mode !== 'title') game.title(save.cleared > 0);
+    $('#dare-name').textContent = t(dared ? 'Can you beat this?' : 'That link didn’t work');
+    $('#dare-line').textContent = dared ? `${LEVELS[dared.index].id} ${t(LEVELS[dared.index].title)}` : t('It may have been cut short on the way, or the level has changed since. Ask for it again.');
+    $('#dare-time').textContent = dared ? clock(dared.time) : '';
+    $('#dare-go').hidden = !dared;
+    show('dare');
+  };
+  if (game.mode !== 'title') wipe(tell); else tell();
+}
+
 /** #daily opens today's song. #level=… opens somebody's level. #join=… goes to somebody. */
 let post = null;
 async function follow() {
@@ -755,6 +875,7 @@ async function follow() {
   try { history.replaceState(null, '', home()); } catch { /* some frames won't allow it */ }
   if (link === '#daily') { ACTIONS.today(); return; }
   if (/^#(join|back)=/.test(link)) { ring(portals.read(link)); return; }
+  if (link.startsWith('#dare=')) { answer(link.slice(6)); return; }
   if (!link.startsWith('#level=')) return;
   const code = link.slice(7);
   post = null;
@@ -777,7 +898,7 @@ follow();
 if (!new URLSearchParams(location.search).has('manual')) game.start();
 
 // For the tests, and for anyone curious.
-window.cubby = { game, stage, renderer, input, audio, save, show, LEVELS, workshop, band, camera, book, portals };
+window.cubby = { clips, game, stage, renderer, input, audio, save, show, LEVELS, workshop, band, camera, book, portals };
 
 // Keep a copy for when there is no connection.
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

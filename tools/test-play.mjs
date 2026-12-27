@@ -164,5 +164,30 @@ check('drawings were built', built > 20, `only ${built}`);
   }
 }
 
+// A dare: every level's demo, sent as a link and read by a stranger's game. The time is what the run takes, whatever anybody says.
+{
+  const { packDare, unpackDare } = await import('../docs/src/levels/dare.js'), { encodeInputs } = await import('../docs/src/sim/replay.js'), { seal } = await import('../docs/src/levels/workshop.js');
+  let longest = 0;
+  const refuses = async (code) => unpackDare(code, 9).then(() => false, () => true);
+  for (const [index, L] of LEVELS.entries()) {
+    const w = new World(getLevel(index)), all = decodeInputs(PARS[L.id].demo);
+    let i = 0;
+    while (!w.s.started) w.step(all[i++]);
+    const run = { from: w.arrival(), keys: encodeInputs(all.slice(i)) };
+    for (const m of all.slice(i)) if (!w.s.won) w.step(m);
+    const code = await packDare({ index, run, coat: index % 9 }), d = await unpackDare(code, 9);
+    longest = Math.max(longest, code.length);
+    check(`${L.id} as a dare`, d.index === index && d.coat === index % 9 && Math.abs(d.time - w.time) < 1e-9, `${d.time} for ${w.time}`);
+    if (index % 6) continue;
+    const parts = run.keys.split('.');
+    check(`${L.id} cut short`, await refuses(await seal({ i: index, f: run.from, k: parts.slice(0, parts.length >> 1).join('.'), c: 0 })));
+    check(`${L.id} begun further on`, await refuses(await seal({ i: index, f: { ...run.from, x: run.from.x + 40 }, k: run.keys, c: 0 })));
+    check(`${L.id} in another level`, await refuses(await seal({ i: (index + 7) % LEVELS.length, f: run.from, k: run.keys, c: 0 })));
+    check(`${L.id} with a time of its own`, Math.abs((await unpackDare(await seal({ i: index, f: run.from, k: run.keys, c: 99, time: 0.1 }), 9)).time - w.time) < 1e-9);
+  }
+  for (const bad of ['', '0', '1', '1!!!', '0bnVsbA', '0e30', await seal([]), await seal({ i: 1e9 }), await seal({ i: 0, f: {}, k: 'zz' }), await seal({ i: 0, f: null, k: 5 }), 'x'.repeat(30000)]) check('nonsense is no dare', await refuses(bad), bad.slice(0, 20));
+  check('a dare fits in a message', longest < 1500, `${longest}`);
+}
+
 console.log(failed ? `${failed} failures` : `all good: ${rescues} rescues, ${watched} replays of every try, ${built} drawings built, links hold`);
 process.exit(failed ? 1 : 0);

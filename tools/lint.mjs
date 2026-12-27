@@ -38,7 +38,7 @@ for (const [L, l] of LEVELS.flatMap((L, i) => [1, 2, 3, 4].map((n) => [n > 1 ? {
   if (l.channels.length > 16) say(L.id, `${l.channels.length} channels`);
 }
 // The pages a link opens on: somebody else's program reads these, and only once.
-for (const [dir, lang] of [['gel', 'tr'], ['join', 'en']]) {
+for (const [dir, lang] of [['gel', 'tr'], ['join', 'en'], ['gec', 'tr'], ['beat', 'en']]) {
   const html = readFileSync(new URL(`../docs/${dir}/index.html`, import.meta.url), 'utf8'), has = (k) => html.match(new RegExp(`(?:property|name)="${k}" content="([^"]+)"`))?.[1];
   for (const k of ['og:title', 'og:description', 'og:image', 'og:image:alt', 'og:url', 'twitter:card']) if (!has(k)) say(dir, `no ${k}`);
   if (!html.includes(`<html lang="${lang}">`)) say(dir, 'speaks another language');

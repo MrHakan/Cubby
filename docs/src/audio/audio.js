@@ -39,6 +39,13 @@ export class Audio {
     try { this.attach(new Ctx({ latencyHint: 'interactive' })); } catch { this.ctx = null; }
   }
 
+  /** Everything that can be heard, as a track to record. Null until there is sound. */
+  tap() {
+    if (this.ctx?.state !== 'running' || !this.ctx.createMediaStreamDestination) return null;
+    if (!this.tapped) { this.tapped = this.ctx.createMediaStreamDestination(); this.last.connect(this.tapped); }
+    return this.tapped.stream.getAudioTracks()[0] || null;
+  }
+
   /** Build the mixer on a context (a real one, or an offline one for tests). */
   attach(ctx) {
     this.ctx = ctx;
@@ -46,6 +53,7 @@ export class Audio {
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14; comp.knee.value = 18; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.16;
     comp.connect(ctx.destination);
+    this.last = comp;
     this.out = gain(0.9, comp);
     this.musicGain = gain(this.settings.music, this.out);
     this.sfxGain = gain(this.settings.sfx, this.out);

@@ -16,7 +16,7 @@ const FRESH = () => ({
   made: [],        // levels from the workshop
   stickers: {},    // id -> day it was earned
   tally: {},       // things worth counting across visits
-  settings: { lang: null, music: 0.7, sfx: 0.8, speed: 1, shake: true, ghost: 'best', calm: null, high: null, rumble: true, shells: false, safe: false, portals: true },
+  settings: { lang: null, music: 0.7, sfx: 0.8, speed: 1, shake: true, ghost: 'best', calm: null, high: null, rumble: true, shells: false, safe: false, portals: true, clips: true },
 });
 
 export class Save {

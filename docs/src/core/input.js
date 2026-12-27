@@ -113,6 +113,7 @@ export class Input {
       if (b(1)) menu |= 2;
       if (b(9) || b(8)) menu |= 4;
       if (b(4)) menu |= 128;
+      if (b(11) || b(10)) menu |= 256;
       if (ay < -0.5 || b(12)) menu |= 8;
       if (ay > 0.5 || b(13)) menu |= 16;
       if (bits & IN.LEFT) menu |= 32;
