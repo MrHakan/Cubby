@@ -16,6 +16,7 @@ import { PARS } from './levels/pars.js';
 import { requestScenery } from './render/scenery.js';
 import { across, locate, partyOf } from './levels/party.js';
 import { transplant } from './sim/transplant.js';
+import { Pair, SWAP } from './sim/pair.js';
 import { ROPES, ROPE_AT, getRope } from './levels/ropes.js';
 import { MADE_AT } from './levels/workshop.js';
 import { Tether } from './net/tether.js';
@@ -130,7 +131,7 @@ export class Game {
     this.round = round;
     // Another level is no reason to part. Going home is.
     if (mode !== 'play' || this.kind === 'made') this.net?.leave();
-    this.world = new World(level);
+    this._fill(level);
     this.behind = null;
     this._start();
     this.demo = mode === 'play' ? null : decodeInputs(PARS[meta.id]?.demo || '');
@@ -144,6 +145,24 @@ export class Game {
     this._where();
     this.on.level?.(this);
   }
+
+  /** A world of this level, or two if it takes two and we are alone with it: then we are both of them, by turns. */
+  _fill(level) {
+    this.pair = this.kind === 'made' && level.data.company ? new Pair(level) : null;
+    this.world = this.pair ? this.pair.me : new World(level);
+    this.turning = false;
+    if (this.pair) this.twin = this._twin(this.pair);
+  }
+
+  /** The one we are not just now, as something the stage knows how to draw. */
+  _twin(pair) {
+    const f = { id: 'twin', coat: 2, resting: false, get place() { return pair.level.place; }, get wear() { const w = pair.other; return w.wear >= 0 ? { eye: w.wear, at: w.wornAt } : null; },
+      pose: () => { const { s } = pair.other; return { ...s, place: pair.level.place, round: 0, party: pair.level.party, dead: s.dead > 0, hidden: s.horn >= 0 }; } };
+    return { now: () => 0, friends: new Map([[f.id, f]]), here: () => [f] };
+  }
+
+  /** Be the other one. */
+  swap() { if (this.pair && this.mode === 'play') this.turning = true; }
 
   /** Tell the portals which level this is. Levels still being made are nobody's business. */
   _where() { this.net?.at(this.mode === 'play' && this.kind !== 'made' ? this.world.level.place : null, this.round); }
@@ -183,6 +202,8 @@ export class Game {
       while (!g.s.started && at < run.length) g.step(run[at++]);
       return { world: g, run, at, pace: PACE, due: 0, who: this.meta.world };
     }
+    // The run of somebody who was two at once is nothing to follow.
+    if (this.meta.company) return null;
     const run = this.kind === 'song' ? this.save.level(this.meta.id)?.run : this.kind === 'daily' ? this.save.dailyRun(this.meta.day) : this.meta.run;
     if (!run?.keys || (want === 'off' && this.kind !== 'post')) return null;
     g.arrive(run.from);
@@ -196,6 +217,7 @@ export class Game {
     const play = this.mode === 'play' || this.mode === 'paused';
     this.world.help = play && (shells || safe) ? { shells, safe } : null;
     if (this.world.help) this.assisted = this.helped = true;
+    if (this.pair) this.pair.both.forEach((k) => { k.help = this.world.help; });
     if (this.now) this._cut();
   }
 
@@ -265,7 +287,7 @@ export class Game {
     if (this.now) this._cut(false);
     const old = this.tries.filter((k) => k.snap.s.bell < 0);
     const { solved, latched } = this.world, others = this.net?.here() || [];
-    this.world = new World(this.world.level);
+    this._fill(this.world.level);
     // With others about it is a start of its own, with nothing found and nothing solved. They can come too.
     if (others.length) { this.round = (Math.max(this.round, ...others.map((f) => f.round)) + 1) % 60000; this._where(); }
     else { this.world.settle(solved, latched); this.world.broken = solved; }
@@ -623,7 +645,7 @@ export class Game {
     this.stage.draw(still ? 0 : dt * speed, this.world, this.acc / DT, this.prev, {
       ghosts: this.mode === 'replay' ? this.ghosts : this.mode === 'play' && this.ghost ? [this.ghost] : [],
       camera: this.camera || (this.mode === 'title' ? this._titleCamera() : null),
-      company: this.net, fit: (p, l) => this.fit(p, l), doors: this.mode === 'play' || this.mode === 'paused' || this.mode === 'won' ? this.doors?.() : null,
+      company: this.pair ? this.twin : this.net, fit: (p, l) => this.fit(p, l), doors: this.mode === 'play' || this.mode === 'paused' || this.mode === 'won' ? this.doors?.() : null,
     });
     this.net?.tick(this.mode === 'play' || this.mode === 'paused' || this.mode === 'won' ? (this.net.friends.size && this.lost ? null : this._me()) : null);
     if (this.jam) { this.jam.time += dt; this.jam.beat = (this.jam.time * this.jam.bpm) / 60; this.audio.frame(this.jam, 1); }
@@ -642,12 +664,13 @@ export class Game {
 
   step() {
     if (this.mode === 'replay') { this._replay(); return; }
-    const w = this.world;
+    let w = this.world;
     let mask = 0;
     // After the last level Cubby walks on by himself, to where everyone is waiting.
     if (this.mode === 'won') mask = w.s.x < w.w + 9 ? 2 : 0;
     else if (this.mode === 'play') {
-      mask = this.input.take();
+      mask = this.input.take() | (this.turning ? SWAP : 0);
+      this.turning = false;
       this.recorder?.push(mask);
       if (this.now) { this.now.rec.push(mask); this.now.n++; }
     }
@@ -666,7 +689,13 @@ export class Game {
       // Nor walk on into the next level with the menu open.
       if (w.s.x < w.w - 1) w.waiting = true; else w.s.vx = 0;
     }
-    w.step(mask);
+    if (!this.pair) w.step(mask);
+    else if (this.pair.step(mask)) {
+      w = this.world = this.pair.me;
+      this.prev.x = w.s.x; this.prev.y = w.s.y;
+      this.stage.become(w, 'twin');
+      this.on.note?.(this);
+    }
     if (this.ghost && this.recorder) this._follow(this.ghost);
     if (this.net && (this.mode === 'play' || w.resting)) this._share(w);
     if (this.unseen) return;
@@ -685,9 +714,10 @@ export class Game {
       else if (e.type === 'start' && this.mode === 'play') {
         const theirs = this.net?.clock();
         if (theirs != null) w.join(theirs);
+        this.pair?.begin();
         this.arrival = w.arrival();
         this.recorder = new Recorder();
-        if (!this.together) this._cut();
+        if (!this.together && !this.pair) this._cut();
         this.on.begin?.(this);
       } else if (e.type === 'win') { this._through(); return; }
     }

@@ -123,5 +123,77 @@ for (let seed = 1; seed <= 24; seed++) {
     check(`a link ${rope ? 'with' : 'without'} a rope`, got.draft?.rope === rope && got.level?.place === r.level.place && !!got.level.data.rope === rope, got.message || '');
   }
 }
+// --- what takes two
+const { Pair, SWAP } = await import('../docs/src/sim/pair.js'), { Recorder } = await import('../docs/src/sim/replay.js'), { forTwo } = await import('../docs/src/levels/workshop.js');
+/** A level drawn by putting pieces on an empty floor. */
+const draw = (title, put, more = {}) => { const d = { ...fresh(1), title, ...more }, g = d.rows.map((r, y) => [...(y < 3 ? '#' : ' ').repeat(48)]); put((x0, y0, x1, y1, ch) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) g[y][x] = ch; }); d.rows = g.map((r) => r.join('')); return d; };
+const at = (x) => 34 + x;                                        // where a column of the board is in the level
+/** Play it as both of them. Each leg: be the other one first or not, and where to go, or until when. */
+function perform(d, legs) {
+  const level = build(d)[1], pair = new Pair(level), rec = new Recorder(); let from = null, why = '';
+  const step = (m) => { const before = pair.me.s.started; pair.step(m); if (from) rec.push(m); else if (!before && pair.me.s.started) { pair.begin(); from = pair.me.arrival(); } };
+  const start = pair.me; for (let i = 0; i < 600 && !from; i++) step(RIGHT); void start;
+  for (const [turn, x, y = null, until = null] of legs) {
+    if (turn) step(SWAP); for (let i = 0; i < 90; i++) step(0);
+    const { me, other } = pair, crowd = [{ id: other.id, x: other.s.x, y: other.s.y, big: other.s.big, ground: other.s.ground }], claims = other.wear >= 0 ? [{ id: other.id, eye: other.wear, at: other.wornAt }] : [];
+    const r = solve(level, { budget: 150000, from: me.save(), setup: (w) => { w.id = me.id; w.crowd = crowd; w.claims = claims; w.waiting = !pair.out; w.released = pair.out; w._ensemble(); }, goal: { x, y: y ?? 3 }, ...(until ? { done: until } : {}) });
+    if (!r.ok) { why = `leg to ${x}`; break; }
+    for (const m of r.inputs) step(m); for (let i = 0; i < 30; i++) step(0);
+  }
+  for (let i = 0; i < 700 && !pair.me.s.won; i++) step(RIGHT);
+  return { level, pair, proof: from && { from, keys: rec.toString() }, won: pair.me.s.won, why };
+}
+const relay = draw('Bayrak yarışı', (f) => { f(8, 3, 8, 3, 'α'); f(14, 3, 15, 15, 'β'); f(20, 3, 20, 3, 'α'); f(30, 3, 30, 3, '*'); });
+const river = draw('Karşıya', (f) => { f(10, 0, 27, 2, ' '); f(10, 0, 27, 0, '^'); f(6, 3, 6, 3, 'δ'); f(10, 2, 27, 2, 'ζ'); f(31, 3, 31, 3, 'δ'); f(35, 3, 35, 3, '*'); });
+const unseen = draw('Göremiyorum', (f) => { f(12, 0, 29, 2, ' '); f(12, 0, 29, 0, '^'); f(5, 3, 5, 3, 'θ'); f(12, 2, 16, 2, 'κ'); f(19, 2, 29, 2, 'κ'); f(33, 3, 33, 3, 'ω'); f(38, 3, 38, 3, '*'); });
+const PLANS = [[relay, [[false, at(8.5)], [true, at(20.5)], [true, at(38)], [true, at(46.5)], [true, at(47)]]], [river, [[false, at(6.5)], [true, at(31.5)], [true, at(38)], [true, at(46.5)], [true, at(47)]]],
+  [unseen, [[false, at(5.5)], [true, at(33.5), 3, (w) => w.solved & 1], [false, at(39)], [true, at(46.5)], [true, at(47)]]]];
+for (const [d, legs] of PLANS) {
+  check(`${d.title}: nothing wrong with it`, problem(d) === null && forTwo(d) && !forTwo(plain), problem(d));
+  const r = perform(d, legs);
+  check(`${d.title}: one player can finish it as both`, r.won, `${r.why} ${r.pair.both.map((w) => `${w.s.x.toFixed(1)},${w.s.y.toFixed(1)} notes ${w.s.notes}`).join(' | ')} of ${r.pair.me.w}`);
+  if (!r.won) continue;
+  const time = proven(r.level, r.proof); d.proof = r.proof; d.time = r.pair.me.time;
+  check(`${d.title}: and anybody can see it played back`, time !== null && Math.abs(time - r.pair.me.time) < 1e-9, `${time} ${r.pair.me.time}`);
+  const got = await unpack(await pack(d)).catch((e) => e);
+  check(`${d.title}: it goes into a link`, got.level?.place === r.level.place && got.data?.company === true && got.draft.rows.join() === d.rows.join(), got.message || '');
+  // The same buttons with one word changed, or for one alone, lead nowhere.
+  const parts = r.proof.keys.split('.'), swaps = parts.findIndex((k) => parseInt(k[0], 32) & SWAP);
+  check(`${d.title}: not without being both`, swaps >= 0 && proven(r.level, { ...r.proof, keys: parts.filter((_, i) => i !== swaps).join('.') }) === null);
+  const alone = solve(r.level, { budget: 40000, goal: { x: r.level.w - 2, y: 3 } });
+  check(`${d.title}: nor for one alone`, !alone.ok);
+  // Now with two people, on a line that takes its time. It is drawn as it was made, for however many.
+  const post = out(d);
+  for (const n of [2, 3, 4]) check(`${d.title} for ${n}: nothing is added`, partyOf(post.level, n).w === post.level.w && partyOf(post.level, n).channels.length === 3 && levelFor({ data: post.meta.plain, party: n }).data.rooms.join() === partyOf(post.level, n).data.rooms.join());
+}
+for (const lag of [40, 250]) {
+  const post = out(relay), c = crew({ n: 2, post, lag, jitter: lag / 2, seed: lag }), [a, b] = c.team, go = (p, x, ms) => { p.bot = () => (S(p).x < x - 0.25 ? RIGHT : S(p).x > x + 0.25 ? LEFT : 0); c.run(ms); };
+  c.run(3500); check(`two people at ${lag} ms: there is no turn to take`, !a.g.pair && L(a).party === 2 && a.g.stage && L(a) === L(b));
+  go(b, at(12.5), 2500); const shut = S(b).x < at(14); go(a, at(8.5), 2500); go(b, at(20.5), 3000); check(`two people at ${lag} ms: one holds, one goes through`, shut && S(b).x > at(19), `${S(b).x}`);
+  go(a, at(30.5), 4500); check(`two people at ${lag} ms: and the other after them`, S(a).x > at(29) && a.g.world.found & 1, `${S(a).x}`);
+  a.bot = b.bot = () => RIGHT; c.run(6000); check(`two people at ${lag} ms: out together`, c.team.every((p) => S(p).won), c.team.map((p) => S(p).x.toFixed(1)).join());
+}
+{
+  const c = crew({ n: 2, post: out(unseen), lag: 120, jitter: 60 }), [a, b] = c.team; c.run(3500);
+  Object.assign(S(a), { x: at(5.5), y: 3.6, started: true }); Object.assign(S(b), { x: at(9), y: 3.6, started: true }); c.run(1200);
+  check('a talisman in a made level', a.g.world.wear === 0 && b.g.world.wearer(0) === a.id && b.g.world.on[2] === 1, `${a.g.world.wear}`);
+  Object.assign(S(b), { x: at(14), y: 3.6, vx: 0 }); c.run(500); const stood = S(b).ground && S(b).dead <= 0;
+  Object.assign(S(b), { x: at(33.5), y: 6, vy: 0 }); c.run(1500); check('its spell can be broken, and then nobody has to wear it', stood && c.team.every((p) => p.g.world.solved & 1 && p.g.world.wear < 0 && p.g.world.on[2] === 1) && !a.g.world.on[0], `${stood} ${c.team.map((p) => p.g.world.solved)}`);
+}
+for (const [what, put, more] of [['a gate nothing opens', (f) => { f(9, 3, 9, 9, 'β'); f(20, 4, 20, 4, '*'); }], ['a plate of the wrong colour', (f) => { f(5, 3, 5, 3, 'α'); f(9, 3, 9, 9, 'ε'); f(20, 4, 20, 4, '*'); }], ['blocks nobody sees', (f) => { f(9, 3, 9, 9, 'κ'); f(20, 4, 20, 4, '*'); }],
+  ['a spell for ever', (f) => { f(9, 3, 9, 3, 'θ'); f(20, 4, 20, 4, '*'); }], ['two talismans', (f) => { f(9, 3, 9, 3, 'θ'); f(12, 3, 12, 3, 'θ'); f(15, 3, 15, 3, 'ω'); f(20, 4, 20, 4, '*'); }], ['a rope as well', (f) => { f(5, 3, 5, 3, 'α'); f(9, 3, 9, 9, 'β'); f(20, 4, 20, 4, '*'); }, { rope: true }]]) check(`the board says no to ${what}`, !!problem(draw('x', put, more)));
+{
+  // Buttons at random, as both of them.
+  let steps = 0, turns = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const r = dice(seed * 77), d = [relay, river, unseen][seed % 3], pair = new Pair(build(d)[1]); let m = 0, left = 0; pair.me.s.started = true; pair.begin();
+    for (let i = 0; i < 120 * 40; i++) { if (left-- <= 0) { m = (r() < 0.6 ? RIGHT : r() < 0.6 ? LEFT : 0) | (r() < 0.45 ? JUMP : 0) | (r() < 0.12 ? SHIFT : 0) | (r() < 0.2 ? SWAP : 0); left = 4 + r() * 50; } if (pair.step(m)) turns++; steps++;
+      if (pair.both.some((w) => !Number.isFinite(w.s.x + w.s.y) || w.tick !== pair.me.tick)) { check(`as both, ${seed}`, false, pair.both.map((w) => `${w.s.x} ${w.tick}`).join()); break; } if (pair.me.s.won) break; }
+  }
+  check('they took turns', turns > 50, `${turns} in ${steps}`);
+}
+// Levels made before there were such pieces are called what they were.
+check('older levels keep their names', out({ ...fresh(2), title: 'x' }).level.data.company === undefined && !JSON.stringify(out(fresh(2)).level.data.legend).includes('α'));
+
 console.log(failed ? `${failed} failures of ${checks}` : `all good: ${checks} checks on levels people made, ${(frames / 3600).toFixed(0)} minutes of buttons at random on a rope, ${falls} falls`);
 process.exit(failed ? 1 : 0);

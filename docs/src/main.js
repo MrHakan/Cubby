@@ -1111,6 +1111,7 @@ async function follow() {
     $('#post-line').textContent = post ? t('Somebody made you a level. They finished it in {time}, and their ghost will show you how.', { time: clock(post.meta.theirs) }) : t('It may have been cut short on the way. Ask for it again.');
     $('#post-play').hidden = $('#post-with').hidden = $('#post-keep').hidden = !post;
     $('#post-rope').hidden = !post?.meta.rope;
+    $('#post-two').hidden = !post?.meta.company;
     show('post');
   };
   if (leave) wipe(tell); else tell();

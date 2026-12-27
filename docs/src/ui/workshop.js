@@ -4,7 +4,7 @@ import { glyph } from './icons.js';
 import { $, el, hand, home } from './dom.js';
 import { Editor } from './editor.js';
 import { drawLevel } from './draw.js';
-import { HIGH, build, fresh, pack, posted, problem, proven } from '../levels/workshop.js';
+import { HIGH, build, forTwo, fresh, pack, posted, problem, proven } from '../levels/workshop.js';
 import { WORLDS } from '../levels/index.js';
 import { clock } from '../core/save.js';
 import { SHELF } from '../core/carry.js';
@@ -86,7 +86,8 @@ export class Workshop {
     $('#ed-send').disabled = $('#ed-together').disabled = !this.draft.proof;
     $('#ed-rope').setAttribute('aria-pressed', String(!!this.draft.rope));
     $('[data-do="tryout"]').disabled = !!p;
-    this.say(p ? t(p) : t(this.draft.proof ? 'Finished and ready to share.' : 'Finish it yourself and you can share it.'));
+    const two = forTwo(this.draft);
+    this.say(p ? t(p) : this.draft.proof ? t('Finished and ready to share.') : t(two ? 'It takes two. Finish it as both of them, by turns, and you can share it.' : 'Finish it yourself and you can share it.'));
   }
 
   sign(n) {
@@ -136,6 +137,8 @@ export class Workshop {
   finished(r) {
     const d = this.draft;
     if (!d || r.helped || !r.run?.keys) return;
+    // It has to hold up on its own: that is all anybody else will have.
+    if (proven(build(d)[1], r.run) === null) { console.warn('This run does not play back'); return; }
     if (!d.proof || r.time < d.time) { d.proof = r.run; d.time = Math.round(r.time * 1000) / 1000; this.keep(); }
   }
 

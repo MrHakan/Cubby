@@ -6,7 +6,7 @@ export const SKIES = [
   ['#57b0ea', '#a9def3', '#ffe9c9'], ['#1f7fdc', '#5fb6ef', '#dff3ff'], ['#4b3f8f', '#d9688a', '#ffc58a'],
   ['#070b2c', '#1f2168', '#5b3a8c'], ['#17131f', '#241d33', '#3a2d50'], ['#5a1433', '#8f1d3a', '#c4485a'],
 ];
-const INK = '#0e0b17', GOLD = '#f0b429', NOTE = '#ffc21a', PINK = '#ff4f9a', BLUE = '#2f8fff', IVORY = '#fff2dc', A = '#16b8cf', B = '#ff5a88', VIOLET = '#a46bff';
+const INK = '#0e0b17', GOLD = '#f0b429', NOTE = '#ffc21a', PINK = '#ff4f9a', BLUE = '#2f8fff', IVORY = '#fff2dc', A = '#16b8cf', B = '#ff5a88', VIOLET = '#a46bff', YELLOW = '#ffc21a', LILAC = '#b07bff', TEAL = '#2ff0d4';
 const ARROW = { r: 0, e: -0.785, n: -1.571, q: -2.356, l: 3.1416 };
 
 /**
@@ -74,6 +74,12 @@ export function drawPiece(c, ch, x, y, s, { above = ' ', theme = THEMES[0], w = 
       const a = ARROW[ch], p = (d, e) => [0.5 + Math.cos(a) * d - Math.sin(a) * e, 0.5 + Math.sin(a) * d + Math.cos(a) * e];
       path(GOLD, p(-0.45, -0.08), p(0.1, -0.16), p(0.42, -0.46), p(0.42, 0.46), p(0.1, 0.16), p(-0.45, 0.08)); line(IVORY, 0.09, p(0.43, -0.42), p(0.43, 0.42)); break;
     }
+    case 'α': case 'δ': box(0.04, 0.74, 0.92, 0.26, '#8d93a3', 0.06); box(0.12, 0.62, 0.76, 0.2, ch === 'α' ? YELLOW : LILAC, 0.08); arrow(0.5, 0.34, 1.571, 0.16, ch === 'α' ? YELLOW : LILAC); break;
+    case 'β': case 'ε': { const col = ch === 'β' ? YELLOW : LILAC; box(0.1, 0, 0.8, 1.02, '#2b2a3a', 0.04); for (const k of [0.24, 0.62]) box(k, 0, 0.14, 1.02, col, 0); break; }
+    case 'γ': case 'ζ': { const col = ch === 'γ' ? YELLOW : LILAC; c.setLineDash([s * 0.18, s * 0.12]); c.strokeStyle = col; c.lineWidth = s * 0.08; c.strokeRect(x + s * 0.08, y + s * 0.08, s * 0.84, s * 0.84); c.setLineDash([]); box(0.3, 0.3, 0.4, 0.4, col, 0.06); break; }
+    case 'θ': disc(0.5, 0.45, 0.42, GOLD); disc(0.5, 0.45, 0.28, TEAL); box(0.45, 0.26, 0.1, 0.38, INK, 0.05); box(0.2, 0.86, 0.6, 0.14, '#5d5878', 0.03); break;
+    case 'κ': c.save(); c.globalAlpha *= 0.55; box(0.06, 0.06, 0.88, 0.88, TEAL, 0.1); c.restore(); eyes(0.5, 0.4, 1.3, INK); break;
+    case 'ω': path(INK, [0.5, 0.08], [0.92, 0.5], [0.5, 0.92], [0.08, 0.5]); box(0.3, 0.45, 0.4, 0.1, TEAL, 0.04); break;
     case '@': box(0.12, 0.2, 0.28, 0.28, BLUE, 0.1); box(0.6, 0.2, 0.28, 0.28, BLUE, 0.1); box(0.1, 0.28, 0.8, 0.72, BLUE, 0.18); box(0.3, 0.72, 0.4, 0.24, '#bfe2ff', 0.08); eyes(0.5, 0.48, 1, INK); break;
     case 'G': line('#fff', 0.1, [0.25, 1], [0.25, 0.08]); path('#1fb862', [0.25, 0.08], [0.95, 0.3], [0.25, 0.55]); break;
     default:

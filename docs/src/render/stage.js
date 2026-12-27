@@ -241,6 +241,7 @@ export class Stage {
     this._settled();
     for (const p of [this.cur, this.back, this.next]) p?.release();
     this.back = this.next = null;
+    this._alone();
     this.cur = new Place(this, level, world, scenery);
     this.cur.edge('left');
     this.view.origin = [0, 0];
@@ -250,9 +251,13 @@ export class Stage {
 
   /** Same level, from the top. The neighbours stay where they are. */
   restart(world) {
+    this._alone();
     this.cur.reset(world);
     this._settle(world);
   }
+
+  /** Whoever we were by turns, from here on we are ourselves again. */
+  _alone() { if (this.company.delete('twin')) this.cubby.setCoat(this._cloth(this.coat)); }
 
   _settle(world) {
     const s = world.s, c = this.cam;
@@ -1185,7 +1190,8 @@ export class Stage {
       if (fx === null) { v.was = null; continue; }
       const x = fx + p.x, y = s.y + p.y, was = v.was, b = s.big ? BIG : SMALL, cloth = v.view.coat;
       v.x = x; v.y = y;
-      if (!was) { v.view.reset(s); this.ringOut(x, y, cloth.small, 18, 6); v.view.flash = 1; }
+      if (!was && v.hush) v.hush = false;
+      else if (!was) { v.view.reset(s); this.ringOut(x, y, cloth.small, 18, 6); v.view.flash = 1; }
       else {
         const dir = Math.abs(s.vx) > 7 ? Math.sign(s.vx) : 0;
         if (was.big && !s.big) {
@@ -1540,6 +1546,18 @@ export class Stage {
 
   /** A level as it was a moment ago, colours and all. */
   rewind(world) { this.restart(world); this._repaint(world); this.arrive(world); }
+
+  /**
+   * One player, two Cubbys, and now it is the other's turn. They keep their colours,
+   * and the view goes over by itself.
+   */
+  become(world, id) {
+    const v = this.company.get(id), mine = this.cubby;
+    this.cur.world = world;
+    if (v) { this.cubby = v.view; v.view = mine; v.was = null; v.hush = true; }
+    this.cubby.flash = 1; this.cubby.kick(8);
+    this.ringOut(world.s.x, world.s.y, KEY.white, 22, 8);
+  }
 
   /** We have just come out somewhere else: beside the others. */
   land(world, far) {
