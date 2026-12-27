@@ -106,6 +106,12 @@ be switched in Settings.
   one of you can hit it. The tower gets new storeys, and in the chase the Hush
   comes creeping while you work a room out. If they leave, the level
   folds back to one, and you carry on from where you are.
+- **Tied together.** A mode of its own for two, three or four, with eight levels that
+  can't be finished alone. A rope joins you in a row. Whoever is big holds on, whoever
+  is small gets dragged along. Fall off an edge and you hang: hold jump to climb the
+  rope, lean to swing, or let a friend walk off and pull you up. Falling costs the climb
+  back, or puts you down beside whoever is still standing. The invite link leads
+  straight to the rope.
 - **A scrapbook** of things worth trying once, **a band room** where you decide
   who plays, and **a camera**.
 - **It works offline** after the first visit, and installs to a home screen.
@@ -128,7 +134,7 @@ docs/                what GitHub Pages serves
   src/levels/          the levels, drawn as text, and what everyone says
   src/render/          the renderer, the scenery, Cubby and the creatures
   src/audio/           the synth and the composer
-  src/net/             portals: signed messages through public relays
+  src/net/             portals: signed messages through public relays; who is tied to whom
   src/ui/ core/        screens, the editor, input, saving, languages
   src/lang/            translations. The English text is the key
   classic/             the 2021 version, complete
@@ -170,6 +176,7 @@ node tools/duets.mjs --bosses   # and every fight, from each player's side
 node tools/test-duets.mjs       # change the level under somebody's feet, over and over
 node tools/test-together.mjs    # come out of portals everywhere, and leave no level alone
 node tools/test-net.mjs         # signatures, relays, portals, and strangers who send rubbish
+node tools/test-rope.mjs        # the rope on a slow line, people coming and going, every level on it
 node tools/lint.mjs             # no floating thorns, no missing translations
 node tools/offline.mjs          # list the files for offline play; run after any change
 ```
@@ -257,6 +264,28 @@ To try it on one machine:
 ```sh
 node tools/relay.mjs            # then open the game twice with ?relay=ws://localhost:7447
 ```
+
+### A rope over a slow line
+
+Two games pull on each other, and each hears of the other a third of a second late, or
+more. So nobody's game ever pulls anybody but its own Cubby, towards where the friend
+last was, and the rope is a spring that swallows more than it gives: with damping *C* and
+stiffness *K* along it, *C*² ≥ 2*K* keeps two such ends calm whatever the delay. Being
+wrong about a friend only ever makes it slacker. They are somewhere between where they
+said they were and where they were heading, and the rope goes to whichever point between
+the two is nearer. Only walking apart uses the guess: it gets heavy before it is tight.
+What a line can't do is a jump in step, so no level asks for one.
+
+It lies round corners: `docs/src/sim/rope.js` finds the shortest way past anything solid,
+so whoever hangs under a ledge is pulled at the lip of it and never at the wall.
+Everybody sorts the same names and gets the same row. Whoever opens a menu, falls silent
+or leaves is not in it, and the two on either side are tied to each other.
+
+`tools/test-rope.mjs` runs two to four whole games in one process, with 30 to 500 ms
+between them and messages that overtake each other or never arrive. Somebody hangs,
+swings, climbs and is hauled; people come, go, nod off and fall; and then every level is
+played to the end by two, three and four, one move at a time, with the solver finding the
+buttons in each player's own game.
 
 ### Bosses are lists
 

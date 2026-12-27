@@ -12,13 +12,14 @@ import { COATS } from '../render/cubby.js';
 import { LEVELS, getLevel } from '../levels/index.js';
 import { dayOf, getDaily } from '../levels/daily.js';
 import { locate, partyOf } from '../levels/party.js';
+import { ROPES, ROPE_AT, getRope } from '../levels/ropes.js';
 
 const STALE = 30;                        // minutes after which our own address no longer leads back to a room
 const LEARNT = 3;                        // how often a sign says in words what its picture means
 /** What each state of things looks like. Those that ask something of you keep their words. */
 const DOTS = '<span class="dots"><i></i><i></i><i></i></span>';
-const PICTURE = { open: 'portal', waiting: 'portal', through: 'portal', calling: 'link', together: null, here: 'wait', there: 'flag', coming: 'go', follow: 'go', anew: 'again', before: 'back', leave: 'door', lost: 'link' };
-const ASKS = new Set(['anew', 'before', 'leave']);
+const PICTURE = { open: 'portal', untied: 'rope', waiting: 'portal', through: 'portal', calling: 'link', together: null, here: 'wait', there: 'flag', coming: 'go', follow: 'go', anew: 'again', before: 'back', leave: 'door', lost: 'link' };
+const ASKS = new Set(['anew', 'before', 'leave', 'untied']);
 const LINGER = 40000;                    // how long the post office stays open with nobody in a level
 
 export class PortalDesk {
@@ -125,6 +126,7 @@ export class PortalDesk {
     if (!this.ways.has(i)) {
       let way = null;
       if (i < LEVELS.length) way = { place: getLevel(i).place, go: (round) => this.game.load(i, 'play', round) };
+      else if (i >= ROPE_AT) { if (i - ROPE_AT < ROPES.length) way = { place: getRope(i - ROPE_AT).place, go: (round) => this.game.loadRope(i - ROPE_AT, round) }; }
       else if (day >= 1 && Math.abs(day - dayOf()) <= 1) { const [meta, level] = getDaily(day); way = { place: level.place, go: (round) => this.game.open(meta, level, 'daily', round) }; }
       if (!way) return null;
       this.ways.set(i, way);
@@ -180,13 +182,13 @@ export class PortalDesk {
     if (!net.portal && net.portals.length && !game.world.s.won) return 'through';
     if (net.portal) return 'waiting';
     if (net.room && (this.called || this.rang === net.room)) return 'calling';
-    return game.canOpen ? 'open' : null;
+    return !game.canOpen ? null : game.roped ? 'untied' : 'open';
   }
 
   press() {
     const { net, game } = this, what = this.offer;
     $('#portal').blur();                  // or the next jump would press it again
-    if (what === 'open') { net.open(game.spot); this.audio.portal('open'); }
+    if (what === 'open' || what === 'untied') { net.open(game.spot); this.audio.portal('open'); }
     else if (what === 'waiting') { net.shut(); this.audio.portal('part'); }
     else if (what === 'through') { game.through(this.nearest().spot); this.audio.portal('through'); }
     else if (what === 'follow' || what === 'anew' || what === 'before') { this.follow(); this.audio.portal('through'); }
@@ -294,7 +296,7 @@ export class PortalDesk {
   sign() {
     const b = $('#portal'), what = this.offer, talk = !!this.net?.here().length && this.game.mode === 'play';
     b.hidden = !what;
-    $('#invite').hidden = !['open', 'waiting', 'calling'].includes(what);
+    $('#invite').hidden = !['open', 'untied', 'waiting', 'calling'].includes(what);
     if ($('#emotes').hidden === talk) { $('#emotes').hidden = !talk; this.tray(false); if (!$('#emotes-open').childElementCount) $('#emotes-open').innerHTML = icon('laugh'); }
     if (!what) { this.said = this.shown = ''; return; }
     const friends = [...this.net.friends.values()], idle = ['together', 'here', 'there', 'coming', 'calling', 'lost'].includes(what), lines = what === 'lost' ? [] : friends.map((f) => this.net.theirs(f)), mine = this.net.mine;
@@ -318,6 +320,7 @@ export class PortalDesk {
     }
     const line = {
       open: () => t('Open a portal'),
+      untied: () => t('Nobody is on the other end of your rope. Open a portal, or invite somebody'),
       waiting: () => t('Portal open. Anybody in this level can see it'),
       through: () => t('Go through the portal'),
       follow: () => t('Go to your friend, in another level'),
@@ -335,7 +338,7 @@ export class PortalDesk {
     b.setAttribute('aria-label', line);
     const f = what === 'follow' && this.gone, pic = PICTURE[what];
     // Which level they are in says more than any arrow.
-    $('#portal-icon').innerHTML = `${pic ? glyph(pic) : ''}${f ? (f.where < LEVELS.length ? `<b>${LEVELS[f.where].id}</b>` : glyph('today')) : ''}${what === 'waiting' || what === 'calling' || what === 'lost' ? DOTS : ''}`;
+    $('#portal-icon').innerHTML = `${pic ? glyph(pic) : ''}${f ? (f.where < LEVELS.length ? `<b>${LEVELS[f.where].id}</b>` : f.where >= ROPE_AT ? `${glyph('rope')}<b>${f.where - ROPE_AT + 1}</b>` : glyph('today')) : ''}${what === 'waiting' || what === 'calling' || what === 'lost' ? DOTS : ''}`;
     // In words the first few times, and only for as long as it takes to read them.
     if (what !== this.shown) clearTimeout(this.folding);
     if (ASKS.has(what)) b.classList.remove('fold');

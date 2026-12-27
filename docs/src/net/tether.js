@@ -14,7 +14,7 @@
 import { LENGTH, clear, lie } from '../sim/rope.js';
 import { SMALL } from '../sim/world.js';
 
-const SILENT = 2600;                    // ms unheard from before the rope lets go. Somebody standing still speaks up every 1200
+const SILENT = 3600;                    // ms unheard from before the rope lets go. Somebody standing still speaks up every 1200, and one or two may go missing
 const AHEAD = 0.35;                     // seconds at most that anybody is thought ahead
 const EASE = 14;                        // how quickly our idea of them follows the news
 const REEL = 3;                         // tiles a second a long rope is taken in by
@@ -53,7 +53,9 @@ export class Tether {
       if (!e || e.level !== L) {
         // Tied afresh: as long as it has to be, and then taken in.
         const way = lie(L, s.x, s.y, tx, ty, 6);
-        e = { level: L, r: { id: k.id, x: tx, y: ty, ax: hx, ay: hy, firm: p.ground, len: Math.max(LENGTH, Math.min(LENGTH + 8, (way ? way.len : 99) + 0.2)), strain: 0 } };
+        // But nobody is reeled in across half a level. They are fetched first.
+        if (!way || way.len > LENGTH + TOO_FAR) { if (p.ground && this._behind(L, s, { id: k.id, x: tx, y: ty }, me)) { lost = k.f; this.long = Math.max(this.long, PATIENCE - 0.5); } continue; }
+        e = { level: L, r: { id: k.id, x: tx, y: ty, ax: hx, ay: hy, firm: p.ground, len: Math.max(LENGTH, way.len + 0.2), strain: 0 } };
         this.ends.set(k.id, e);
       }
       const { r } = e;

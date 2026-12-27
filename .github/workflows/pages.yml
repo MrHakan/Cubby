@@ -50,6 +50,7 @@ jobs:
           node tools/test-net.mjs
           node tools/test-together.mjs
           node tools/test-duets.mjs
+          node tools/test-rope.mjs
           node tools/duets.mjs
           node tools/bars.mjs
 

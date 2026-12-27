@@ -7,7 +7,8 @@
  * rope is soft, and why it swallows more than it gives back. The damping along
  * it is measured against the world, not against the friend, and with C squared
  * at least 2K no delay whatever can make the two ends work each other up. Across
- * the rope nothing is damped, so a swing is a swing.
+ * the rope nothing is damped, so a swing is a swing, as long as the friend at the
+ * other end is standing. In a string of people who all hang, it is.
  *
  * It lies round corners. What is measured is the shortest way from one to the
  * other past anything solid, so whoever hangs under a ledge is pulled at the lip
@@ -26,11 +27,12 @@ export const HOLD = 150;                // what a big one with its heels dug in 
 export const EASY = 60;                 // and if they stand: then both give a little, until it is no more than tight
 export const SLIP = 46;                 // and a small one, before friction gives
 export const DOZE = 20 * 120;           // steps without a button before somebody is a sack to be towed
-export const SACK = 60;                 // which still holds whoever hangs from it
+export const SACK = 25;
 export const TUG = 112;                 // and what somebody running against it feels at most: a little more than legs
 export const LEGS = 0.65;               // and somebody walking off with a weight feels this much of it
 export const SWING = 19;                // how hard anybody can lean into a swing
 export const FASTEST = 13;
+export const STILL = 3;                 // two who hang from each other hear of it too late to swing in time: this settles them
 export const HEAVE = 2.1;               // a slam on a tight rope is this much more weight
 const CLIMB = 4.6;                      // tiles a second, hand over hand
 const SHORTEST = 0.8;

@@ -30,7 +30,7 @@ export function crew({ n = 2, rope = 0, lag = 100, jitter = 60, loss = 0, seed =
     const net = new Portals({ coats: 9, now: () => c.clock, random: r, office });
     // Everybody's clock says something else.
     const p = { id, net, mask: 0, bot: null, cut: false, frames: true, log: [] };
-    const g = p.g = new Game({ stage: quiet(), renderer: { aspect: 1.7 }, audio: quiet(), save: { settings: { speed: 1, ghost: 'off' }, recordRope: () => ({}), recordTeam: () => ({}) }, input: { poll() {}, release() {}, take: () => (p.bot ? p.bot(p) | 0 : p.mask) } });
+    const g = p.g = new Game({ stage: quiet(), renderer: { aspect: 1.7 }, audio: quiet(), save: { level: () => null, record: () => ({}), settings: { speed: 1, ghost: 'off' }, recordRope: () => ({}), recordTeam: () => ({}) }, input: { poll() {}, release() {}, take: () => (p.bot ? p.bot(p) | 0 : p.mask) } });
     g._ready = (k) => { const base = g.world.level.base || g.world.level; if (g.setsOf !== base) { g.setsOf = base; g.sets = new Map(); } if (!g.sets.get(k)) g.sets.set(k, {}); };
     g._prepare = () => { const i = g._after(); if (i < 0) { g.ahead = null; return; } const l = partyOf(getRope(i), g.world.level.party); g.ahead = { index: i, level: l, world: new World(l), up: true, put() {} }; };
     g.net = net;

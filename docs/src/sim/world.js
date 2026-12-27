@@ -13,7 +13,7 @@
 
 import { T } from './level.js';
 import { bossAtHome, stepBoss, touchBoss } from './boss.js';
-import { DOZE, EASY, FASTEST, HEAVE, HOLD, LEGS, SACK, SLIP, SWING, TUG, tug } from './rope.js';
+import { DOZE, EASY, FASTEST, HEAVE, HOLD, LEGS, SACK, SLIP, STILL, SWING, TUG, tug } from './rope.js';
 
 export const DT = 1 / 120;
 
@@ -104,6 +104,7 @@ export class World {
     /** Ropes, to whoever is tied to us: { id, x, y, ax, ay, len }. And where to come back to: beside one of them. */
     this.ropes = [];
     this.refuge = null;
+    this._slack = 99;                                 // steps since one was last tight
     this.shield = 0;                                  // seconds in which nothing can hurt: the map is changing
 
     const { w, h, tiles } = level;
@@ -664,7 +665,11 @@ export class World {
 
     // --- the rope
     const tied = this.ropes.length ? tug(this, jump && s.vy * s.g < 7, ax, DT) : null;
-    if (tied) s.idle = input ? 0 : s.idle + 1;
+    if (tied) {
+      s.idle = input ? 0 : s.idle + 1;
+      // Heard once each time it goes tight, however much it bounces.
+      if (tied.taut) { if (!(this._slack < 24)) this.emit('taut', { x: s.x, y: s.y }); this._slack = 0; } else this._slack++;
+    }
 
     // --- run
     const wind = this._wind();
@@ -685,7 +690,9 @@ export class World {
         // Nothing to push against but the rope.
         if (Math.abs(s.vx) < FASTEST || s.vx * ax < 0) s.vx += ax * SWING * DT;
         rate = 0.6; target = 0;
-      } else if (s.ground && ax === 0) rate = s.idle > DOZE ? SACK : !s.big ? SLIP : tied.weight ? HOLD : EASY;
+        // And if that ends in somebody who is hanging too, it has to die down by itself.
+        if (tied.weight) s.vx -= s.vx * STILL * DT;
+      } else if (s.ground && ax === 0) rate = !s.big ? SLIP : tied.weight ? HOLD : s.idle > DOZE ? SACK : EASY;
     }
     s.vx = approach(s.vx, target, rate * DT);
 

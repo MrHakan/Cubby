@@ -159,7 +159,7 @@ const DRAWN = [
     yard('Hanging, lean left and right to swing'),
     R.perches(), R.swing('Out on the perch, and swing underneath'), R.well()] },
   { title: 'The Crane', world: 4, bpm: 120, rooms: [
-    yard('A rope goes through planks. So do you'),
+    yard('A rope goes through planks. You go through the holes'),
     R.crane([], 'One walks up there. One dangles for the notes'), R.crane([[26, 29]])] },
   { title: 'Counterweight', world: 1, bpm: 118, rooms: [
     yard('A friend’s head is a good step'),
