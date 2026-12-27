@@ -9,6 +9,7 @@
 import { LEVELS, getLevel } from '../levels/index.js';
 import { ROPES } from '../levels/ropes.js';
 import { STICKERS } from './stickers.js';
+import { doorsOf, joined } from './doors.js';
 import { folded, proven, readDraft, readRun, seal, unseal } from '../levels/workshop.js';
 
 export const ROOM = 6000;                     // characters that a link may have. More, and some messengers cut it
@@ -31,7 +32,7 @@ export function bundle(data, { ghosts = true, made = true } = {}) {
   return {
     cubby: 1,
     l: Object.fromEntries(entries(data.levels).map(([id, v]) => [id, { t: v.time, b: (v.grace ? 1 : 0) | (v.clean ? 2 : 0) | (v.friend ? 4 : 0), ...run(v.run) }])),
-    t: data.teams, o: data.ropes, k: data.knots, ...(Object.keys(data.posts || {}).length ? { p: data.posts } : {}), u: data.runs, s: data.stickers, y: data.tally, c: data.coat,
+    t: data.teams, o: data.ropes, k: data.knots, ...(Object.keys(data.posts || {}).length ? { p: data.posts } : {}), u: data.runs, s: data.stickers, y: data.tally, c: data.coat, w: data.doors,
     d: Object.fromEntries(entries(data.daily.log).map(([day, v]) => [day, [v.first, v.tries, v.best, v.grace ? 1 : 0]])),
     ...(ghosts && data.daily.run ? { e: { n: data.daily.run.day, ...run(data.daily.run) } } : {}),
     g: Object.fromEntries(entries(data.settings).filter(([k]) => HABITS[k])),
@@ -87,6 +88,8 @@ export function read(d) {
   if (Array.isArray(d.m)) for (const m of d.m.slice(0, SHELF)) {
     try { const draft = readDraft(m, String(m.i).replace(/[^a-z0-9]/g, '').slice(0, 10)); if (draft.proof && time(m.j) !== null) draft.time = time(m.j); else draft.proof = null; out.made.push(draft); } catch { /* that one did not make it */ }
   }
+  // A link from before there were doors comes from somebody who had all of them.
+  out.doors = doorsOf({ ...out, doors: d.w });
   return out;
 }
 
@@ -129,6 +132,7 @@ export function merge(mine, theirs, coats = []) {
     data.made.push(!d.id || data.made.some((k) => k.id === d.id) ? { ...d, id: Math.random().toString(36).slice(2, 10) } : d);
     news.made++;
   }
+  data.doors = joined(mine, theirs);
   if (isNew) { Object.assign(data.settings, theirs.settings); if (coats.includes(theirs.coat)) data.coat = theirs.coat; }
   return { data, news };
 }

@@ -685,7 +685,8 @@ export class Game {
     else if (this.mode === 'title') {
       // Cubby shows you round until you take over.
       mask = this.input.take();
-      if (mask) this.demo = null;
+      // Not off the end of the name, though: nobody has said they want to play yet.
+      if (mask || w.s.x > 38) this.demo = null;
       else if (this.demo) mask = this.demo[this.demoAt++] || 0;
     }
     this.prev.x = w.s.x; this.prev.y = w.s.y;

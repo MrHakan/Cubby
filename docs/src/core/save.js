@@ -4,6 +4,8 @@
  * Falls back to memory when storage is blocked. The 2021 levels keep their own
  * save under the old key; nothing here touches it.
  */
+import { doorsOf } from './doors.js';
+
 const KEY = 'cubby.save.v2';
 
 const FRESH = () => ({
@@ -19,6 +21,7 @@ const FRESH = () => ({
   posts: {},       // levels other people made: its place -> the best time
   stickers: {},    // id -> day it was earned
   tally: {},       // things worth counting across visits
+  doors: { all: false, seen: {} },        // what there is besides playing on, and what has been told of it
   settings: { lang: null, music: 0.7, sfx: 0.8, speed: 1, shake: true, ghost: 'best', calm: null, high: null, rumble: true, shells: false, safe: false, portals: true, clips: true, light: false, look: null },
 });
 
@@ -28,7 +31,7 @@ export class Save {
     try {
       const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (raw && raw.v === 2) {
-        this.data = { ...FRESH(), ...raw, settings: { ...FRESH().settings, ...raw.settings } };
+        this.data = { ...FRESH(), ...raw, doors: doorsOf(raw), settings: { ...FRESH().settings, ...raw.settings } };
         if (!this.data.levels || typeof this.data.levels !== 'object') this.data.levels = {};
         if (!this.data.teams || typeof this.data.teams !== 'object') this.data.teams = {};
         if (!this.data.ropes || typeof this.data.ropes !== 'object') this.data.ropes = {};
@@ -167,7 +170,7 @@ export class Save {
   wipe() {
     const settings = this.data.settings;
     // Levels you built are yours, not progress.
-    this.data = { ...FRESH(), settings, made: this.data.made };
+    this.data = { ...FRESH(), settings, made: this.data.made, ...(this.data.doors.all ? { doors: this.data.doors } : {}) };
     this.flush();
   }
 }

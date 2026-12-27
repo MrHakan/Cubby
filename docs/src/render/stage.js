@@ -19,6 +19,7 @@ import { t } from '../core/i18n.js';
 import { Cast } from './cast.js';
 import { buildDiorama } from './diorama.js';
 import { THEMES, KEY, rainbow } from './themes.js';
+import { keycap, lesson, shine } from './lessons.js';
 import { rgb, clamp, damp, lerp, smooth, mixc, scalec } from './math.js';
 
 const FOV = (25 * Math.PI) / 180;
@@ -161,7 +162,10 @@ class Place {
       const el = document.createElement('div');
       el.className = 'sign';
       this.stage.host.append(el);
-      return { ...g, el, show: 0 };
+      // What is acted out stands clear of whoever reads it, however low the sign was put.
+      let floor = Math.floor(g.y);
+      while (floor > 0 && !this.level.tiles[(floor - 1) * this.level.w + Math.floor(g.x)]) floor--;
+      return { ...g, el, show: 0, of: this.level.data.id, over: Math.max(g.y - 1, floor + 2) };
     });
   }
 }
@@ -395,12 +399,14 @@ export class Stage {
     for (const l of [this.cur, this.back, this.next].flatMap((p) => p?.labels || [])) {
       if (l.line) this.speak(l);
       if (l.fixed) continue;
+      const shown = l.lesson = lesson(l.text, names, !!this.known?.(l.of));
+      l.el.classList.toggle('lesson', !!shown);
+      l.asked = 0;
+      if (shown) { shown.run(!!l.on); l.el.replaceChildren(...shown.nodes); continue; }
       l.el.replaceChildren(...t(l.text).split(/(\{\w+\})/).filter(Boolean).map((part) => {
         const m = part.match(/^\{(\w+)\}$/);
         if (!m) return document.createTextNode(part);
-        const k = document.createElement('kbd');
-        k.textContent = t(names[m[1]] || m[1]);
-        return k;
+        return keycap(m[1], names);
       }));
     }
   }
@@ -815,26 +821,40 @@ export class Stage {
     return l;
   }
 
+  /** Where a sign is on the screen: its middle, and half its size. The acted-out ones stand on their lower edge. */
+  _spot(l, p) {
+    const { w, h } = this._size(l), max = this.r.cw, [qx, qy] = this.r.project(l.x + p.x, (l.lesson ? l.over : l.y) + p.y, 0.2);
+    return { x: clamp(qx, w + 10, Math.max(w + 10, max - w - 10)), y: l.lesson ? Math.max(qy - h, h + 46) : qy, w, h };
+  }
+
   _placeLabels(p, px, py, dt) {
     const about = (l) => Math.abs(px - p.x - l.x - 1), close = (l) => about(l) < (l.fixed ? 10 : 8) && Math.abs(py - p.y - l.y) < 7.5;
     // Two signs in each other's way, as they are on a narrow screen: the one we are at is the one to read.
     const signs = p.labels.filter((l) => !l.when && !l.who && close(l)).sort((a, b) => about(a) - about(b)), taken = [], hushed = new Set();
     if (signs.length > 1) for (const l of signs) {
-      const q = this.r.project(l.x + p.x, l.y + p.y, 0.2), { w, h } = this._size(l), max = this.r.cw, x = clamp(q[0], w + 10, Math.max(w + 10, max - w - 10));
-      if (taken.some((o) => Math.abs(o.x - x) < o.w + w && Math.abs(o.y - q[1]) < o.h + h)) hushed.add(l); else taken.push({ x, y: q[1], w, h });
+      const { x, y, w, h } = this._spot(l, p);
+      if (taken.some((o) => Math.abs(o.x - x) < o.w + w && Math.abs(o.y - y) < o.h + h)) hushed.add(l); else taken.push({ x, y, w, h });
     }
+    else if (signs.length) taken.push(this._spot(signs[0], p));
+    if (p === this.cur && this.pads) shine(signs.find((l) => l.lesson && !hushed.has(l)) || null);
     for (const l of p.labels) {
       if (l.who) { l.x = l.who.x; l.y = l.who.y + l.up; }
-      const near = l.when ? p === this.cur && l.when() : close(l) && !hushed.has(l);
+      // Whoever speaks does it over the top of a sign: that is the one to be read first. With no room there, they wait.
+      let lift = 0;
+      if (l.who && taken.length) {
+        const { x, y, w, h } = this._spot(l, p);
+        lift = Math.max(0, ...taken.filter((o) => Math.abs(o.x - x) < o.w + w && o.y - o.h < y + 8 && o.y + o.h > y - 2 * h).map((o) => y - (o.y - o.h) + 10));
+        if (lift && y - lift - 2 * h < 46) lift = -1;
+      }
+      const near = l.when ? p === this.cur && l.when() && lift >= 0 : close(l) && !hushed.has(l);
       l.show = damp(l.show, near ? 1 : 0, 7, dt);
-      if (l.show < 0.02) { if (l.on) { l.el.style.opacity = 0; l.on = false; } continue; }
-      const { w } = this._size(l);
+      if (l.show < 0.02) { if (l.on) { l.el.style.opacity = 0; l.on = false; l.lesson?.run(false); } continue; }
+      if (!l.on) l.lesson?.run(true);
+      const { x, y } = this._spot(l, p);
       l.on = true;
-      const q = this.r.project(l.x + p.x, l.y + p.y, 0.2);
-      const half = w + 10, max = this.r.cw;
-      const x = clamp(q[0], half, Math.max(half, max - half));
+      if (l.who && lift >= 0) l.lift = damp(l.lift || 0, lift, 9, dt);
       l.el.style.opacity = l.show.toFixed(3);
-      l.el.style.transform = `translate(${x.toFixed(1)}px, ${(q[1] - (1 - l.show) * -8).toFixed(1)}px) translate(-50%, ${l.who ? -100 : -50}%)`;
+      l.el.style.transform = `translate(${x.toFixed(1)}px, ${(y - (l.lift || 0) - (1 - l.show) * -8).toFixed(1)}px) translate(-50%, ${l.who ? -100 : -50}%)`;
     }
   }
 
