@@ -24,9 +24,12 @@ const ASKS = new Set(['anew', 'before', 'leave', 'untied', 'apart']);
 const LINGER = 40000;                    // how long the post office stays open with nobody in a level
 
 export class PortalDesk {
-  /** @param {(open: () => void) => boolean} o.enter cover the screen, do this, and uncover it. False if it is busy */
-  constructor({ game, save, stage, audio, toast, enter, relays }) {
-    Object.assign(this, { game, save, stage, audio, toast, enter, relays });
+  /**
+   * @param {(open: () => void) => boolean} o.enter cover the screen, do this, and uncover it. False if it is busy
+   * @param {() => boolean} [o.known] whether to mention that a portal could be opened. The key opens one all the same
+   */
+  constructor({ game, save, stage, audio, toast, enter, relays, known = () => true }) {
+    Object.assign(this, { game, save, stage, audio, toast, enter, relays, known });
     this.spots = new Map();               // where in our layout each portal stands, and how much room it has
     this.ways = new Map();                // levels a friend has gone to, and how we get there
     this.posts = new Map();               // the same for levels people have made, by what each is called
@@ -313,10 +316,11 @@ export class PortalDesk {
 
   sign() {
     const b = $('#portal'), what = this.offer, talk = !!this.net?.here().length && this.game.mode === 'play';
-    b.hidden = !what;
-    $('#invite').hidden = !['open', 'untied', 'apart', 'waiting', 'calling'].includes(what);
+    const quiet = !what || (what === 'open' && !this.known());
+    b.hidden = quiet;
+    $('#invite').hidden = quiet || !['open', 'untied', 'apart', 'waiting', 'calling'].includes(what);
     if ($('#emotes').hidden === talk) { $('#emotes').hidden = !talk; this.tray(false); if (!$('#emotes-open').childElementCount) $('#emotes-open').innerHTML = icon('laugh'); }
-    if (!what) { this.said = this.shown = ''; return; }
+    if (quiet) { this.said = this.shown = ''; return; }
     const friends = this.net && what !== 'swap' ? [...this.net.friends.values()] : [], idle = ['together', 'here', 'there', 'coming', 'calling', 'lost'].includes(what), lines = what === 'lost' ? [] : friends.map((f) => this.net.theirs(f)), mine = this.net?.mine ?? 3;
     const now = [what, document.documentElement.lang, ...friends.map((f) => `${f.id}${f.coat}${this.net.beside(f)}`), ...lines, mine].join();
     if (now === this.said) return;

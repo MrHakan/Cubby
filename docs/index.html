@@ -27,14 +27,15 @@
   <button id="pause" class="chip" data-do="pause" aria-label="Pause">
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h4v12H3zM9 2h4v12H9z"/></svg>
   </button>
-  <button id="clip" class="chip" data-do="clip" data-icon="clip" aria-label="Keep the last few seconds" hidden></button>
+  <button id="clip" class="chip" data-do="clip" data-icon="clip" data-door="camera" aria-label="Keep the last few seconds" hidden></button>
 </div>
 <div id="card" aria-live="polite" hidden><span class="num"></span><span class="name"></span></div>
 <div id="company">
   <button id="portal" data-do="portal" hidden><span id="portal-who" aria-hidden="true"></span><span id="portal-icon" aria-hidden="true"></span><span id="portal-text"></span><kbd id="portal-key" translate="no">T</kbd></button>
   <button id="invite" data-do="invite" data-icon="invite" aria-label="Invite a friend" hidden></button>
-  <button id="dare" data-do="dare" data-icon="dare" aria-label="Dare a friend to beat this" hidden></button>
+  <button id="dare" data-do="dare" data-icon="dare" data-door="dare" aria-label="Dare a friend to beat this" hidden></button>
 </div>
+<button id="door" hidden><span class="key go small" aria-hidden="true"></span><b></b></button>
 <button id="clipcard" data-do="openclip" aria-label="See the clip" hidden><video muted loop playsinline></video><kbd translate="no">V</kbd></button>
 <div id="emotes" hidden>
   <button id="emotes-open" data-do="emotes" aria-label="Pictures for your friends"></button>
@@ -49,15 +50,15 @@
   <h1 class="sr">Cubby</h1>
   <nav class="cubes title">
     <button class="key go" data-do="play" data-icon="play" id="play" aria-label="Play"><small id="play-note"></small></button>
-    <button class="key wide" data-do="today" data-icon="today" id="today" aria-label="Today's song"><small id="daily-note"></small></button>
-    <button class="key long" data-do="rope" data-icon="rope" aria-label="Tied together"></button>
-    <button class="key" data-do="levels" data-icon="levels" aria-label="Levels"></button>
-    <button class="key" data-do="workshop" data-icon="workshop" aria-label="Workshop"></button>
-    <button class="key" data-do="extras" data-icon="extras" aria-label="Extras"></button>
+    <button class="key wide" data-do="today" data-icon="today" data-door="today" id="today" aria-label="Today's song"><small id="daily-note"></small></button>
+    <button class="key long" data-do="rope" data-icon="rope" data-door="rope" aria-label="Tied together"></button>
+    <button class="key" data-do="levels" data-icon="levels" data-door="levels" aria-label="Levels"></button>
+    <button class="key" data-do="workshop" data-icon="workshop" data-door="workshop" aria-label="Workshop"></button>
+    <button class="key" data-do="extras" data-icon="extras" data-door="extras" aria-label="Extras"></button>
     <button class="key" data-do="settings" data-icon="settings" aria-label="Settings"></button>
   </nav>
   <p class="cap" aria-hidden="true"></p>
-  <p class="foot"><a href="classic/index.html" aria-label="Play the 2021 original"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1.5 1.5h13v13h-13zM4.4 5.4v2.4h2V5.4zM9.6 5.4v2.4h2V5.4z"/></svg><span translate="no">2021</span></a><a href="https://github.com/MrHakan/Cubby" data-icon="source" aria-label="Source"></a></p>
+  <p class="foot" data-door="extras"><a href="classic/index.html" aria-label="Play the 2021 original"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1.5 1.5h13v13h-13zM4.4 5.4v2.4h2V5.4zM9.6 5.4v2.4h2V5.4z"/></svg><span translate="no">2021</span></a><a href="https://github.com/MrHakan/Cubby" data-icon="source" aria-label="Source"></a></p>
 </section>
 
 <section id="s-levels" class="screen map" hidden>
@@ -87,14 +88,14 @@
   <nav class="cubes">
     <button class="key go" data-do="resume" data-icon="play" aria-label="Resume"></button>
     <button class="key" data-do="restart" data-icon="again" aria-label="Restart level"></button>
-    <button class="key" data-do="levels" data-icon="levels" aria-label="Levels" id="pause-levels"></button>
+    <button class="key" data-do="levels" data-icon="levels" data-door="levels" aria-label="Levels" id="pause-levels"></button>
     <button class="key" data-do="rope" data-icon="rope" aria-label="Tied together" id="pause-rope"></button>
     <button class="key" data-do="watch" data-icon="watch" aria-label="Watch every try" id="pause-watch"></button>
     <button class="key" data-do="workshop" data-icon="workshop" aria-label="Back to the workshop" id="pause-workshop"></button>
-    <button class="key" data-do="invite" data-icon="invite" aria-label="Invite a friend" id="pause-invite"></button>
-    <button class="key" data-do="dare" data-icon="dare" aria-label="Dare a friend to beat this" id="pause-dare"></button>
+    <button class="key" data-do="invite" data-icon="invite" data-door="together" aria-label="Invite a friend" id="pause-invite"></button>
+    <button class="key" data-do="dare" data-icon="dare" data-door="dare" aria-label="Dare a friend to beat this" id="pause-dare"></button>
     <button class="key" data-do="part" data-icon="part" aria-label="Go your own way" id="pause-part"></button>
-    <button class="key" data-do="photo" data-icon="photo" aria-label="Take a picture"></button>
+    <button class="key" data-do="photo" data-icon="photo" data-door="camera" aria-label="Take a picture"></button>
     <button class="key" data-do="settings" data-icon="settings" aria-label="Settings"></button>
     <button class="key" data-do="report" data-icon="report" aria-label="Report a problem"></button>
     <button class="key" data-do="title" data-icon="home" aria-label="Quit to title"></button>
@@ -278,6 +279,7 @@
       <label><span data-icon="music">Music</span><input type="range" name="music" min="0" max="1" step="0.05"></label>
       <label><span data-icon="sounds">Sounds</span><input type="range" name="sfx" min="0" max="1" step="0.05"></label>
       <label><span data-icon="ghost">Race against</span><select name="ghost"><option value="best">Your best run</option><option value="friend">The friend from that world</option><option value="off">Nobody</option></select></label>
+      <div id="open-all"><p class="hint">More turns up on the title screen as you play. Or have all of it now.</p><button type="button" class="block small" data-do="openall" data-icon="star">Open everything</button></div>
       <h3 data-icon="hands">Helping hands</h3>
       <label>Game speed<select name="speed"><option value="1">Full</option><option value="0.85">85%</option><option value="0.7">70%</option><option value="0.55">55%</option></select></label>
       <label class="tick"><input type="checkbox" name="shells">Endless shells: change size in the air as often as you like</label>

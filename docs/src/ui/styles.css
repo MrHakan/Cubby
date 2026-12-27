@@ -123,6 +123,23 @@ kbd {
 }
 .sign kbd { -webkit-text-stroke: 0; }
 
+/* A sign that shows it. */
+.padcap { display: inline-flex; gap: 0.3em; align-items: center; vertical-align: -0.2em; padding: 0.3em 0.45em; border-radius: 0.45em; }
+.padcap svg { width: 1.05em; height: 1.05em; fill: var(--ink); }
+.lesson { display: flex; max-width: 96vw; gap: 0.5em; padding: 0.55em 0.6em; border-radius: 0.95em; background: rgb(26 20 48 / 0.8); -webkit-text-stroke: 0; }
+.lesson figure { display: grid; justify-items: center; align-content: start; gap: 0.4em; }
+.lesson figure > div { display: flex; align-items: center; gap: 0.5em; }
+.lesson figure span { display: grid; gap: 0.4em; justify-items: center; }
+.lesson figure div > svg { width: 7.6em; height: auto; border-radius: 0.5em; background: rgb(255 255 255 / 0.13); overflow: hidden; }
+.lesson figcaption { max-width: 13em; font-size: 0.86em; line-height: 1.2; }
+.lesson kbd { margin: 0; -webkit-text-stroke: 0; }
+@media (max-width: 420px) { .lesson:has(figure + figure) figure div > svg { width: 5.9em; } .lesson:has(figure + figure) figcaption { max-width: 10em; } }
+@media (max-height: 480px) { .lesson { font-size: 0.86em; } }
+/* The button itself, on a phone, until it has been tried. */
+.pad.shine { background: var(--note); animation: shine 1.1s ease-in-out infinite alternate; }
+@keyframes shine { to { background: rgb(255 226 140 / 0.75); box-shadow: 0 5px 0 rgb(26 20 48 / 0.28), 0 0 0 0.55em rgb(255 194 26 / 0.35); } }
+@media (prefers-reduced-motion: reduce) { .pad.shine { animation: none; } }
+
 /* Somebody talking. */
 .say {
   position: absolute; left: 0; top: 0; opacity: 0; width: max-content; max-width: min(17em, 66vw);
@@ -534,3 +551,43 @@ body.touch #card { bottom: calc(max(1.3em, env(safe-area-inset-bottom)) + clamp(
   .side { background: linear-gradient(90deg, rgb(26 20 48 / 0.92), rgb(26 20 48 / 0.8) 40em, transparent 66em); }
 }
 @media (prefers-reduced-motion: reduce) { .side, #slots i.got, .strip .cubling, .dots i { animation: none; } .key .glyph, #portal-text { transition: none; } #wipe::before { display: none; } }
+
+/* ---------------------------------------------------------------- doors */
+
+/* What has not opened yet is not there. */
+.shut { display: none !important; }
+/* The title, as it fills up. Settings, the last of the small ones, takes whatever room is left. */
+.title[data-small='1'] [data-do='settings'], .title[data-small='3'] [data-do='settings'], .title[data-small='5'] [data-do='settings'] { grid-row: span 2; height: 100%; }
+.title.lone { grid-auto-flow: row; grid-template: 9.95em 2.8em / 12em; justify-items: center; gap: 1.5em; }
+.title.lone .go { grid-area: 1 / 1; }
+.title.lone .go .glyph { width: 5.2em; height: 5.2em; }
+.title.lone [data-do='settings'] { grid-area: 2 / 1; width: 4.4em; height: 2.8em; border-radius: 0.75em; }
+.title.lone [data-do='settings'] .glyph { width: 1.4em; height: 1.4em; }
+/* Two pictures that everybody knows. */
+.title.lone ~ .cap { display: none; }
+.title .lands { animation: lands 620ms var(--wait, 0ms) backwards; }
+.title .lands .glyph { animation: nod 1.5s calc(var(--wait, 0ms) + 620ms) 2; }
+@keyframes lands { 0% { opacity: 0; transform: translateY(-9em) rotate(-9deg); animation-timing-function: cubic-bezier(.5, 0, .9, .5); } 45% { opacity: 1; transform: translateY(0.36em) scale(1.12, 0.84); } 65% { transform: translateY(-0.7em) scale(0.95, 1.06) rotate(2deg); } 85% { transform: translateY(0.15em) scale(1.03, 0.97); } }
+@keyframes nod { 0%, 40%, 100% { transform: none; } 10% { transform: rotate(-14deg) scale(1.18); } 25% { transform: rotate(11deg) scale(1.18); } }
+/* News of one, on the road: the cube itself, and what it is called. */
+#door { position: fixed; left: 50%; bottom: max(1.6em, env(safe-area-inset-bottom)); translate: -50% 0; z-index: 4; display: grid; justify-items: center; gap: 0.7em; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; animation: lands 620ms backwards; }
+#door .key.small { width: 4.1em; height: 4.1em; border-radius: 0.95em; --t: 0.34em; }
+#door .key .glyph { width: 2.2em; height: 2.2em; animation: nod 1.5s 620ms 2; }
+#door b { font-size: 1.15em; -webkit-text-stroke: 0.3em var(--ink); paint-order: stroke fill; }
+#door:active .key { transform: translateY(var(--t)); }
+@media (min-height: 481px) { #door:not([hidden]) ~ #toast { bottom: calc(max(1.6em, env(safe-area-inset-bottom)) + 8em); } }
+/* Upright, the thumbs are down there. */
+@media (orientation: portrait) {
+  #door { bottom: auto; top: calc(max(1em, env(safe-area-inset-top)) + 5.9em); }
+  body.touch #door:not([hidden]) ~ #toast { top: calc(max(1em, env(safe-area-inset-top)) + 13.2em); }
+}
+@media (max-width: 560px) and (orientation: portrait) {
+  .title:not(.lone) [data-do='settings'] { grid-row: auto; height: 4.5em; }
+  .title[data-small='3'] [data-do='settings'] { grid-column: span 2; width: 100%; }
+  .title[data-small='1']:not(.lone) .go:first-child, .title[data-small='1']:not(.lone) [data-do='settings'] { grid-column: 1 / -1; width: 100%; }
+  .title.some[data-small='1']:not(.lone) .go:first-child { grid-column: span 2; }
+  .title.some[data-small='2'] .key:not(.go, .wide, .long) { grid-column: span 2; width: 100%; }
+  .title:not(.some)[data-small='2'] .key:not(.go, .long) { grid-row: span 2; height: 100%; }
+}
+@media (max-height: 480px) { #door { font-size: 0.86em; } .title.lone { gap: 0.8em; grid-template-rows: 8em 2.8em; } }
+@media (prefers-reduced-motion: reduce) { .title .lands, .title .lands .glyph, #door, #door .glyph { animation: none; } }

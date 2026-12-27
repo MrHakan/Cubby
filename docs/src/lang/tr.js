@@ -685,5 +685,17 @@ export const TR = {
   'The game carries on from here.': 'Kaldığın yerden devam edebilirsin.',
   'There was nothing in it that this device didn’t have.': 'İçindekilerin hepsi bu cihazda zaten vardı.',
 
+  // --- ilk dakikalar: kapılar
+  'Play with a friend': 'Bir arkadaşınla oyna',
+  'Pictures and clips': 'Fotoğraf ve klip',
+  'More turns up on the title screen as you play. Or have all of it now.': 'Oynadıkça ana ekrana yenileri gelir. İstersen hepsini şimdi aç.',
+  'Open everything': 'Hepsini aç',
+  'Small fits where big doesn’t': 'Küçükken büyüğün sığmadığı yerden geçersin',
+  'Grow': 'Büyü',
+  'Shed': 'Fırlat',
+  'Throw your shell away in mid-air': 'Havadayken kabuğunu fırlat',
+  'Small in the air? Come down hard': 'Havada küçükken sertçe çakıl',
+  'It is all on the title screen now': 'Artık hepsi ana ekranda',
+
   'Connection lost. Trying again': 'Bağlantı koptu, yeniden deneniyor',
 };

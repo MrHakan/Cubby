@@ -220,6 +220,23 @@ together: then the level stays exactly as it was drawn, and the rope is the comp
 - Any plate of a colour opens everything of that colour, for as long as somebody is on it.
   One on either side of a gate is all a relay needs.
 
+### The first five minutes
+
+- **One thing to press.** The title used to offer nine to somebody who had never seen the
+  game. Now it is play and the settings, and the rest turns up a level at a time: levels,
+  a friend, extras, today's song, the rope, the workshop, dares, the camera. Eight levels
+  in, all of it is there, and most of it after the first world.
+- **Each has a moment**: a cube drops over the road with its name under it, once, and lands
+  on the title screen the next time that is up. Pressing it goes straight there.
+- **Nothing is kept from anybody.** Links lead everywhere at once, what has been used stays
+  open, a save from before all this has every door open, and one button in the settings
+  opens them. `docs/src/core/doors.js` has the table; a new door is one line in it.
+- **Signs that show it.** In the first four levels a small cub does the move, over and
+  over, with the button going down in time. On a phone the button itself shines, too, until
+  it has been tried. The words under it go once the level has been finished.
+- The text of a sign is part of what a level is called among players. So the signs in the
+  levels are as they were, and only how they are drawn has changed.
+
 ### On a phone
 
 None of us has measured it on many phones, so this goes by what can be known without one.

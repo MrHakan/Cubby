@@ -24,6 +24,8 @@ import { SKIES } from './ui/draw.js';
 import { Workshop } from './ui/workshop.js';
 import { PortalDesk } from './ui/portal.js';
 import { BandRoom, Camera, fillScrapbook, stickerCount } from './ui/extras.js';
+import { Doors } from './core/doors.js';
+import { Doorway } from './ui/doors.js';
 
 const save = new Save();
 const language = () => save.settings.lang || preferred();
@@ -40,10 +42,11 @@ const stage = new Stage(renderer, $('#signs'));
 const game = new Game({ stage, renderer, input, audio, save });
 const book = new Scrapbook(save, (s) => toast(t('New in your scrapbook: {name}', { name: t(s.name) })));
 const band = new BandRoom({ game, audio, save });
+const doors = new Doors(save), doorway = new Doorway({ doors, audio, go: (id) => meet(id) });
 const camera = new Camera({ game, stage, canvas: renderer.canvas, title: () => game.meta.id });
 // ?relay=ws://… is for the tests, and for playing on a network of your own.
 const relay = new URLSearchParams(location.search).get('relay');
-const portals = new PortalDesk({ game, save, stage, audio, toast: (s) => toast(s), enter: (open) => enter(open), relays: relay ? [relay] : undefined });
+const portals = new PortalDesk({ game, save, stage, audio, toast: (s) => toast(s), enter: (open) => enter(open), relays: relay ? [relay] : undefined, known: () => doors.open('together') });
 const workshop = new Workshop({ save, show, ui: (k) => audio.ui(k), play: (data, level) => enter(() => game.open(data, level, 'made')) });
 
 // ------------------------------------------------------------------ screens
@@ -74,11 +77,14 @@ function show(name, { back = false } = {}) {
   $('#touch').hidden = !((playing || name === 'title') && input.device === 'touch');
   if (!playing) $('#card').hidden = true;
   $('#signs').style.visibility = playing ? '' : 'hidden';
+  if (!playing) doorway.hush();
+  doorway.fit();
   input.enabled = playing || name === 'title';
   input.release();
   document.activeElement?.blur?.();
   OPEN[name]?.();
   if (name) caption($(`#s-${name} .cubes .go:not([hidden]), #s-${name} .cubes .key:not([hidden]), #s-${name} nav .key:not([hidden])`));
+  if (name === 'title') { const last = doorway.welcome(); if (last) caption(last); }
   if (name && name !== 'title' && name !== 'editor') $(`#s-${name} .go, #s-${name} button:not(:disabled)`)?.focus({ focusVisible: false });
 }
 
@@ -357,6 +363,7 @@ function applySettings() {
 
 function fillSettings() {
   const f = $('#options'), s = save.settings;
+  $('#open-all').hidden = doors.allOpen;
   f.lang.value = language(); f.music.value = s.music; f.sfx.value = s.sfx; f.speed.value = String(s.speed);
   f.ghost.value = s.ghost; f.rumble.checked = s.rumble; f.portals.checked = s.portals; f.clips.checked = s.clips; f.shells.checked = s.shells; f.safe.checked = s.safe; f.shake.checked = s.shake; f.calm.checked = s.calm ?? calmDefault; f.high.checked = s.high === true; f.light.checked = s.light;
 }
@@ -408,6 +415,7 @@ function card() {
 let walkedIn = false;            // the card waits for the start line when Cubby is on foot
 game.first = nextIndex;
 game.on.level = () => {
+  doors.notice(game); doorway.fit();
   book.fresh();
   portals.wake();
   if (game.mode !== 'play') return;
@@ -479,6 +487,7 @@ game.on.frame = () => {
   const at = performance.now(), dt = Math.min(0.1, (at - seenAt) / 1000);
   seenAt = at;
   portals.frame(dt);
+  if (game.net?.room && !doors.open('together')) { doors.notice(game); doorway.fit(); }
   clips.frame(dt, screen === null && ['play', 'won', 'replay'].includes(game.mode));
   if ($('#clip').hidden === clips.can) $('#clip').hidden = !clips.can;
   offerDare();
@@ -510,7 +519,8 @@ game.on.through = (g, r) => {
   if (r.dare) toast(won ? t('You beat them by {n} s. Your turn to dare them', { n: (r.dare.time - r.time).toFixed(2) }) : t(r.assisted ? 'Helping hands don’t count in a race' : 'So close: they are {n} s ahead', { n: (r.time - r.dare.time).toFixed(2) }), 5200);
   // How it went, hung over the road to be read on the way past.
   stage.post(12.5, game.world.level.entry.y + 4.5, results(r));
-  wonderHow(r);
+  // One thing at a time.
+  if (r.kind !== 'song' || !doorway.tell()) wonderHow(r);
 };
 
 /** Ahead or behind, at every road. */
@@ -773,6 +783,7 @@ async function takeClip() {
   if (!clips.can || clips.busy) return;
   const got = await clips.take(`cubby-${game.meta.id}-${Date.now().toString(36)}`);
   // Twice in a row is no question: there is one already.
+  if (got) { doors.use('camera'); doorway.fit(); }
   if (!got) { if ($('#clipcard').hidden) toast(t('Play for a moment first')); return; }
   if (clip) URL.revokeObjectURL(clip.url);
   clip = { ...got, url: URL.createObjectURL(got.file) };
@@ -829,6 +840,14 @@ function restart() { walkedIn = false; game.restart(); }
 /** Into a level somebody made, with an invitation on its way to somebody else. */
 function callInto(level) { enter(() => { portals.know(level).go(0); portals.invite(language()); }); }
 
+/** Straight through a door that has just opened. */
+function meet(id) {
+  if (id === 'together' || id === 'dare') { ACTIONS[id === 'dare' ? 'dare' : 'invite'](); return; }
+  if (!game.pause()) return;
+  show('pause');
+  ACTIONS[id === 'camera' ? 'photo' : id]();
+}
+
 const ACTIONS = {
   today() { const day = dayOf(); enter(() => game.open(...getDaily(day), 'daily')); },
   play() { if (save.cleared >= LEVELS.length) show('levels'); else play(nextIndex()); },
@@ -855,6 +874,7 @@ const ACTIONS = {
   carry,
   tofile: toFile,
   fromfile() { $('#carry-file').click(); },
+  openall() { doors.openAll(); doorway.fit(); fillSettings(); $('#s-settings [data-do="back"]').focus(); toast(t('It is all on the title screen now')); },
   unwrap,
   putback() { const { data } = before; before = null; keepAll(data); },
   dare() { if (daring === 'again') ACTIONS.rematch(); else sendDare(); },
@@ -1039,6 +1059,8 @@ sign();
 input.attachTouch($('#touch'));
 document.body.classList.toggle('touch', input.device === 'touch');
 stage.names = input.names;
+stage.known = (id) => !!save.level(id);
+stage.pads = $('#touch');
 $('#portal-key').textContent = input.names.portal;
 stage.setCoat(save.coat);
 applySettings();
@@ -1121,7 +1143,7 @@ follow();
 if (!new URLSearchParams(location.search).has('manual')) game.start();
 
 // For the tests, and for anyone curious.
-window.cubby = { clips, game, stage, renderer, input, audio, save, show, LEVELS, workshop, band, camera, book, portals };
+window.cubby = { clips, game, stage, renderer, input, audio, save, show, LEVELS, workshop, band, camera, book, portals, doors };
 
 // Keep a copy for when there is no connection.
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -188,6 +188,7 @@ node tools/bars.mjs             # finish every room the daily song is dealt from
 node tools/bars.mjs --days 1-90 # and whole days of it
 node tools/test.mjs             # demos and ghosts repeat; nothing gets stuck in a wall
 node tools/test-play.mjs        # helping hands, replays, levels in links
+node tools/test-doors.mjs       # what a new player sees, what opens when, and that nobody loses anything
 node tools/duets.mjs            # finish every room for company, for two, three and four
 node tools/duets.mjs --levels   # and every level with those rooms built in
 node tools/duets.mjs --bosses   # and every fight, from each player's side

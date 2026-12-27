@@ -16,7 +16,7 @@ const SWALLOW = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Spa
 const NAMES = {
   arrows: { move: '← →', jump: 'Space', shift: 'X', portal: 'T' },
   wasd: { move: 'A D', jump: 'Space', shift: 'J', portal: 'T' },
-  touch: { move: '◀ ▶', jump: 'jump', shift: 'size', portal: '' },
+  touch: { move: '◀ ▶', jump: 'jump', shift: 'size', portal: '', pads: true },
   pad: { move: 'stick', jump: 'A', shift: 'X', portal: 'LB' },
 };
 

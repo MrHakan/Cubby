@@ -46,6 +46,7 @@ jobs:
           node tools/lint.mjs
           node tools/offline.mjs --check
           node tools/test.mjs
+          node tools/test-doors.mjs
           node tools/test-play.mjs
           node tools/test-net.mjs
           node tools/test-together.mjs
