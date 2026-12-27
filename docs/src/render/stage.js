@@ -695,7 +695,7 @@ export class Stage {
     v.saturation = lerp(1.02, 1.1, Math.max(back ? v.skyBack[3] * Math.min(1, back.sky[2] / 60) : 0, cur.paintOn.every(Boolean) ? Math.min(1, cur.sky[2] / 60) : 0));
     if (this.ripple > 0 && !this.calm) {
       const q = this.r.project(this.rippleAt[0], this.rippleAt[1]);
-      v.ripple[0] = q[0] / this.r.canvas.clientWidth; v.ripple[1] = 1 - q[1] / this.r.canvas.clientHeight;
+      v.ripple[0] = q[0] / this.r.cw; v.ripple[1] = 1 - q[1] / this.r.ch;
       v.ripple[2] = (1 - this.ripple) * 1.6; v.ripple[3] = Number.isFinite(q[0] + q[1]) ? this.ripple : 0;
     } else v.ripple[3] = 0;
     v.hush[0] = s.chase ? s.chase.x : 0; v.hush[1] = s.chase && s.chase.on ? 1 : 0; v.hush[2] = t;
@@ -804,12 +804,18 @@ export class Stage {
     v.at[2] = 0.3;
   }
 
+  /** How big a label is. It hardly ever changes, and asking has the whole page laid out again. */
+  _size(l) {
+    if (!l.on || !(l.asked-- > 0)) { l.asked = 40; l.w = l.el.offsetWidth / 2; l.h = l.el.offsetHeight / 2; }
+    return l;
+  }
+
   _placeLabels(p, px, py, dt) {
     const about = (l) => Math.abs(px - p.x - l.x - 1), close = (l) => about(l) < (l.fixed ? 10 : 8) && Math.abs(py - p.y - l.y) < 7.5;
     // Two signs in each other's way, as they are on a narrow screen: the one we are at is the one to read.
     const signs = p.labels.filter((l) => !l.when && !l.who && close(l)).sort((a, b) => about(a) - about(b)), taken = [], hushed = new Set();
     if (signs.length > 1) for (const l of signs) {
-      const q = this.r.project(l.x + p.x, l.y + p.y, 0.2), w = l.el.offsetWidth / 2, h = l.el.offsetHeight / 2, max = this.r.canvas.clientWidth, x = clamp(q[0], w + 10, Math.max(w + 10, max - w - 10));
+      const q = this.r.project(l.x + p.x, l.y + p.y, 0.2), { w, h } = this._size(l), max = this.r.cw, x = clamp(q[0], w + 10, Math.max(w + 10, max - w - 10));
       if (taken.some((o) => Math.abs(o.x - x) < o.w + w && Math.abs(o.y - q[1]) < o.h + h)) hushed.add(l); else taken.push({ x, y: q[1], w, h });
     }
     for (const l of p.labels) {
@@ -817,9 +823,10 @@ export class Stage {
       const near = l.when ? p === this.cur && l.when() : close(l) && !hushed.has(l);
       l.show = damp(l.show, near ? 1 : 0, 7, dt);
       if (l.show < 0.02) { if (l.on) { l.el.style.opacity = 0; l.on = false; } continue; }
+      const { w } = this._size(l);
       l.on = true;
       const q = this.r.project(l.x + p.x, l.y + p.y, 0.2);
-      const half = l.el.offsetWidth / 2 + 10, max = this.r.canvas.clientWidth;
+      const half = w + 10, max = this.r.cw;
       const x = clamp(q[0], half, Math.max(half, max - half));
       l.el.style.opacity = l.show.toFixed(3);
       l.el.style.transform = `translate(${x.toFixed(1)}px, ${(q[1] - (1 - l.show) * -8).toFixed(1)}px) translate(-50%, ${l.who ? -100 : -50}%)`;
@@ -1265,7 +1272,7 @@ export class Stage {
   _emotes(X, dt, px, py) {
     const halfH = this.view.viewH / 2, halfW = halfH * this.r.aspect, { x: cx, y: cy } = this.cam;
     // Clear of the buttons, which are as big as they are on any screen.
-    const px1 = this.view.viewH / this.r.canvas.clientHeight, edge = 0.9 + 12 * px1, above = 0.9 + 132 * px1, foot = 0.9 + 96 * px1;
+    const px1 = this.view.viewH / this.r.ch, edge = 0.9 + 12 * px1, above = 0.9 + 132 * px1, foot = 0.9 + 96 * px1;
     // Signs and speech make way for them.
     this.host.classList.toggle('aside', this.saying.size > 0);
     for (const [id, e] of this.saying) {

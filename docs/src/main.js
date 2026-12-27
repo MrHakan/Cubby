@@ -348,7 +348,8 @@ function applySettings() {
   const s = save.settings;
   stage.calm = s.calm ?? calmDefault;
   stage.shakeOn = s.shake;
-  if (s.high === true) { renderer.quality = 1; renderer.scale = 1; }
+  game.look();
+  clips.on = s.clips && !s.light;
   audio.setLevels(s);
   input.rumbles = s.rumble;
   game.helping();
@@ -357,17 +358,18 @@ function applySettings() {
 function fillSettings() {
   const f = $('#options'), s = save.settings;
   f.lang.value = language(); f.music.value = s.music; f.sfx.value = s.sfx; f.speed.value = String(s.speed);
-  f.ghost.value = s.ghost; f.rumble.checked = s.rumble; f.portals.checked = s.portals; f.clips.checked = s.clips; f.shells.checked = s.shells; f.safe.checked = s.safe; f.shake.checked = s.shake; f.calm.checked = s.calm ?? calmDefault; f.high.checked = s.high === true;
+  f.ghost.value = s.ghost; f.rumble.checked = s.rumble; f.portals.checked = s.portals; f.clips.checked = s.clips; f.shells.checked = s.shells; f.safe.checked = s.safe; f.shake.checked = s.shake; f.calm.checked = s.calm ?? calmDefault; f.high.checked = s.high === true; f.light.checked = s.light;
 }
 $('#options').addEventListener('input', (e) => {
   const { name, type, checked, value } = e.target;
   if (name === 'lang') { speak(value); return; }
   save.set(name, type === 'checkbox' ? checked : name === 'ghost' ? value : Number(value));
+  // They ask for opposite things.
+  if (checked && (name === 'high' || name === 'light')) { save.set(name === 'high' ? 'light' : 'high', name === 'high' ? false : null); fillSettings(); }
   applySettings();
   if (name === 'sfx') audio.ui('move');
   if (name === 'rumble') input.rumble(0.8, 120);
   if (name === 'portals') portals.wake();
-  if (name === 'clips') clips.on = save.settings.clips;
 });
 $('#options').addEventListener('submit', (e) => e.preventDefault());
 
@@ -477,7 +479,6 @@ game.on.frame = () => {
   const at = performance.now(), dt = Math.min(0.1, (at - seenAt) / 1000);
   seenAt = at;
   portals.frame(dt);
-  if (renderer.scale < 0.8 && !clips.force) clips.tired = true;       // the game comes first
   clips.frame(dt, screen === null && ['play', 'won', 'replay'].includes(game.mode));
   if ($('#clip').hidden === clips.can) $('#clip').hidden = !clips.can;
   offerDare();
@@ -765,6 +766,8 @@ function stamp(ctx, w, h) {
   ctx.restore();
 }
 const clips = new Clips({ canvas: renderer.canvas, sound: () => audio.tap(), stamp });
+// The game comes first: on a device that can't keep up, this is the next thing to go.
+game.on.slow = () => { if (!clips.can || clips.force) return false; clips.tired = true; return true; };
 let clip = null, cardAt = 0;
 async function takeClip() {
   if (!clips.can || clips.busy) return;
@@ -1033,7 +1036,6 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { if 
 // ---------------------------------------------------------------- start up
 
 sign();
-clips.on = save.settings.clips;
 input.attachTouch($('#touch'));
 document.body.classList.toggle('touch', input.device === 'touch');
 stage.names = input.names;
