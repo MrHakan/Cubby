@@ -47,6 +47,17 @@ for (let seed = 1; seed <= 40; seed++) for (const rope of [false, true]) {
   }
 }
 
+// The room at the end: always one that takes two, whatever the level is called and however low it ends.
+{
+  const seen = new Set();
+  for (let k = 0; k < 60; k++) for (const b of [1, 2, 3, 4, 9]) {
+    const [d] = partyOf(out({ ...fresh(0), title: `Ad ${k}`, b }).level, 2).duets;
+    check(`a room at height ${b} for "Ad ${k}"`, b === 1 ? !d : d?.name && !(d.name === 'bridge' && b < 4) && d.y === b, `${d?.name}`);
+    if (d) seen.add(d.name);
+  }
+  check('all seven of them turn up', seen.size === 7, [...seen].join());
+}
+
 // --- whole games
 for (const n of [2, 3, 4]) for (const lag of [40, 250]) for (const rope of [false, true]) {
   const at = `${rope ? 'roped' : 'free'} for ${n} at ${lag} ms:`, post = out(rope ? roped : plain), c = crew({ n, post, lag, jitter: lag / 2, loss: 0.01, seed: n + lag });

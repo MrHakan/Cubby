@@ -44,7 +44,9 @@ export function slotsOf(level) {
   // The end of a level will do as well, unless it is somewhere to arrive upside down.
   const g = grids.at(-1), W = g[0].length, sky = [0, 1, 2, 3, 4].every((k) => ' G'.includes(g[g.length - 1 - level.exit.y - k]?.[W - 1] ?? ' '));
   if (picked.length < want && sky && level.exit.y > 1) picked.push({ after: grids.length - 1, height: level.exit.y, x: level.w, end: true });
-  return picked.map((s, i) => ({ ...s, name: cast[i] }));
+  // On low ground the hole under the bridge is no deeper than a step. Whatever people make gets another room there.
+  const low = (s, i) => data.id === 'made' && s.height < 4 && cast[i] === 'bridge';
+  return picked.map((s, i) => ({ ...s, name: low(s, i) ? cast[i + 1] : cast[i] }));
 }
 
 /** The pieces of a level for one: its road, and its rooms. */
