@@ -4,7 +4,7 @@ import { glyph } from './icons.js';
 import { $, el, hand, home } from './dom.js';
 import { Editor } from './editor.js';
 import { drawLevel } from './draw.js';
-import { HIGH, build, fresh, pack, problem } from '../levels/workshop.js';
+import { HIGH, build, fresh, pack, posted, problem, proven } from '../levels/workshop.js';
 import { WORLDS } from '../levels/index.js';
 import { clock } from '../core/save.js';
 import { SHELF } from '../core/carry.js';
@@ -83,7 +83,8 @@ export class Workshop {
 
   status() {
     const p = problem(this.draft);
-    $('#ed-send').disabled = !this.draft.proof;
+    $('#ed-send').disabled = $('#ed-together').disabled = !this.draft.proof;
+    $('#ed-rope').setAttribute('aria-pressed', String(!!this.draft.rope));
     $('[data-do="tryout"]').disabled = !!p;
     this.say(p ? t(p) : t(this.draft.proof ? 'Finished and ready to share.' : 'Finish it yourself and you can share it.'));
   }
@@ -102,7 +103,27 @@ export class Workshop {
   changed(tell = true) {
     this.draft.proof = null;
     this.keep();
-    if (tell) this.status(); else $('#ed-send').disabled = true;
+    if (tell) this.status(); else $('#ed-send').disabled = $('#ed-together').disabled = true;
+  }
+
+  /** Whether whoever plays it together is tied together. */
+  rope() {
+    const d = this.draft;
+    d.rope = !d.rope;
+    // On a rope a fall ends elsewhere. If the run gets there all the same, it still counts.
+    if (d.proof && proven(build(d)[1], d.proof) === null) d.proof = null;
+    this.keep();
+    this.status();
+    this.say(t(d.rope ? 'Together you are on a rope here. Alone there is none.' : 'No rope. Everybody walks for themselves.'));
+  }
+
+  /** It, as somebody would get it who was sent the link: to play it with them. */
+  async out() {
+    const d = this.draft;
+    if (!d?.proof) return null;
+    const [data, level] = build(d), k = posted({ draft: d, data, level, time: d.time }, await pack(d), true);
+    k.meta.title = this.name(d);
+    return k;
   }
 
   tryout() {

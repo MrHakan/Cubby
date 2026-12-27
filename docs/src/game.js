@@ -16,6 +16,7 @@ import { requestScenery } from './render/scenery.js';
 import { across, locate, partyOf } from './levels/party.js';
 import { transplant } from './sim/transplant.js';
 import { ROPES, ROPE_AT, getRope } from './levels/ropes.js';
+import { MADE_AT } from './levels/workshop.js';
 import { Tether } from './net/tether.js';
 import { awake, bossView, catchUp, follow } from './sim/boss.js';
 
@@ -96,9 +97,9 @@ export class Game {
   /** A level for people tied together. */
   loadRope(i, round = 0) { this.open(ROPES[i], getRope(i), 'rope', round); }
 
-  /** Whether this is one of those, and whether we are alone in it: then there is nobody to be tied to. */
+  /** Whether this is one of those, and whether there is a rope at all: in levels people have made there may be one, too. */
   get roped() { return this.kind === 'rope'; }
-  get untied() { return this.roped && !this.net?.here().length; }
+  get tied() { return !!this.world?.level.data.rope; }
 
   /** Every level from one to another, against one clock. */
   race(id, from, to) {
@@ -286,8 +287,8 @@ export class Game {
   get canOpen() { return this.mode === 'play' && this.kind !== 'made' && !this.run && !this.world.s.won; }
   get spot() { return { ...this.world.footing, party: this.world.level.party }; }
 
-  /** Which level this is, as a number others can look up: the campaign's, 1000 and a day, or one of those with a rope. */
-  get where() { return this.roped ? ROPE_AT + this.meta.nthRope : this.kind === 'song' ? this.index : this.kind === 'daily' ? 1000 + this.meta.day : -1; }
+  /** Which level this is, as a number others can look up: the campaign's, 1000 and a day, one of those with a rope, or any that somebody made. */
+  get where() { return this.kind === 'post' && this.meta.code ? MADE_AT : this.roped ? ROPE_AT + this.meta.nthRope : this.kind === 'song' ? this.index : this.kind === 'daily' ? 1000 + this.meta.day : -1; }
 
   /** Through a portal, to where it was opened. */
   through(door) {
@@ -368,7 +369,7 @@ export class Game {
       this._release();
       // How long it took all of us. The others say what their clocks say.
       const n = this.team === L.party && !this.helped && !this.slowed ? this.team : 0;
-      this.finish = { id: this.kind === 'daily' ? `d${this.meta.day}` : this.kind === 'song' || this.roped ? this.meta.id : null, place: L.place, n, tick: w.tick, with: this.mates, at: now };
+      this.finish = { id: this.kind === 'daily' ? `d${this.meta.day}` : this.kind === 'song' || this.roped ? this.meta.id : this.kind === 'post' ? 'post' : null, place: L.place, n, tick: w.tick, with: this.mates, at: now };
       this.net.finish(w.tick, n);
       return;
     }
@@ -400,7 +401,8 @@ export class Game {
       this.finish = null;
       if (!f.id || !f.n || f.n !== f.with.length + 1 || said.some((k) => k.n !== f.n)) return;
       const time = Math.max(f.tick, ...said.map((k) => k.tick)) * DT;
-      const news = this.save.recordTeam(f.id, f.n, time);
+      // There is no end to the levels people make, so those times are not written down.
+      const news = f.id === 'post' ? { was: null, best: false } : this.save.recordTeam(f.id, f.n, time);
       this.on.team?.({ id: f.id, n: f.n, time, ...news });
     } else if (this.net.now() - f.at > 6000) this.finish = null;
   }
@@ -418,7 +420,7 @@ export class Game {
       w.settle(f.solved, f.party === w.level.party ? f.latched : 0);
       if (w.s.boss && f.boss > w.s.boss.hits) catchUp(w, f.boss);
       // There are no bosses on a rope, so that number says which bell they have reached.
-      if (this.roped) w.hearBell(f.boss - 1);
+      if (this.tied) w.hearBell(f.boss - 1);
       // Said in their layout, meant for ours.
       if (w.s.chase && f.hush !== null && f.news) {
         f.news = false;
@@ -454,7 +456,7 @@ export class Game {
   /** Hold on to whoever we are tied to. Anybody left too far behind for a rope is fetched. */
   _tie(dt) {
     const w = this.world;
-    if (!this.roped) { if (w.ropes.length) w.ropes = []; return; }
+    if (!this.tied) { if (w.ropes.length) w.ropes = []; return; }
     const f = this.tether.update({ net: this.net, world: w, now: this.net.now(), dt, out: this.mode === 'paused', fit: (p, l) => this.fit(p, l) });
     if (f && w.s.dead <= 0) { const spots = f.footings(); if (spots.length) this.land(spots, f); }
   }
@@ -473,7 +475,7 @@ export class Game {
     const have = w.level.party, here = Math.max(1 + net.here().length, Math.min(have, 1 + net.here().length + net.parted(9000).length));
     // Nobody is left to hold anything. But don't pull the floor up over a dropped message.
     // And on a rope everything is in the way of whoever is short of a friend.
-    const stuck = this.roped || w.level.duets.some((d) => !(w.solved & (1 << d.slot))) || (w.s.boss && w.s.boss.mode !== 'free');
+    const stuck = this.tied || w.level.duets.some((d) => !(w.solved & (1 << d.slot))) || (w.s.boss && w.s.boss.mode !== 'free');
     if (here < have && !stuck) { this.coming = null; return; }
     if (here === have) { this.coming = null; } else if (this.coming?.n !== here) this.coming = { n: here, wait: here < have ? 1.2 : 0.25 };
     // Have the next size up standing by, for as long as there is a portal about.
@@ -493,7 +495,7 @@ export class Game {
     if (this.sets.has(n)) return;
     const { sets } = this;
     sets.set(n, null);
-    requestScenery(this.kind === 'song' ? { index: this.index, party: n } : this.roped ? { rope: this.meta.nthRope, party: n } : { data: this.meta, party: n }).then((s) => sets.set(n, s));
+    requestScenery(this.kind === 'song' ? { index: this.index, party: n } : this.roped ? { rope: this.meta.nthRope, party: n } : { data: this.meta.plain || this.meta, party: n }).then((s) => sets.set(n, s));
   }
 
   /** The great rearranging. */
@@ -551,7 +553,7 @@ export class Game {
     return {
       x: s.x, y: s.y, big: s.big, ground: s.ground || s.rail >= 0, slam: s.slam, dead: s.dead > 0, g: s.g, face: s.face, hidden: s.horn >= 0, started: s.started && !s.won,
       ride: m ? s.mover : -1, rx: m ? m.x : 0, ry: m ? m.y : 0, tick: w.tick, notes: w.found, doors: s.doors,
-      where: this.where, party: w.level.party, solved: w.solved, latched: w.latched & 65535, boss: s.boss ? s.boss.hits : this.roped ? s.bell + 1 : 0, resting: this.mode === 'paused', line: this.net.office.line?.ms,
+      where: this.where, party: w.level.party, solved: w.solved, latched: w.latched & 65535, boss: s.boss ? s.boss.hits : this.tied ? s.bell + 1 : 0, resting: this.mode === 'paused', line: this.net.office.line?.ms,
       wear: w.wear >= 0 ? [w.wear, w.wornAt] : null,
       // Whoever is away has no say in where the boss is, or the Hush.
       view: s.boss && s.dead <= 0 && this.mode !== 'paused' ? bossView(s.boss) : null,

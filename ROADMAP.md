@@ -191,6 +191,13 @@ It borrows its plumbing from the netplay on
 relays, and no server of our own. It leaves out the direct connections, because
 those would show strangers your network address.
 
+### Made levels, together
+
+A level from the workshop is in nobody else's game, so an invitation to one takes the
+level along in the link. It still has to have been finished by its maker, alone. For
+company a duet is added at the end, as in the campaign, unless the maker ties everybody
+together: then the level stays exactly as it was drawn, and the rope is the company.
+
 ### Taking it along
 
 Progress lives in one browser, and there is no account to keep it anywhere else. So the

@@ -268,7 +268,7 @@ function life() {
   c.team[0].cut = true; c.run(2000); const still = c.team[1].g.world.ropes.length; c.run(2500);
   check('a silent friend lets go, but not at once', still === 1 && !c.team[1].g.world.ropes.length);
   c.run(4000);
-  check('who falls then is alone, and all right', S(c.team[1]).dead <= 0 && S(c.team[1]).y > F && c.team[1].g.untied, `${S(c.team[1]).x},${S(c.team[1]).y}`);
+  check('who falls then is alone, and all right', S(c.team[1]).dead <= 0 && S(c.team[1]).y > F && c.team[1].g.tied && !c.team[1].net.here().length && !c.team[1].g.world.ropes.length, `${S(c.team[1]).x},${S(c.team[1]).y}`);
   c.run(3000);
   check('and the level is for one', c.team[1].g.world.level.party === 1, `${c.team[1].g.world.level.party}`);
   c.team[0].cut = false; c.run(5000);

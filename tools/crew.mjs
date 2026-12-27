@@ -17,7 +17,7 @@ export const dice = (seed) => { let s = seed >>> 0 || 1; return () => { s ^= s <
  * @param {number} o.lag ms from one to another @param {number} o.jitter up to how much more, for each message alone, so they overtake
  * @param {number} o.loss how many never arrive @param {number} o.fps frames a second
  */
-export function crew({ n = 2, rope = 0, lag = 100, jitter = 60, loss = 0, seed = 1, fps = 60, ids = null, level = null }) {
+export function crew({ n = 2, rope = 0, lag = 100, jitter = 60, loss = 0, seed = 1, fps = 60, ids = null, level = null, post = null }) {
   const r = dice(seed), board = [], team = [], room = hash('room');
   const c = { team, clock: 1000, lag, jitter, loss, stats: { sent: 0, lost: 0 } };
   for (let k = 0; k < n; k++) c.add = add, add(ids?.[k] ?? `${'abcd'[k]}`.repeat(8));
@@ -34,7 +34,7 @@ export function crew({ n = 2, rope = 0, lag = 100, jitter = 60, loss = 0, seed =
     g._ready = (k) => { const base = g.world.level.base || g.world.level; if (g.setsOf !== base) { g.setsOf = base; g.sets = new Map(); } if (!g.sets.get(k)) g.sets.set(k, {}); };
     g._prepare = () => { const i = g._after(); if (i < 0) { g.ahead = null; return; } const l = partyOf(getRope(i), g.world.level.party); g.ahead = { index: i, level: l, world: new World(l), up: true, put() {} }; };
     g.net = net;
-    if (level) { g.open({ id: 'test', title: 'test', nthRope: 0, rope: true }, level, 'rope'); g.kind = 'rope'; } else g.loadRope(rope);
+    if (post) g.open(post.meta, post.level, 'post'); else if (level) { g.open({ id: 'test', title: 'test', nthRope: 0, rope: true }, level, 'rope'); g.kind = 'rope'; } else g.loadRope(rope);
     net._enter(room);
     team.push(p);
     return p;

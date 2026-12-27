@@ -43,7 +43,7 @@ export function slotsOf(level) {
   picked.sort((a, b) => a.x - b.x);
   // The end of a level will do as well, unless it is somewhere to arrive upside down.
   const g = grids.at(-1), W = g[0].length, sky = [0, 1, 2, 3, 4].every((k) => ' G'.includes(g[g.length - 1 - level.exit.y - k]?.[W - 1] ?? ' '));
-  if (picked.length < want && sky) picked.push({ after: grids.length - 1, height: level.exit.y, x: level.w, end: true });
+  if (picked.length < want && sky && level.exit.y > 1) picked.push({ after: grids.length - 1, height: level.exit.y, x: level.w, end: true });
   return picked.map((s, i) => ({ ...s, name: cast[i] }));
 }
 
@@ -65,6 +65,8 @@ function arrange(level, n) {
     const { room, legend, channels, boss } = arenaFor(data.rooms[1], data.boss, n, level.entry.len);
     return { data: { ...data, rooms: [data.rooms[0], room], legend: { ...data.legend, ...legend }, channels, boss, party: n }, pieces: level.pieces };
   }
+  // One that somebody has made for people on a rope stays just as they made it.
+  if (data.rope) return { data: { ...data, party: n }, pieces: level.pieces };
   if (TALL.has(data.id)) {
     const { room, legend, channels, duets } = towerFor(data.rooms[1], n);
     return { data: { ...data, rooms: [data.rooms[0], room], legend: { ...data.legend, ...legend }, channels, duets, party: n }, pieces: level.pieces };

@@ -116,7 +116,7 @@ export function merge(mine, theirs, coats = []) {
   for (const [id, v] of Object.entries(theirs.stickers)) { if (!data.stickers[id]) news.stickers++; data.stickers[id] = quicker(data.stickers[id], v); }
   for (const [id, v] of Object.entries(theirs.tally)) data.tally[id] = id === 'heard' ? (data.tally[id] || 0) | v : Math.max(data.tally[id] || 0, v);
   for (const d of theirs.made) {
-    const same = (k) => k.rows.join() === d.rows.join() && k.a === d.a && k.b === d.b && k.world === d.world && k.signs.join() === d.signs.join();
+    const same = (k) => k.rows.join() === d.rows.join() && k.a === d.a && k.b === d.b && k.world === d.world && !k.rope === !d.rope && k.signs.join() === d.signs.join();
     const twin = data.made.find(same);
     if (twin) { if (!twin.proof && d.proof) Object.assign(twin, { proof: d.proof, time: d.time }); continue; }
     if (data.made.length >= SHELF) { news.full++; continue; }

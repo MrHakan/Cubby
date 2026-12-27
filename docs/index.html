@@ -132,8 +132,10 @@
 <section id="s-post" class="screen side" hidden>
   <h2 id="post-name"></h2>
   <p id="post-line"></p>
+  <p id="post-rope" class="bit"><span data-icon="rope">With a friend you are on a rope</span></p>
   <nav class="cubes">
     <button class="key go" data-do="openpost" data-icon="play" aria-label="Play" id="post-play"></button>
+    <button class="key" data-do="openwith" data-icon="invite" aria-label="Play it with a friend" id="post-with"></button>
     <button class="key" data-do="keep" data-icon="keep" aria-label="Keep a copy to change" id="post-keep"></button>
     <button class="key" data-do="title" data-icon="home" aria-label="Quit to title"></button>
   </nav>
@@ -227,7 +229,9 @@
       <button class="key small" data-do="shorter" data-icon="shorter" aria-label="Shorter"></button>
       <button class="key small" data-do="longer" data-icon="longer" aria-label="Longer"></button>
     </span>
+    <button class="key small" data-do="edrope" data-icon="rope" aria-label="A rope for whoever plays it together" aria-pressed="false" id="ed-rope"></button>
     <button class="key small go" data-do="tryout" data-icon="play" aria-label="Play"></button>
+    <button class="key small" data-do="together" data-icon="invite" aria-label="Play it with a friend" id="ed-together"></button>
     <button class="key small" data-do="send" data-icon="share" aria-label="Share" id="ed-send"></button>
   </header>
   <canvas id="grid" tabindex="0" role="application" aria-label="The level. Arrow keys move, Space puts a piece down, Backspace rubs it out."></canvas>
