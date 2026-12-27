@@ -4,6 +4,8 @@
  *   node tools/test-rope.mjs                 everything
  *   node tools/test-rope.mjs --levels 1 4    only these levels, move by move, on one line; --all for all three
  *   node tools/test-rope.mjs --rope          only the rope, and --life only the coming and going
+ *   node tools/test-rope.mjs --rooms 0       the rooms (or --only one of them, and --say what goes on) the rope of the day is dealt from, by how hard they are: 0, 1 or 2
+ *   node tools/test-rope.mjs --days 4 5      whole days, and --deal how they are dealt
  *
  * Whole games, each with its own world, clock and idea of the others. First the
  * rope itself, then what happens when people come and go, and then every level,
@@ -18,7 +20,10 @@ import { cpus } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { solve } from './solver.mjs';
 import { crew, dice } from './crew.mjs';
-import { ROPES, F, getRope, ROPE_AT } from '../docs/src/levels/ropes.js';
+import { ROPES, F, getRope, ROPE_AT, tie, yard } from '../docs/src/levels/ropes.js';
+import { DECK, KNOT_AT, getKnot, knotOf } from '../docs/src/levels/knot.js';
+import { dateOf, getDaily } from '../docs/src/levels/daily.js';
+import { MADE_AT } from '../docs/src/levels/workshop.js';
 import { LEVELS, getLevel } from '../docs/src/levels/index.js';
 import { partyOf } from '../docs/src/levels/party.js';
 import { parseLevel } from '../docs/src/sim/level.js';
@@ -30,7 +35,7 @@ import { LENGTH, clear, lie } from '../docs/src/sim/rope.js';
 const LEFT = 1, RIGHT = 2, JUMP = 4, SHIFT = 8;
 // All of it is a few minutes' work, so it is dealt out: a process for each level, and two for the rest.
 if (process.argv.length === 2) {
-  const jobs = [['--rope'], ['--life'], ...[5, 8, 4, 3, 7, 1, 2, 6].map((i) => ['--levels', '--all', String(i)])];
+  const jobs = [['--rope'], ['--life'], ['--rooms', '2'], ['--rooms', '1'], ['--rooms', '0'], ['--deal'], ['--days', '3', '4'], ...[5, 8, 4, 3, 7, 1, 2, 6].map((i) => ['--levels', '--all', String(i)])];
   let bad = 0;
   const next = async () => { for (let j; (j = jobs.shift());) await new Promise((ok) => { let said = ''; const p = spawn(process.execPath, [fileURLToPath(import.meta.url), ...j]); for (const o of [p.stdout, p.stderr]) o.on('data', (d) => { said += d; }); p.on('close', (code) => { if (code) bad++; process.stdout.write(`${j.join(' ')}\n${said}`); ok(); }); }); };
   await Promise.all(Array.from({ length: Math.max(1, cpus().length) }, next));
@@ -64,6 +69,11 @@ const PLANS = {
   },
   crane: (n, roofs) => [{ all: 2 }, ...[[4.5, 2], [7.5, 4], [10, 6], [13.3, 9]].flatMap(([x, y]) => each(n, { x, y })), { all: 18.7 }, { who: n - 1, note: 0, x: 18.7, y: 9 },
     ...(roofs.length ? [...each(n, { x: 22.3, y: 9 }), ...each(n, { x: 25.7, y: 9 }), { who: n - 1, note: 1, x: 25.7, y: 9 }] : [...each(n, { x: 22.6, y: 9 }), { all: 28.2 }, { who: n - 1, note: 1, x: 28.2, y: 9 }, ...each(n, { x: 31.7, y: 9 })]), { all: 35 }, { all: 43 }],
+  tower: (n) => [{ all: 6.5 }, ...each(n, { x: 10, y: 5 }), ...each(n, { x: 14.5, y: 10 }), { who: n - 1, note: 0, x: 15.5, y: 10 }, { all: 15.5 }, ...each(n, { x: 19.6, y: 5, near: 1.1 }), ...each(n, { x: 24, y: 0, near: 1.1 }), { all: 27 }],
+  islands: (n) => [{ all: 6.5 }, ...up(n).reverse().map((who, i) => ({ who, note: i ? undefined : 1, x: 13.7, y: 0, near: 0.9 })), { who: n - 1, note: 0, x: 15.6, y: 0, near: 0.9 }, { all: 16.4 }, ...each(n, { x: 23.6, y: 0, near: 0.9 }), { all: 29 }],
+  cellar: (n) => [{ all: 6.6 }, { who: 1, x: 7.2, y: 0 }, { who: 0, note: 0, x: 6.6, y: 0 }, { all: 7 }, ...each(n, { x: 14.5, y: 0, near: 0.9 }), { all: 21 }],
+  window: (n) => [{ all: 8 }, ...each(n, null).flatMap(({ who }) => [...(who ? [{ who: who - 1, x: 10, y: 0 }] : []), { who, note: who === n - 1 ? 0 : undefined, x: 12, y: 5 }]), { all: 21 }],
+  chimney: (n) => [{ all: 9.6 }, { who: n - 1, note: 0, x: 13, y: 6 }, ...each(n - 1, { x: 13, y: 6, near: 0.9 }), { all: 17.8 }, ...each(n, { x: 20.2, y: 0, near: 0.9 }), { all: 23 }],
   ridge: (n) => [{ all: 8 }, ...each(n, null).flatMap(({ who }) => [...(who ? [{ who: who - 1, x: 10, y: 0 }] : []), { who, note: who === n - 1 ? 0 : undefined, x: 12, y: 7 }]), { all: 21 }],
   basin: (n) => [{ all: 10 }, { who: n - 1, note: 0, x: 13, y: -7 }, { all: 16.5 }, { who: n - 2, x: 17.7, y: -7 }, ...each(n, { x: 19.5, y: 0 }), { all: 25 }],
   perches: (n) => {
@@ -80,7 +90,9 @@ const PLANS = {
   stretch: (n) => [{ all: 5.5 }, ...up(n).slice(1).flatMap((j) => each(n, null).filter(({ who }) => who >= j).map(({ who }) => ({ who, x: 5.5 + j * 7, y: 0 }))), { all: 5 + (n - 1) * 7 + 9 }, { who: 0, note: 0, x: 5 + (n - 1) * 7 + 9, y: 0 }],
 };
 
-const roomsOf = (i, n) => { const l = partyOf(getRope(i), n); return { l, at: l.pieces.map((p) => p.x) }; };
+/** A level by its number in the row, or as [what it is called, the level]. */
+const levelOf = (i) => (Array.isArray(i) ? i[1] : getRope(i));
+const roomsOf = (i, n) => { const l = partyOf(levelOf(i), n); return { l, at: l.pieces.map((p) => p.x) }; };
 
 /** One move by one player, in the real thing. */
 function move(c, m, x0, notes, say) {
@@ -123,12 +135,12 @@ function walk(c, X) {
 }
 
 function playLevel(i, n, line, say) {
-  const c = crew({ n, rope: i, ...line });
+  const c = crew({ n, ...(Array.isArray(i) ? { knot: i } : { rope: i }), ...line });
   c.run(3000);
   const at = c.clock, { l, at: xs } = roomsOf(i, n), worlds = () => c.team.map((p) => p.g.world);
   if (!worlds().every((w) => w.level === l)) return { ok: false, why: `not laid out for ${n}` };
   walk(c, xs[1] + 8);
-  const plans = getRope(i).plan;
+  const plans = levelOf(i).plan;
   for (let k = 0; k < plans.length; k++) {
     const x0 = xs[k + 2], x1 = xs[k + 3], notes = l.notes.flatMap((q, j) => (q.x >= x0 && q.x < x1 ? [j] : []));
     for (const m of PLANS[plans[k][0]](n, ...plans[k].slice(1))) {
@@ -327,13 +339,70 @@ function life() {
   check('and so are their names', new Set([...ROPES.map((_, i) => getRope(i).place), ...LEVELS.map((_, i) => getLevel(i).place)]).size === ROPES.length + LEVELS.length);
 }
 
-const part = args.includes('--rope') || args.includes('--life');
+// ------------------------------------------------------- the rope of the day
+
+/** One room, between the yard and the way out. */
+const alone = (room) => { const meta = { id: 'k0', day: 1, title: 'room', world: 0, bpm: 104, rope: true, nth: -1, nthRope: -1, seed: 1, last: true }; return [meta, tie(meta, { rooms: [yard('x'), room] })]; };
+
+/** How the days are dealt. */
+function deal() {
+  const YEARS = 366 * 3, seen = new Map(), art = (room, n) => JSON.stringify(room(n).art);
+  let was = [];
+  for (let day = 1; day <= YEARS; day++) {
+    const { meta, rooms } = knotOf(day), names = rooms.slice(1).map((r) => JSON.stringify(r.plan)), fun = dateOf(day).getUTCDay();
+    if (new Set(names).size !== names.length || names.some((k) => was.includes(k))) check(`day ${day}: nothing twice, nor again the day after`, false, `${was} then ${names}`);
+    if (names.length !== [4, 2, 3, 3, 3, 3, 4][fun]) check(`day ${day}: as long as a ${dateOf(day).toDateString().slice(0, 3)} should be`, false, names.length);
+    if (meta.world === knotOf(day + 1).meta.world || meta.world === getDaily(day)[0].world) check(`day ${day}: a world of its own`, false);
+    for (const k of names) seen.set(k, (seen.get(k) || 0) + 1);
+    was = names;
+  }
+  check('dealt for three years', true);
+  check('every room gets its turn', seen.size === DECK.flat().length && Math.min(...seen.values()) > YEARS / 20, JSON.stringify([...seen]));
+  // A day is its rooms in a row and nothing else, so that what is true of them is true of it.
+  for (let day = 1; day <= 90; day++) {
+    const { rooms } = knotOf(day), [meta, level] = getKnot(day);
+    for (const n of [1, 2, 3, 4]) {
+      const l = partyOf(level, n), same = rooms.every((room, i) => l.data.rooms[i + 1].replace(/[α-ω]/g, 'α') === room(n).art.replace(/[α-ω]/g, 'α'));
+      if (!same || l.data.rooms.length !== rooms.length + 2 || l.notes.length > 12 || l.bells.length !== rooms.length - 1 || l.channels.length > 16 || l.place !== level.place) check(`day ${day} for ${n} is the rooms it is made of`, false, `${l.notes.length} notes, ${l.channels.length} channels`);
+      if (n > 1 && (l.noteIds.length !== level.notes.length || new Set(l.noteIds).size !== level.notes.length || l.noteIds.includes(-1))) check(`day ${day} for ${n}: the same notes`, false, l.noteIds.join());
+    }
+    const x = level.pieces[2].x - 1; let shut = true;
+    for (let y = F; y < level.h; y++) if (level.tiles[y * level.w + x] !== 2) shut = false;
+    check(`day ${day}: alone, the yard is shut`, shut && meta.rope && level.data.rope);
+  }
+  // Every room starts and ends on the flat, with room to stand.
+  for (const room of DECK.flat()) for (const n of [2, 3, 4]) {
+    const rows = room(n).art.split('\n').slice(1), top = rows.length - 1 - F, floor = top + 1, free = (x) => rows[top][x] !== '#' && rows[top][x] !== '%' && rows[top - 1][x] === ' ', w = rows[0].length;
+    check(`${room.plan} for ${n}: flat at both ends, with a bell`, [0, 1, 2].every((x) => rows[floor][x] === '#' && free(x)) && [1, 2, 3].every((k) => rows[floor][w - k] === '#' && free(w - k)) && rows[top][1] === 'B', rows.slice(top - 1, floor + 1).join('|'));
+  }
+  const places = Array.from({ length: 400 }, (_, i) => getKnot(i + 1)[1].place);
+  check('no two days are called the same', new Set([...places, ...ROPES.map((_, i) => getRope(i).place)]).size === 400 + ROPES.length);
+  check('nor have they a number that means something else', KNOT_AT > ROPE_AT + ROPES.length && KNOT_AT + 366 * 16 < MADE_AT);
+  // Who finishes one stays there: there is no next.
+  const c = crew({ n: 2, knot: 2 }); c.run(2500);
+  check('it leads nowhere', c.team.every((p) => p.g._after() === -1 && p.g.where === KNOT_AT + 2 && p.g.tied && p.g.roped));
+}
+
+const part = ['--rope', '--life', '--rooms', '--days', '--deal'].some((k) => args.includes(k));
 if (part ? args.includes('--rope') : !only) rope();
 if (part ? args.includes('--life') : !only) life();
-if (part) some.push(-1);
+if (args.includes('--deal')) deal();
 
 const LINES = [{ lag: 30, jitter: 20 }, { lag: 180, jitter: 120, loss: 0.02 }, { lag: 380, jitter: 250, loss: 0.03 }];
-for (let i = 0; i < ROPES.length; i++) {
+if (args.includes('--rooms')) for (const [hard, rooms] of DECK.entries()) for (const room of rooms) {
+  if ((some.length && !some.includes(hard)) || (args.includes('--only') && args[args.indexOf('--only') + 1] !== room.plan[0])) continue;
+  for (const n of [2, 3, 4]) for (const line of LINES) {
+    const r = playLevel(alone(room), n, { ...line, seed: 7 + n }, args.includes('--say') ? (s) => console.log(`       ${s}`) : null), name = room.plan.map((k) => (typeof k === 'string' ? k : JSON.stringify(k))).join(' ');
+    check(`${name} for ${n} at ${line.lag} ms`, r.ok, r.why);
+    if (r.ok) console.log(`  ok   ${name.padEnd(26)} for ${n} at ${String(line.lag).padStart(3)} ms: ${r.time.toFixed(0)} s, ${r.deaths} falls`);
+  }
+}
+if (args.includes('--days')) for (const a of args.filter((k) => /^\d+$/.test(k))) for (const n of [2, 3, 4]) {
+  const day = getKnot(+a), r = playLevel(day, n, { ...LINES[1], seed: +a + n }, null);
+  check(`day ${a} ${day[0].title} for ${n}`, r.ok, r.why);
+  if (r.ok) console.log(`  ok   day ${a} ${day[0].title.padEnd(18)} for ${n}: ${r.time.toFixed(0)} s, ${r.deaths} falls`);
+}
+if (!part) for (let i = 0; i < ROPES.length; i++) {
   if ((some.length && !some.includes(i + 1)) || ROPES[i].boss) continue;      // the stork has tests of its own
   for (const n of [2, 3, 4]) for (const line of only && !args.includes('--all') ? LINES.slice(1, 2) : LINES) {
     const t0 = Date.now(), r = playLevel(i, n, { ...line, seed: i * 10 + n }, only ? (s) => console.log(`       ${s}`) : null);

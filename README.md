@@ -129,6 +129,9 @@ be switched in Settings.
 - **Something with long legs waits at the end of the rope.** Its beak gets stuck when it
   stabs at you. Get on either side of it, pull the rope tight across its legs, and over
   it goes.
+- **A new rope every day.** The same three or four rooms for everybody, dealt by the date
+  and harder towards the weekend. How long it took the two, three or four of you is kept,
+  and so are your days in a row.
 - **Tell us.** Pause, and one key takes a picture of the game and opens a GitHub issue with
   the level, the place and how smoothly it runs filled in, under the right labels.
 - **Take it along.** Your whole progress fits in one link, or in a file. Opened on another

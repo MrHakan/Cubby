@@ -50,7 +50,7 @@
   <nav class="cubes title">
     <button class="key go" data-do="play" data-icon="play" id="play" aria-label="Play"><small id="play-note"></small></button>
     <button class="key wide" data-do="today" data-icon="today" id="today" aria-label="Today's song"><small id="daily-note"></small></button>
-    <button class="key long" data-do="rope" data-icon="rope" aria-label="Tied together"></button>
+    <button class="key long" data-do="rope" data-icon="rope" aria-label="Tied together"><small id="knot-note"></small></button>
     <button class="key" data-do="levels" data-icon="levels" aria-label="Levels"></button>
     <button class="key" data-do="workshop" data-icon="workshop" aria-label="Workshop"></button>
     <button class="key" data-do="extras" data-icon="extras" aria-label="Extras"></button>
@@ -76,7 +76,10 @@
         <nav class="cubes low"><button class="key go" id="rope-go" data-do="tieup"></button></nav>
         <p class="cap" aria-hidden="true"></p>
       </div>
-      <div class="tiles" id="rope-tiles"></div>
+      <div id="rope-all">
+        <button id="rope-today"></button>
+        <div class="tiles" id="rope-tiles"></div>
+      </div>
     </div>
   </div>
 </section>
@@ -136,6 +139,7 @@
   <p id="done-line"></p>
   <nav class="cubes">
     <button class="key go" data-do="share" data-icon="share" aria-label="Share" id="done-share"></button>
+    <button class="key call" data-do="follow" data-icon="portal" aria-label="Go to your friend, in another level" id="done-follow" hidden></button>
     <button class="key" data-do="again" data-icon="again" aria-label="Play it again"></button>
     <button class="key" data-do="watch" data-icon="watch" aria-label="Watch every try" id="done-watch"></button>
     <button class="key" data-do="rope" data-icon="rope" aria-label="Tied together" id="done-rope"></button>

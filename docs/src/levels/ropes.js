@@ -18,11 +18,11 @@ import { stand } from './index.js';
 export const ROPE_AT = 50000;
 
 export const F = 10;                          // rows of ground
-const HIGH = 24;
-const SURE = '%';                             // walls of a pit: nothing to climb but the rope
+export const HIGH = 24;
+export const SURE = '%';                             // walls of a pit: nothing to climb but the rope
 
 /** A sheet to draw a room on. y counts up from the bottom. */
-function sheet(w) {
+export function sheet(w) {
   const g = Array.from({ length: HIGH }, () => Array(w).fill(' '));
   const s = {
     w, legend: {}, channels: {},
@@ -46,7 +46,7 @@ function sheet(w) {
 }
 
 /** Where everybody meets. The way on is shut for as long as there is nobody to be tied to. */
-const yard = (text) => (n) => {
+export const yard = (text) => (n) => {
   const s = sheet(12).put(2, F, '@').sign(6, F + 3, n > 1 ? text : 'Nobody is on the other end of your rope yet');
   if (n < 2) s.fill(10, F, 11, HIGH - 1, SURE);
   return s.done();
@@ -151,7 +151,8 @@ const nest = () => sheet(NEST).bell().put(26, F, 'W').fill(3, F + 5, 6, F + 5, '
 const end = () => sheet(8).put(7, F, 'G').done();
 
 /** Each room remembers what it is called, for whoever has to prove it. */
-const R = Object.fromEntries(Object.entries(ROOMS).map(([name, make]) => [name, (...how) => Object.assign(make(...how), { plan: [name, ...how] })]));
+export const named = (rooms) => Object.fromEntries(Object.entries(rooms).map(([name, make]) => [name, (...how) => Object.assign(make(...how), { plan: [name, ...how] })]));
+const R = named(ROOMS);
 const DRAWN = [
   { title: 'Tied Together', world: 0, bpm: 104, rooms: [
     yard('Tied together. Nobody goes far alone'),
@@ -213,19 +214,22 @@ const parsed = [];
 function roam(level) { if (level.boss) level.boss.range = [level.boss.x - 26.5 + 8, level.boss.x - 26.5 + NEST - 8]; return level; }
 
 /** A level for whoever is alone in it so far: the same, but with the yard shut. */
-export function getRope(i) {
-  if (!parsed[i]) {
-    // They are all drawn on ground of one height, so any other leads here.
-    parsed[i] = roam(stand(dataOf(i, 1), i > 0 ? dataOf(i - 1, 1) : null));
-    parsed[i].tied = (n) => tiedFor(i, parsed[i], n);
-    parsed[i].plan = DRAWN[i].boss ? null : DRAWN[i].rooms.slice(1).map((r) => r.plan);
-  }
-  return parsed[i];
+export function getRope(i) { return (parsed[i] ||= tie(ROPES[i], DRAWN[i], i > 0 ? dataOf(i - 1, 1) : null)); }
+
+/**
+ * What is called `meta` and drawn as `k` says, for one, with the way to have it for more.
+ * They are all drawn on ground of one height, so any other leads here.
+ */
+export function tie(meta, k, last = null) {
+  const base = roam(stand({ ...meta, ...draw(k, 1) }, last));
+  base.tied = (n) => tiedFor(k, base, n);
+  base.plan = k.boss ? null : k.rooms.slice(1).map((r) => r.plan);
+  return base;
 }
 
 /** And for `n`. */
-function tiedFor(i, base, n) {
-  const { rooms, legend, channels } = draw(DRAWN[i], n), out = parseLevel({ ...base.data, rooms: [base.data.rooms[0], ...rooms], legend, channels, party: n });
+function tiedFor(k, base, n) {
+  const { rooms, legend, channels } = draw(k, n), out = parseLevel({ ...base.data, rooms: [base.data.rooms[0], ...rooms], legend, channels, party: n });
   let x = 0;
   out.pieces = out.data.rooms.map((r, k) => { const w = joinRooms([r])[0].length, p = { key: `r${k}`, x, w }; x += w; return p; });
   Object.assign(roam(out), { base, place: base.place, redrawn: true });

@@ -33,7 +33,7 @@ export function formFor(game, idea = false) {
 
 const place = (game) => {
   const { kind, meta } = game;
-  return kind === 'rope' ? `Rope ${meta.nthRope + 1}` : kind === 'daily' ? `Daily ${meta.day}` : kind === 'made' || kind === 'post' ? 'Made level' : LEVELS.includes(meta) ? meta.id : 'Title';
+  return kind === 'rope' ? (meta.day ? `Rope of day ${meta.day}` : `Rope ${meta.nthRope + 1}`) : kind === 'daily' ? `Daily ${meta.day}` : kind === 'made' || kind === 'post' ? 'Made level' : LEVELS.includes(meta) ? meta.id : 'Title';
 };
 
 /** How the last few hundred frames went. `list` is seconds each of them took. */
