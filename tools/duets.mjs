@@ -34,13 +34,33 @@ function duet(name, n, height = 4) {
 
 function proveDuet(name, n) {
   const L = duet(name, n), end = { x: L.duets[0].x1 + 0.6, y: L.entry.y };
-  const spots = [{ x: 37.5, y: L.entry.y, name: 'start' }, ...L.holds.map((h, i) => ({ x: h.x, y: h.y - 0.5, name: `plate ${i}` })), ...L.stands.map((h, i) => ({ x: h.x, y: h.y - 0.5, name: `mark ${i}` }))];
+  // Four can't all be steps.
+  return prove(L, n, 0, { x: 37.5, y: L.entry.y }, end, name === 'legup' && n === 4);
+}
+
+/** The tower has its duets one above the other: each starts where the last one lands. */
+function proveTower(level, n) {
+  const L = partyOf(level, n), y = L.entry.y;
+  const from = [{ x: 34.5, y }, { x: 40, y: 40 }, { x: 38.5, y: 26 }], to = [{ x: 37.5, y: 38 }, { x: 38.5, y: 26 }, { x: 40.5, y: 19 }], out = [];
+  for (const d of L.duets) out.push(prove(L, n, d.slot, from[d.slot], to[d.slot], false));
+  const bad = out.find((r) => !r.ok);
+  return bad || { ok: true, won: out.flatMap((r) => r.won), trapped: [], alone: false };
+}
+
+/**
+ * One duet in a level, like a sliding puzzle.
+ * @param {boolean} idle whether one of them may have nothing to do
+ */
+function prove(L, n, slot, start, end, idle) {
+  const holds = L.holds.filter((h) => L.channels[h.ch].slot === slot), d = L.duets.find((k) => k.slot === slot), marks = d.below ? [] : L.stands.filter((m) => m.x > d.x0 && m.x < d.x1);
+  const before = (1 << slot) - 1, SETTLED = before | (1 << slot);
+  const spots = [{ ...start, name: 'start' }, ...holds.map((h, i) => ({ x: h.x, y: h.y - 0.5, name: `plate ${i}` })), ...marks.map((h, i) => ({ x: h.x, y: h.y - 0.5, name: `mark ${i}` }))];
   const at = (k) => ({ x: spots[k].x, y: spots[k].y + BIG.hh + 1e-3, big: true, ground: true, id: k });
   const place = (w, k) => Object.assign(w.s, { x: at(k).x, y: at(k).y, big: true, ground: true, started: true });
   const known = new Map();
   let moves = 0;
   /** Can somebody go from one spot to another while the others stand where they are? */
-  const go = (from, others, to, latched, solved = 0) => {
+  const go = (from, others, to, latched, solved = before) => {
     const key = [from, others, to, latched, solved].join('|');
     if (known.has(key)) return known.get(key);
     moves++;
@@ -51,38 +71,70 @@ function proveDuet(name, n) {
     return r.ok;
   };
   /** What is latched once everybody stands where they stand. */
-  const settle = (who, latched) => { const w = new World(L); w.silent = true; place(w, who[0]); w.crowd = who.slice(1).map(at); w.latched = latched; w._ensemble(); return w.latched; };
+  const settle = (who, latched) => { const w = new World(L); w.silent = true; place(w, who[0]); w.crowd = who.slice(1).map(at); w.latched = latched; w.solved = before; w._ensemble(); return w.latched; };
 
   const search = (players) => {
-  const open = [{ who: Array(players).fill(0), latched: 0, path: [] }], seen = new Set();
-  let won = null;
-  for (let guard = 0; open.length && !won && guard < 400; guard++) {
-    // The furthest along first.
-    open.sort((a, b) => b.score - a.score);
-    const s = open.shift();
-    for (const from of new Set(s.who)) {
-      const i = s.who.indexOf(from), others = s.who.filter((_, k) => k !== i);
-      if (go(from, others, 'end', s.latched)) { won = [...s.path, `${spots[from].name} to the end`]; break; }
-      for (let to = 1; to < spots.length; to++) {
-        if (s.who.includes(to)) continue;
-        const who = [...others, to].sort((a, b) => a - b), k0 = `${who}|${s.latched}`;
-        if (seen.has(k0)) continue;
-        if (!go(from, others, to, s.latched)) continue;
-        seen.add(k0);
-        const latched = settle(who, s.latched);
-        open.push({ who, latched, path: [...s.path, `${spots[from].name} to ${spots[to].name}`], score: who.reduce((m, k) => m + spots[k].x, 0) + latched * 100 });
+    const open = [{ who: Array(players).fill(0), latched: 0, path: [], score: 0 }], seen = new Set();
+    for (let guard = 0; open.length && guard < 400; guard++) {
+      // The furthest along first.
+      open.sort((a, b) => b.score - a.score);
+      const s = open.shift();
+      for (const from of new Set(s.who)) {
+        const i = s.who.indexOf(from), others = s.who.filter((_, k) => k !== i);
+        if (go(from, others, 'end', s.latched)) return [...s.path, `${spots[from].name} to the end`];
+        for (let to = 1; to < spots.length; to++) {
+          if (s.who.includes(to)) continue;
+          const who = [...others, to].sort((a, b) => a - b), k0 = `${who}|${s.latched}`;
+          if (seen.has(k0) || !go(from, others, to, s.latched)) continue;
+          seen.add(k0);
+          const latched = settle(who, s.latched);
+          open.push({ who, latched, path: [...s.path, `${spots[from].name} to ${spots[to].name}`], score: who.reduce((m, k) => m + (d.below ? -spots[k].y : spots[k].x), 0) + latched * 100 });
+        }
       }
     }
-  }
-  return won;
+    return null;
   };
   const won = search(n);
-  const trapped = spots.map((_, k) => k).filter((k) => !go(k, [], 'end', 0, 1)).map((k) => spots[k].name);
+  // Somebody who never moved may still have been the step. Try it without them.
+  const spare = won && won.length < n && n > 2 && !idle && !!search(n - 1);
+  const trapped = spots.map((_, k) => k).filter((k) => !go(k, [], 'end', 0, SETTLED)).map((k) => spots[k].name);
   // It would be no duet if one could do it.
-  const alone = solve(L, { ...SET, budget: 12000, setup: (w) => { place(w, 0); w._ensemble(); }, goal: { x: end.x, y: end.y + 0.01 } }).ok;
-  // Somebody who never moved may still have been the step. Try it without them. (Four can't all be steps.)
-  const spare = won && won.length < n && n > 2 && !(name === 'legup' && n === 4) && !!search(n - 1);
-  return { ok: !!won && !trapped.length && !alone && !spare, spare, won, trapped, alone, moves, notes: L.notes.length };
+  const alone = solve(L, { ...SET, budget: 12000, setup: (w) => { place(w, 0); w.solved = before; w._ensemble(); }, goal: { x: end.x, y: end.y + 0.01 } }).ok;
+  return { ok: !!won && !trapped.length && !alone && !spare, spare, won, trapped, alone, moves };
+}
+
+/**
+ * The duets of a chase, against the clock. Everybody arrives with the Hush at their
+ * heels, takes a breath before every move, and has to be gone before it gets there.
+ */
+function proveChase(level, n, slot) {
+  const L = partyOf(level, n), d = L.duets.find((k) => k.slot === slot), plan = proveDuet(d.name, n).won;
+  const holds = L.holds.filter((h) => L.channels[h.ch].slot === slot), spot = (name) => (name === 'start' ? null : holds[Number(name.split(' ')[1])]);
+  const team = Array.from({ length: n }, (_, i) => { const w = new World(L); w.id = `${i}`; w.solved = (1 << slot) - 1; Object.assign(w.s, { x: d.x0 + 2 + i * 0.8, y: d.y + BIG.hh + 0.01, started: true }); w.s.chase = { on: true, x: d.x0 + 2 - L.chase.lead }; return { w, at: 'start', keys: [] }; });
+  const BREATH = 300;
+  let near = Infinity, t = 0;
+  const step = () => {
+    t++;
+    const seen = team.map(({ w: { s, id } }) => ({ id, x: s.x, y: s.y, big: s.big, ground: s.ground }));
+    for (const p of team) { p.w.crowd = seen.filter((c) => c.id !== p.w.id); p.w.step(p.keys.shift() || 0); if (p.w.s.dead > 0) return false; if (!p.gone) near = Math.min(near, p.w.s.x - p.w.s.chase.x); }
+    return true;
+  };
+  const move = (p, goal, solved) => solve(L, { ...SET, from: p.w.save(), setup: (w) => { w.id = p.w.id; w.crowd = p.w.crowd; w.solved |= solved; }, goal: { x: goal.x, y: goal.y + 0.01 } });
+  const end = { x: d.x1 + 0.6, y: d.y }, wait = (k) => { for (; k > 0; k--) if (!step()) return false; return true; };
+  if (!wait(60)) return { ok: false, stuck: 'caught at the door' };
+  for (const m of plan) {
+    const [, from, to] = m.match(/^(.+?) to (?:the )?(.+)$/), p = team.find((q) => q.at === from), h = to === 'end' ? null : spot(to);
+    if (!wait(BREATH)) return { ok: false, stuck: `caught before ${m}` };
+    const r = move(p, h ? { x: h.x, y: h.y - 0.5 } : end, 0);
+    if (!r.ok) return { ok: false, stuck: `can't go ${m} in time` };
+    p.keys = r.inputs; p.at = to;
+    if (!wait(r.inputs.length + 10)) return { ok: false, stuck: `caught during ${m}` };
+  }
+  // It is open: everybody out, all at once.
+  const over = t / 120, left = near;
+  for (const p of team) { if (p.at === 'end') { p.gone = true; continue; } const r = move(p, end, 1 << slot); if (!r.ok) return { ok: false, stuck: `${p.at} can't get out` }; p.keys = r.inputs; }
+  if (!wait(Math.max(...team.map((p) => p.keys.length)))) return { ok: false, stuck: 'caught on the way out' };
+  return { ok: near > 1.5, time: over, near, left, stuck: `it got to ${near.toFixed(1)}` };
 }
 
 /** A whole level, with its duets behind you: anybody left can always follow. */
@@ -137,7 +189,7 @@ function proveFight(level, n, role) {
 if (!isMainThread) parentPort.on('message', (j) => {
   const t0 = Date.now();
   let r;
-  try { r = j.duet ? proveDuet(j.duet, j.n) : j.role !== undefined ? proveFight(getLevel(j.index), j.n, j.role) : proveLevel(j.day ? getDaily(j.day)[1] : getLevel(j.index), j.n); } catch (e) { r = { ok: false, stuck: e.stack }; }
+  try { r = j.duet ? proveDuet(j.duet, j.n) : j.tower ? proveTower(getLevel(j.index), j.n) : j.slot !== undefined ? proveChase(getLevel(j.index), j.n, j.slot) : j.role !== undefined ? proveFight(getLevel(j.index), j.n, j.role) : proveLevel(j.day ? getDaily(j.day)[1] : getLevel(j.index), j.n); } catch (e) { r = { ok: false, stuck: e.stack }; }
   parentPort.postMessage({ ...j, ...r, ms: Date.now() - t0 });
 });
 else {
@@ -145,7 +197,12 @@ else {
   if (args.includes('--bosses')) {
     for (const l of LEVELS.filter((k) => k.boss && (!ids.length || ids.includes(k.id)))) for (const n of [2, 3, 4]) for (let role = -1; role < n - 1; role++) jobs.push({ index: l.index, n, role, tag: `${l.id} for ${n}, ${role < 0 ? 'hitting' : `plate ${role + 1}`}` });
   } else if (args.includes('--levels')) {
-    for (const l of LEVELS) if ((!ids.length || ids.includes(l.id)) && slotsOf(getLevel(l.index)).length) for (const n of [2, 3, 4]) jobs.push({ index: l.index, n, tag: `${l.id} for ${n}` });
+    for (const l of LEVELS) if (!l.boss && (!ids.length || ids.includes(l.id))) for (const n of [2, 3, 4]) {
+      const L = partyOf(getLevel(l.index), n);
+      jobs.push({ index: l.index, n, tag: `${l.id} for ${n}` });
+      if (L.redrawn) jobs.push({ index: l.index, n, tower: true, tag: `${l.id} for ${n}, as a team` });
+      if (L.chase) for (const d of L.duets) jobs.push({ index: l.index, n, slot: d.slot, tag: `${l.id} for ${n}, ${d.name}` });
+    }
     if (!ids.length) for (let day = 1; day <= 14; day++) jobs.push({ day, n: 2, tag: `day ${day} for 2` });
   } else for (const name of Object.keys(DUETS)) for (const n of [2, 3, 4]) if (!args.length || args.includes(name)) jobs.push({ duet: name, n, tag: `${name} for ${n}` });
   jobs.sort((a, b) => (/relay|split/.test(b.duet) - /relay|split/.test(a.duet)) || b.n - a.n);       // the long ones first
@@ -159,7 +216,7 @@ else {
       const next = () => { const j = jobs.shift(); if (j) w.postMessage(j); else { w.terminate(); if (--live === 0) done(); } };
       w.on('message', (r) => {
         if (!r.ok) failed++;
-        const more = r.duet ? (r.won ? r.won.join(', ') : 'no way through') + (r.trapped?.length ? `; stuck behind: ${r.trapped.join(', ')}` : '') + (r.alone ? '; one could do it alone' : '') + (r.spare ? '; not everybody is needed' : '') : r.ok ? `${r.time.toFixed(1)} s${r.tight ? ', tight' : ''}` : JSON.stringify(r.stuck);
+        const more = r.duet || r.tower ? (r.won ? r.won.join(', ') : r.stuck || 'no way through') + (r.trapped?.length ? `; stuck behind: ${r.trapped.join(', ')}` : '') + (r.alone ? '; one could do it alone' : '') + (r.spare ? '; not everybody is needed' : '') : r.ok ? `${r.time.toFixed(1)} s${r.tight ? ', tight' : ''}${r.near ? `, and it got within ${r.near.toFixed(1)}` : ''}` : JSON.stringify(r.stuck);
         console.log(`  ${r.ok ? 'ok  ' : 'FAIL'} ${r.tag.padEnd(16)} ${more}  ${r.ms} ms`);
         next();
       });

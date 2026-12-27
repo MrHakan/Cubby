@@ -130,9 +130,9 @@ export const DUETS = {
 const CAST = {
   '1-1': ['doorman', 'bridge'], '1-2': ['relay', 'doorman'], '1-3': ['bridge', 'chord'], '1-4': ['legup', 'chord'], '1-5': ['legup'],
   '2-1': ['chord', 'legup'], '2-2': ['thorns', 'bridge'], '2-3': ['bridge', 'relay'], '2-4': ['doorman', 'thorns'], '2-5': ['split', 'chord'],
-  '3-1': ['legup', 'bridge'], '3-2': ['thorns', 'split'], '3-3': ['relay', 'legup'], '3-4': ['split', 'doorman'], '3-5': ['chord'],
+  '3-1': ['legup', 'bridge'], '3-2': ['thorns', 'split'], '3-3': ['relay', 'legup'], '3-4': ['split', 'doorman'], '3-5': [],
   '4-1': ['bridge', 'thorns'], '4-2': ['doorman', 'split'], '4-3': ['chord', 'relay'], '4-4': ['thorns', 'legup'], '4-5': ['relay', 'bridge'],
-  '5-1': ['legup', 'split'], '5-2': ['relay', 'thorns'], '5-3': ['bridge', 'chord'], '5-4': ['split', 'legup'],
+  '5-1': ['legup', 'split'], '5-2': ['relay', 'thorns'], '5-3': ['bridge', 'chord'], '5-4': ['split', 'legup'], '5-5': ['doorman', 'bridge', 'chord'],
   '6-1': ['chord', 'doorman'], '6-2': ['bridge', 'legup'], '6-3': ['legup', 'relay'], '6-4': ['split', 'bridge'], '6-5': ['thorns', 'chord'], '6-6': ['relay', 'split'],
 };
 const ALL = Object.keys(DUETS);

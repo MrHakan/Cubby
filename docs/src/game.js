@@ -261,6 +261,12 @@ export class Game {
       w.gift(notes, doors);
       w.settle(f.solved, f.party === w.level.party ? f.latched : 0);
       if (w.s.boss && f.boss > w.s.boss.hits) catchUp(w, f.boss);
+      // Said in their layout, meant for ours.
+      if (w.s.chase && f.hush !== null && f.news) {
+        f.news = false;
+        const x = f.party === w.level.party ? f.hush : across(partyOf(w.level, f.party), w.level, f.hush);
+        if (x !== null) w.hush(x);
+      }
     }
     if (w.s.boss) this._oneBoss(w);
   }
@@ -342,6 +348,7 @@ export class Game {
       x: s.x, y: s.y, big: s.big, ground: s.ground || s.rail >= 0, slam: s.slam, dead: s.dead > 0, g: s.g, face: s.face, hidden: s.horn >= 0, started: s.started && !s.won,
       ride: m ? s.mover : -1, rx: m ? m.x : 0, ry: m ? m.y : 0, tick: w.tick, notes: w.found, doors: s.doors,
       party: w.level.party, solved: w.solved, latched: w.latched & 65535, boss: s.boss ? s.boss.hits : 0, view: s.boss && s.dead <= 0 ? bossView(s.boss) : null,
+      hush: s.chase?.on && s.dead <= 0 ? s.chase.x : null,
     };
   }
 

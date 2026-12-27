@@ -36,7 +36,6 @@ export function transplant(old, level) {
     out.shots = s.shots.flatMap((k) => { const x = to(k.x); return x === null ? [] : [{ ...k, x }]; });
     out.boss = s.boss ? { ...s.boss } : null;
     out.loose = s.loose.map((k) => ({ ...k }));
-    if (s.chase) out.chase = { ...s.chase };
     out.bell = s.bell < 0 ? -1 : twin(from.bells[s.bell], level.bells);
     out.mover = s.mover < 0 ? -1 : old.movers[s.mover] ? twin({ x: from.movers[s.mover].x, y: from.movers[s.mover].y }, level.movers) : -1;
     out.horn = s.horn < 0 ? -1 : twin(from.horns[s.horn], level.horns);
@@ -53,6 +52,8 @@ export function transplant(old, level) {
       out.y = duet.y + b.hh + 0.01;
       Object.assign(out, { vx: 0, vy: 0, g: 1, slam: false, ground: false, wall: 0, mover: -1, horn: -1, fly: 0, dead: 0 });
     }
+    // The Hush keeps its distance.
+    if (s.chase) out.chase = { ...s.chase, x: s.chase.x + out.x - s.x };
     return out;
   };
 
@@ -64,7 +65,7 @@ export function transplant(old, level) {
   const s = world.s, safe = old.safeAt && to(old.safeAt.x);
   world.safeAt = s.ground ? { x: s.x, y: s.y } : safe ? { x: safe, y: old.safeAt.y } : null;
   // Whatever is behind him already has nothing left to ask.
-  for (const d of level.duets) if (old.solved & (1 << d.slot) || s.x > d.x1) world.solved |= 1 << d.slot;
+  for (const d of level.duets) if (old.solved & (1 << d.slot) || (d.below ? s.y < d.below : s.x > d.x1)) world.solved |= 1 << d.slot;
   world.shield = 2.6;
   world._phase = world.swapPhase();
   world._placeMovers(); world._placeMovers();
@@ -72,8 +73,8 @@ export function transplant(old, level) {
   // A duet for three is not laid out like a duet for two. If there is something
   // where he was, he starts it again.
   const b = s.big ? BIG : SMALL, piece = pieceAt(level, s.x);
-  // An arena keeps its floor and changes everything above it: up, until there is room.
-  if (level.boss && s.dead <= 0) for (let k = 0; k < 40 && !world.free(s.x, s.y, b.hw, b.hh - 0.02); k++) { s.y += 0.5; s.ground = false; }
+  // A room drawn again keeps its floor and may have anything above it: up, until there is room.
+  if ((level.redrawn || from.redrawn) && s.dead <= 0) for (let k = 0; k < 40 && !world.free(s.x, s.y, b.hw, b.hh - 0.02); k++) { s.y += 0.5; s.ground = false; }
   if (piece.key[0] === 'd' && s.dead <= 0 && !world.free(s.x, s.y, b.hw, b.hh - 0.02)) {
     const d = level.duets.find((k) => `d${k.slot}` === piece.key);
     Object.assign(s, { x: d.x0 + 2.5, y: d.y + b.hh + 0.01, vx: 0, vy: 0, g: 1, slam: false, ground: false, wall: 0, mover: -1 });

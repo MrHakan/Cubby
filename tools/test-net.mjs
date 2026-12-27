@@ -194,7 +194,7 @@ const here = (p) => p.net.here().length;
   const odd = [null, NaN, Infinity, -1, 1e99, '', 'x'.repeat(50), [], {}, [[]], [[1, 2, 3]], [[1e9, 0, 0, 0]], [[0, 0, 0, 1e6]], true, '__proto__', Array(500).fill([0, 0, 0, -1])];
   let threw = null;
   try {
-    for (const key of ['a', 'l', 'c', 'n', 'd', 'z', 'u', 'q', 'b', 'w', 'k', 't', 's', 'r']) for (const v of odd) for (const w of [a.words[0], a.words[1]]) {
+    for (const key of ['a', 'l', 'c', 'n', 'd', 'z', 'u', 'q', 'b', 'w', 'h', 'k', 't', 's', 'r']) for (const v of odd) for (const w of [a.words[0], a.words[1]]) {
       const m = JSON.parse(JSON.stringify({ ...good, [key]: v }) || '{}');
       a.net.hear(w, `z${key}${Math.random()}`, m);
       a.net.hear(w, 'y', { v: 1, a: 'open', r: v, c: v });

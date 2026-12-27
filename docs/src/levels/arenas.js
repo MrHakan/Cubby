@@ -1,5 +1,5 @@
 /**
- * Boss arenas for company.
+ * Rooms that are drawn again for company: the five boss arenas, and one tower.
  *
  * With somebody else there the boss keeps its ink on, even when it is worn out.
  * The ink only parts while every plate is held, and there is a plate for everybody
@@ -80,5 +80,60 @@ export function arenaFor(room, boss, n, road) {
     channels: { guard: { need: n - 1, slot: 0 } },
     // It takes a moment longer to get its breath back: there are more of you to talk to.
     boss: { ...boss, guard: 'guard', ...(s.between ? { range: s.between.map((x) => x + road) } : {}), phases: boss.phases.map((list) => list.map(([m, a]) => (m === 'rest' ? [m, a + 0.7] : a === undefined ? [m] : [m, a]))) },
+  };
+}
+
+/**
+ * The tower in 3-5 is one tall room, so there is nowhere to build anything in. It
+ * is drawn again instead, from the top down to the bell: a floor somebody has to
+ * hold open, two shafts that open the way for each other, and a floor that takes
+ * everybody. Notes, bell and creatures are where they were, and so is the rest.
+ */
+const TOWER = `
+#######βββ##########
+#######   ##########
+###              ###
+###      ##      ###
+###    * ##   *  ###
+###   #####      ###
+###      ##      ###
+###      ##      ###
+######δδδ##ηηηηηη###
+###      ##      ###
+###      ##      ###
+###      ##      ###
+###      ######ζζ###
+###      ##      ###
+###      ##      ###
+#######  ##      ###
+##             *  ##
+##     ####   ######
+##                ##
+## +              ##
+######θθθθ##########`.trim().split('\n');
+
+export function towerFor(room, n) {
+  const rows = joinRooms([room]), top = rows.findIndex((r) => r.startsWith('#######XXX')), h = rows.length;
+  const g = rows.map((r, i) => [...(TOWER[i - top] ?? r)]), put = (x, y, ch) => { g[h - 1 - y][x] = ch; };
+  const left = n > 3 ? 2 : 1, right = n > 2 ? 2 : 1;
+  // Somebody holds the floor open.
+  for (let i = 0; i < n - 1; i++) put(12 + i * 3, 43, 'α');
+  // Left holds for right, right for left, and left for right again.
+  for (let i = 0; i < left; i++) { put(3 + i * 2, 35, 'γ'); put(3 + i * 2, 28, 'ε'); }
+  for (let i = 0; i < right; i++) put(12 + i * 2, 31, 'ι');
+  // Everybody at once.
+  for (let i = 0; i < n; i++) put([5, 11, 14, 17][i], 23, 'κ');
+  put(12, 45, 'σ');
+  return {
+    room: `\n${g.map((r) => r.join('')).join('\n')}`,
+    legend: {
+      α: { hold: '0a' }, β: { gate: '0a' }, γ: { hold: '1a' }, η: { gate: '1a' }, ι: { hold: '1b' }, δ: { gate: '1b' }, ε: { hold: '1c' }, ζ: { gate: '1c' },
+      κ: { hold: '2a' }, θ: { gate: '2a' }, σ: { sign: 'Somebody holds the floor open' },
+    },
+    channels: {
+      '0a': { need: n - 1, slot: 0 }, '1a': { need: left, slot: 1 }, '1b': { need: right, slot: 1 }, '1c': { need: left, slot: 1 }, '2a': { need: n, slot: 2, latch: true },
+    },
+    // These are settled by whoever gets below them.
+    duets: [{ slot: 0, name: 'floor', y: 43, below: 40.6 }, { slot: 1, name: 'shafts', y: 40, below: 26.9 }, { slot: 2, name: 'everybody', y: 23, below: 21 }],
   };
 }

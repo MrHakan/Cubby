@@ -1199,11 +1199,14 @@ export class Stage {
       // A thread from the plate to whatever it works.
       const to = p.cells.held.find((c) => L.chan[c.i] - 1 === i);
       if (to) {
-        const duet = L.duets.find((q) => q.slot === L.channels[i].slot), y = (duet || L.boss).y - 0.55 - (i % 3) * 0.16, x1 = to.x + 0.5, n = Math.max(1, Math.round(Math.abs(x1 - h.x) / 0.8));
+        const duet = L.duets.find((q) => q.slot === L.channels[i].slot), y = (duet?.below ? floor : (duet || L.boss).y) - 0.55 - (i % 3) * 0.16, x1 = to.x + 0.5, n = Math.max(1, Math.round(Math.abs(x1 - h.x) / 0.8));
         for (let q = 0; q < n; q++) {
           const u = (q + 0.5) / n, run = Math.max(0, 1 - Math.abs(((t * 1.6) % 1.4) - u) * 7);
           B.box(lerp(h.x, x1, u), y, 0.53, 0.22, 0.045, 0.02, col, { glow: d > 0.5 ? 1.1 : 0.12 + run * 0.7, bevel: 0.01 });
         }
+        // In a tower it may be on another storey.
+        const rise = to.y + 0.5 - y, m = Math.abs(rise) > 1.2 ? Math.round(Math.abs(rise) / 0.8) : 0;
+        for (let q = 0; q < m; q++) B.box(x1, y + (rise * (q + 0.5)) / m, 0.53, 0.045, 0.22, 0.02, col, { glow: d > 0.5 ? 1.1 : 0.15, bevel: 0.01 });
       }
     });
     for (const m of L.stands) {

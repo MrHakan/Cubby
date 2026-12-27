@@ -57,6 +57,9 @@ const ON_BEAT = 0.115;         // seconds either side that count as hitting a dr
 const SLIDE_PULL = 26;
 const SLIDE_MAX = 16.5;
 
+const CREEP = 1.2;              // how fast the Hush comes on while a duet is being worked out, shared between them
+const CREEP_FROM = 12;         // and how far short of it that begins
+
 const DEATH_TIME = 0.55;
 const PAPER_CREAK = 0.16;
 const PAPER_REGROW = 2.6;
@@ -361,8 +364,9 @@ export class World {
     }
     for (const d of L.duets) {
       if (this.solved & (1 << d.slot)) continue;
-      const past = (x, ground) => ground && x > d.x1;
-      if (past(s.x, s.ground && s.dead <= 0) || this.crowd.some((c) => past(c.x, c.ground))) { this.solved |= 1 << d.slot; this.emit('solved', { x: s.x, y: s.y, slot: d.slot }); }
+      // Most are a row of rooms, and settled by whoever gets to the far end. A tower is settled by getting below it.
+      const past = (k, ground) => ground && (d.below ? k.y < d.below : k.x > d.x1);
+      if (past(s, s.ground && s.dead <= 0) || this.crowd.some((c) => past(c, c.ground))) { this.solved |= 1 << d.slot; this.emit('solved', { x: s.x, y: s.y, slot: d.slot }); }
     }
     L.channels.forEach((c, i) => {
       if (c.latch && held[i] >= c.need) this.latched |= 1 << i;
@@ -395,6 +399,17 @@ export class World {
       this.emit('leap', { x: s.x, y: top, id: c.id });
       return;
     }
+  }
+
+  /**
+   * One Hush for everybody. Whoever says it is further back is right: it has gone
+   * back for somebody. `x` is where it was over there, a moment ago.
+   */
+  hush(x) {
+    const c = this.s.chase;
+    if (!c || this.s.dead > 0) return;
+    x += this.level.chase.speed * 0.12;
+    if (c.on ? x < c.x - 2.5 : x < this.s.x - 3) { c.on = true; c.x = x; }
   }
 
   /** What somebody else has settled: duets solved, and gates opened for good in the same layout. */
@@ -1151,9 +1166,13 @@ export class World {
       if (s.x > (c.trigger ?? 6)) { s.chase.on = true; this.emit('chase', {}); }
       return;
     }
+    // In company it is after whoever is last.
+    let last = s.x;
+    for (const k of this.crowd) if (k.x < last) last = k.x;
+    // A room that needs somebody to stand still slows it down, but it does not stop.
+    const slow = this.level.duets.some((d) => !(this.solved & (1 << d.slot)) && s.chase.x > d.x0 - CREEP_FROM);
     const gap = s.x - s.chase.x;
-    const speed = c.speed + Math.max(0, gap - (c.leash ?? 13)) * 1.5;
-    s.chase.x += speed * DT;
+    s.chase.x += (slow ? CREEP / this.level.party : c.speed + Math.max(0, last - s.chase.x - (c.leash ?? 13)) * 1.5) * DT;
     if (gap < 0.2) this._die('hush');
   }
 
