@@ -1164,7 +1164,7 @@ async function follow() {
   // What was after the question mark stays: it may say which relay to use, and an invitation has to pass that on.
   try { history.replaceState(null, '', home() + location.search); } catch { /* some frames won't allow it */ }
   if (link === '#daily') { ACTIONS.today(); return; }
-  if (link === '#knot') { const tell = () => { if (game.mode !== 'title') game.title(save.cleared > 0); ropeAt = -1; show('rope'); }; if (game.mode !== 'title') wipe(tell); else tell(); return; }
+  if (link === '#knot') { const tell = () => { if (game.mode !== 'title') game.title(save.cleared > 0); ropeAt = -1; doors.use('rope'); show('rope'); }; if (game.mode !== 'title') wipe(tell); else tell(); return; }
   if (/^#(join|back)=/.test(link)) { ring(portals.read(link)); return; }
   if (link.startsWith('#dare=')) { answer(link.slice(6)); return; }
   if (link.startsWith('#save=')) { unpacked(() => readLink(link.slice(6))); return; }
