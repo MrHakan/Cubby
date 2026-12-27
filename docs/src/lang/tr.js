@@ -596,6 +596,27 @@ export const TR = {
   'Everybody at once, as far as it goes': 'Herkes aynı anda, ip yettiğince',
   'You know all of it now': 'Artık hepsini biliyorsunuz',
 
+  // --- atölyede iki kişilik parçalar
+  'For two': 'İki kişilik',
+  'Plate to stay on, yellow': 'Basılı tutulan plaka, sarı',
+  'Gate, yellow': 'Kapı, sarı',
+  'Bridge, yellow': 'Köprü, sarı',
+  'Plate to stay on, violet': 'Basılı tutulan plaka, mor',
+  'Gate, violet': 'Kapı, mor',
+  'Bridge, violet': 'Köprü, mor',
+  'Talisman': 'Tılsım',
+  'Block only its wearer sees': 'Yalnızca tılsımı takanın gördüğü blok',
+  'What breaks the spell': 'Laneti kıran şey',
+  'A gate or a bridge needs a plate of its colour.': 'Kapı ya da köprü için aynı renk bir plaka gerekiyor.',
+  'One talisman is the most a level can hold.': 'Bir bölüme en fazla bir tılsım sığar.',
+  'A talisman needs something that breaks its spell.': 'Tılsımın lanetini kıracak şeyi de koy.',
+  'Somebody has to see the hidden blocks. Put a talisman in.': 'Görünmez blokları birinin görmesi gerek. Bir tılsım koy.',
+  'A rope and pieces for two don’t go together. Take one of them out.': 'İp ile iki kişilik parçalar birlikte olmuyor. Birini çıkar.',
+  'Be the other one': 'Öteki küpe geç',
+  'This one takes two. Open a portal, or invite somebody': 'Bu bölüm iki kişilik. Portal aç ya da birini çağır',
+  'It takes two': 'İki kişilik bölüm',
+  'It takes two. Finish it as both of them, by turns, and you can share it.': 'İki kişilik bölüm. İki küpü sırayla oynatıp bitir, sonra paylaş.',
+
   // --- pil
   'Go easy on the battery: less detail, and no clips': 'Pil tasarrufu: daha az ayrıntı, klip yok',
 

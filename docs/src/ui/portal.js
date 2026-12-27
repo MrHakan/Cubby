@@ -19,8 +19,8 @@ const STALE = 30;                        // minutes after which our own address 
 const LEARNT = 3;                        // how often a sign says in words what its picture means
 /** What each state of things looks like. Those that ask something of you keep their words. */
 const DOTS = '<span class="dots"><i></i><i></i><i></i></span>';
-const PICTURE = { open: 'portal', untied: 'rope', waiting: 'portal', through: 'portal', calling: 'link', together: null, here: 'wait', there: 'flag', coming: 'go', follow: 'go', anew: 'again', before: 'back', leave: 'door', lost: 'link' };
-const ASKS = new Set(['anew', 'before', 'leave', 'untied']);
+const PICTURE = { swap: 'swap', open: 'portal', untied: 'rope', apart: 'invite', waiting: 'portal', through: 'portal', calling: 'link', together: null, here: 'wait', there: 'flag', coming: 'go', follow: 'go', anew: 'again', before: 'back', leave: 'door', lost: 'link' };
+const ASKS = new Set(['anew', 'before', 'leave', 'untied', 'apart']);
 const LINGER = 40000;                    // how long the post office stays open with nobody in a level
 
 export class PortalDesk {
@@ -82,7 +82,7 @@ export class PortalDesk {
 
   /** Every frame. */
   frame(dt) {
-    if (!this.net) return;
+    if (this.game.pair || !this.net) { if (this.game.pair || this.shown === 'swap') this.sign(); return; }
     this.net.coat = Math.max(0, COATS.findIndex((c) => c.id === this.save.coat));
     this.away = this.net.place ? 0 : this.away + dt * 1000;
     if (this.away > LINGER) { this.away = 0; this.close(); return; }
@@ -178,6 +178,7 @@ export class PortalDesk {
   /** What pressing the button would do. */
   get offer() {
     const { net, game } = this;
+    if (game.pair) return game.mode === 'play' ? 'swap' : null;
     if (!net || game.mode !== 'play' || game.kind === 'made') return null;
     if (!this.up) return net.room && this.wasUp ? 'lost' : null;
     this.wasUp = true;
@@ -190,13 +191,14 @@ export class PortalDesk {
     if (!net.portal && net.portals.length && !game.world.s.won) return 'through';
     if (net.portal) return 'waiting';
     if (net.room && (this.called || this.rang === net.room)) return 'calling';
-    return !game.canOpen ? null : game.tied ? 'untied' : 'open';
+    return !game.canOpen ? null : game.tied ? 'untied' : game.world.level.data.company ? 'apart' : 'open';
   }
 
   press() {
     const { net, game } = this, what = this.offer;
     $('#portal').blur();                  // or the next jump would press it again
-    if (what === 'open' || what === 'untied') { net.open(game.spot); this.audio.portal('open'); }
+    if (what === 'swap') { game.swap(); return; }
+    if (['open', 'untied', 'apart'].includes(what)) { net.open(game.spot); this.audio.portal('open'); }
     else if (what === 'waiting') { net.shut(); this.audio.portal('part'); }
     else if (what === 'through') { game.through(this.nearest().spot); this.audio.portal('through'); }
     else if (what === 'follow' || what === 'anew' || what === 'before') { this.follow(); this.audio.portal('through'); }
@@ -312,10 +314,10 @@ export class PortalDesk {
   sign() {
     const b = $('#portal'), what = this.offer, talk = !!this.net?.here().length && this.game.mode === 'play';
     b.hidden = !what;
-    $('#invite').hidden = !['open', 'untied', 'waiting', 'calling'].includes(what);
+    $('#invite').hidden = !['open', 'untied', 'apart', 'waiting', 'calling'].includes(what);
     if ($('#emotes').hidden === talk) { $('#emotes').hidden = !talk; this.tray(false); if (!$('#emotes-open').childElementCount) $('#emotes-open').innerHTML = icon('laugh'); }
     if (!what) { this.said = this.shown = ''; return; }
-    const friends = [...this.net.friends.values()], idle = ['together', 'here', 'there', 'coming', 'calling', 'lost'].includes(what), lines = what === 'lost' ? [] : friends.map((f) => this.net.theirs(f)), mine = this.net.mine;
+    const friends = this.net && what !== 'swap' ? [...this.net.friends.values()] : [], idle = ['together', 'here', 'there', 'coming', 'calling', 'lost'].includes(what), lines = what === 'lost' ? [] : friends.map((f) => this.net.theirs(f)), mine = this.net?.mine ?? 3;
     const now = [what, document.documentElement.lang, ...friends.map((f) => `${f.id}${f.coat}${this.net.beside(f)}`), ...lines, mine].join();
     if (now === this.said) return;
     // Something new to do makes a sound, so you look up.
@@ -337,6 +339,8 @@ export class PortalDesk {
     const line = {
       open: () => t('Open a portal'),
       untied: () => t('Nobody is on the other end of your rope. Open a portal, or invite somebody'),
+      swap: () => t('Be the other one'),
+      apart: () => t('This one takes two. Open a portal, or invite somebody'),
       waiting: () => t('Portal open. Anybody in this level can see it'),
       through: () => t('Go through the portal'),
       follow: () => t('Go to your friend, in another level'),

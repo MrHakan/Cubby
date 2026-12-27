@@ -123,6 +123,9 @@ be switched in Settings.
 - **It works offline** after the first visit, and installs to a home screen.
 - **Play the levels you make together.** Finish one, press invite, and the link takes the
   level and your friend straight to you. If you like, everybody in it is on a rope.
+- **And levels that take two.** Plates to stay on, gates and bridges in two colours, and a
+  talisman with blocks only its wearer sees. You finish it alone, as both Cubbys by turns,
+  and then it can be sent.
 - **Something with long legs waits at the end of the rope.** Its beak gets stuck when it
   stabs at you. Get on either side of it, pull the rope tight across its legs, and over
   it goes.

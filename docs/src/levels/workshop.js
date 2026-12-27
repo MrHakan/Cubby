@@ -6,8 +6,9 @@
  * level: nobody can be sent something impossible.
  */
 import { World, CARRIED } from '../sim/world.js';
+import { Pair } from '../sim/pair.js';
 import { decodeInputs } from '../sim/replay.js';
-import { WORLDS, stand } from './index.js';
+import { ROAD, WORLDS, stand } from './index.js';
 
 export const HIGH = 16;                       // rows
 export const WIDE = [24, 200];                // columns, between the two ends
@@ -23,6 +24,13 @@ const FIXED = {
   p: { dx: 8, beats: 10, creature: 'plodder' }, w: { dx: 10, dy: 1, beats: 12, creature: 'whale' },
   r: { horn: 'right' }, l: { horn: 'left' }, n: { horn: 'up' }, e: { horn: 'ne' }, q: { horn: 'nw' },
 };
+/** What takes two: plates to stay on, in two colours, with what each works, and a talisman with what only its wearer sees. */
+const SHARED = {
+  α: { hold: 'yellow' }, β: { gate: 'yellow' }, γ: { bridge: 'yellow' }, δ: { hold: 'violet' }, ε: { gate: 'violet' }, ζ: { bridge: 'violet' },
+  θ: { talisman: 'sight', eye: 0 }, κ: { bridge: 'sight', eye: 0 }, ω: { smash: true },
+};
+/** Any plate of a colour will do. What the talisman shows stays once its spell is broken; what a plate opens never does. */
+const CHANNELS = { yellow: { need: 1, slot: 7 }, violet: { need: 1, slot: 7 }, sight: { need: 1, slot: 0 } };
 export const STRINGS = ['a', 'b', 'd', 'f'];
 export const SIGNS = ['x', 'y', 'z'];
 
@@ -35,6 +43,7 @@ export const PIECES = [
   ['Notes', [['*', 'Note'], ['+', 'Grace note'], [',', 'Crotchet'], ['B', 'Bell'], ['x', 'Sign']]],
   ['Help', [['S', 'Spring'], ['M', 'Drum'], ['K', 'Piano key'], ['o', 'Spare shell'], ['F', 'Gravity orb'], ['U', 'Wind up'], ['R', 'Wind right'], ['L', 'Wind left']]],
   ['Trouble', [['^', 'Thorns, up'], ['v', 'Thorns, down'], ['<', 'Thorns, left'], ['>', 'Thorns, right'], ['!', 'Thorns that keep time'], ['H', 'Hushling'], ['T', 'Spitter'], ['c', 'Machine, up and down'], ['k', 'Machine, side to side']]],
+  ['For two', [['α', 'Plate to stay on, yellow'], ['β', 'Gate, yellow'], ['γ', 'Bridge, yellow'], ['δ', 'Plate to stay on, violet'], ['ε', 'Gate, violet'], ['ζ', 'Bridge, violet'], ['θ', 'Talisman'], ['κ', 'Block only its wearer sees'], ['ω', 'What breaks the spell']]],
   ['Rides', [['u', 'Lift, up'], ['s', 'Lift, sideways'], ['p', 'Plodder'], ['w', 'Whale'], ['a', 'String'], ['r', 'Horn, right'], ['l', 'Horn, left'], ['n', 'Horn, up'], ['e', 'Horn, up and right'], ['q', 'Horn, up and left']]],
 ];
 const ALLOWED = new Set([' ', ...PIECES.flatMap(([, list]) => list.map(([ch]) => ch)), ...STRINGS, ...SIGNS]);
@@ -59,14 +68,20 @@ export function toText({ rows, a, b }) {
   }).reverse().join('\n');
 }
 
+/** Whether it takes two. */
+export const forTwo = ({ rows }) => rows.some((r) => [...r].some((ch) => SHARED[ch]));
+
 export function toData(draft) {
-  const legend = { ...FIXED };
+  const legend = { ...FIXED }, two = forTwo(draft);
+  if (two) Object.assign(legend, SHARED);
   for (const ch of STRINGS) legend[ch] = { string: true };
   SIGNS.forEach((ch, i) => { legend[ch] = { sign: draft.signs[i] || '…' }; });
   const own = [...toText(draft)].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7);
   return {
     // On a rope other rules hold, so it is another level.
     id: draft.rope ? 'tied' : 'made', ...(draft.rope ? { rope: true } : {}), title: draft.title, world: draft.world, bpm: WORLDS[draft.world].bpm,
+    // One long duet, that is over when the spell is broken and not before.
+    ...(two ? { company: true, channels: CHANNELS, duets: [{ slot: 0, name: 'made', x0: ROAD, x1: 1e9, y: draft.a }] } : {}),
     seed: 200 + (own % 97), nth: -1, last: true, legend, rooms: [`\n${toText(draft)}`], run: draft.proof,
   };
 }
@@ -74,11 +89,16 @@ export function toData(draft) {
 export const build = (draft) => { const data = toData(draft); return [data, stand(data)]; };
 
 /** What still has to be put right before it can be played, in words. */
-export function problem({ rows }) {
+export function problem({ rows, rope }) {
   const all = rows.join(''), count = (ch) => all.split(ch).length - 1;
   if (!count('*')) return 'Every level needs a note to find.';
   if (count('*') > MOST_NOTES) return 'Six notes is the most a level can hold.';
   if (STRINGS.some((ch) => count(ch) % 2)) return 'A string needs two ends.';
+  for (const [plate, ...works] of ['αβγ', 'δεζ']) if (!count(plate) && works.some(count)) return 'A gate or a bridge needs a plate of its colour.';
+  if (count('θ') > 1 || count('ω') > 1) return 'One talisman is the most a level can hold.';
+  if (count('θ') !== count('ω')) return 'A talisman needs something that breaks its spell.';
+  if (count('κ') && !count('θ')) return 'Somebody has to see the hidden blocks. Put a talisman in.';
+  if (rope && forTwo({ rows })) return 'A rope and pieces for two don’t go together. Take one of them out.';
   if (count('H') + count('T') > 40 || [...'uscpwk'].reduce((n, ch) => n + count(ch), 0) > 240) return 'That is more than the stage can hold. Take a few creatures or machines out.';
   return null;
 }
@@ -86,15 +106,17 @@ export function problem({ rows }) {
 /** Does this run finish this level? */
 export function proven(level, run) {
   if (!run?.keys) return null;
-  const w = new World(level);
+  const pair = level.data.company ? new Pair(level) : null, w = pair ? pair.me : new World(level);
   w.silent = true;
   const { from } = run;
   // It has to begin where everybody begins.
   if (Math.abs(from.x - level.startX) > 0.5 || Math.abs(from.y - level.spawn.y) > 4) return null;
   w.arrive(from);
+  pair?.begin();
   for (const mask of decodeInputs(run.keys)) {
-    w.step(mask);
-    if (w.s.won) return w.time;
+    if (pair) pair.step(mask); else w.step(mask);
+    const lead = pair ? pair.me : w;
+    if (lead.s.won) return lead.time;
   }
   return null;
 }

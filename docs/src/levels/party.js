@@ -68,7 +68,8 @@ function arrange(level, n) {
     return { data: { ...data, rooms: [data.rooms[0], room], legend: { ...data.legend, ...legend }, channels, boss, party: n }, pieces: level.pieces };
   }
   // One that somebody has made for people on a rope stays just as they made it.
-  if (data.rope) return { data: { ...data, party: n }, pieces: level.pieces };
+  // And so does one that already has pieces for more than one in it.
+  if (data.rope || data.company) return { data: { ...data, party: n }, pieces: level.pieces };
   if (TALL.has(data.id)) {
     const { room, legend, channels, duets } = towerFor(data.rooms[1], n);
     return { data: { ...data, rooms: [data.rooms[0], room], legend: { ...data.legend, ...legend }, channels, duets, party: n }, pieces: level.pieces };

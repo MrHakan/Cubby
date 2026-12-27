@@ -409,9 +409,9 @@ select { border: 0; border-radius: 0.4em; padding: 0.4em 0.6em; background: #fff
 #options .carry { display: flex; flex-wrap: wrap; gap: 0.7em; }
 #options .carry .block { display: flex; align-items: center; gap: 0.5em; margin: 0; }
 #options .carry .glyph { width: 1.2em; height: 1.2em; }
-#post-rope span { display: flex; align-items: center; gap: 0.5em; font-weight: 700; }
-#post-rope .glyph { width: 1.5em; height: 1.5em; flex: none; }
-#post-rope[hidden] { display: none; }
+#post-rope span, #post-two span { display: flex; align-items: center; gap: 0.5em; font-weight: 700; }
+#post-rope .glyph, #post-two .glyph { width: 1.5em; height: 1.5em; flex: none; }
+#post-rope[hidden], #post-two[hidden] { display: none; }
 #carry-marks { display: flex; flex-wrap: wrap; gap: 0.5em 1.4em; font-size: 1.15em; }
 #options h3 { margin: 1em 0 0; }
 #options h3 + label { margin-top: -0.2em; }

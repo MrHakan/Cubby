@@ -110,26 +110,30 @@ check('replays were tried', watched >= 6 && belled >= 3, `only ${watched}, ${bel
 for (const L of LEVELS) check(`${L.id} friend`, friendTime(L.id) < PARS[L.id].par && friendTime(L.id) > PARS[L.id].time, `${friendTime(L.id)}`);
 
 // --- the workshop: anything you can draw can be built, and a link gives back what went in
-let built = 0;
+let built = 0, forTwo = 0;
 for (let seed = 1; seed <= 60; seed++) {
-  const r = rand(seed * 31337), d = fresh(seed % 6), all = PIECES.flatMap(([, list]) => list.map(([ch]) => ch)).filter((ch) => ch !== 'a');
+  // Every third has pieces for two in it, with whatever goes with them, or the board would send all of them back.
+  const two = seed % 3 === 0, greek = (ch) => ch >= 'α' && ch <= 'ω';
+  const r = rand(seed * 31337), d = fresh(seed % 6), all = PIECES.flatMap(([, list]) => list.map(([ch]) => ch)).filter((ch) => ch !== 'a' && !'θω'.includes(ch) && (two || !greek(ch)));
   const grid = d.rows.map((row) => [...row]);
   for (let k = 0; k < 70; k++) {
     const ch = all[Math.floor(r() * all.length)], [w, h] = STAMP[ch] || [1, 1], x = Math.floor(r() * (48 - w)), y = Math.floor(r() * (HIGH - h));
     for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) grid[y + j][x + i] = ch;
   }
   if (seed % 2) { grid[12][5] = STRINGS[0]; grid[8][20] = STRINGS[0]; }
+  if (two) [...'αδθω'].forEach((ch, i) => { grid[13][8 + i * 9] = ch; });
   d.rows = grid.map((g) => g.join(''));
   d.a = 1 + Math.floor(r() * 10); d.b = 1 + Math.floor(r() * 10);
   const p = problem(d);
   if (p) continue;
   const [, level] = build(d);
   built++;
+  if (level.data.company) forTwo++;
   const w = new World(level);
   for (const m of mash(rand(seed), 1200)) w.step(m);
   check(`drawing ${seed}`, Number.isFinite(w.s.x + w.s.y));
 }
-check('drawings were built', built > 20, `only ${built}`);
+check('drawings were built', built > 20 && forTwo > 5, `only ${built}, ${forTwo} for two`);
 
 {
   const d = { ...fresh(3), title: 'Tuğla <i>şarkısı</i>', signs: ['Merhaba', '', ''] };

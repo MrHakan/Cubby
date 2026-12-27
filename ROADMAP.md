@@ -209,6 +209,17 @@ level along in the link. It still has to have been finished by its maker, alone.
 company a duet is added at the end, as in the campaign, unless the maker ties everybody
 together: then the level stays exactly as it was drawn, and the rope is the company.
 
+### Levels that take two
+
+- **Every level that can be sent has been finished**, and one that takes two is no
+  exception. But two people's runs, each with the other a little behind, can't be played
+  back so that they come out the same everywhere.
+- **So its maker is both of them, by turns.** One key makes you the other one. That is one
+  player's buttons and one recording, and any game can check it. It is also how our own
+  rooms for company are proven: what can be done one at a time, two can do together.
+- Any plate of a colour opens everything of that colour, for as long as somebody is on it.
+  One on either side of a gate is all a relay needs.
+
 ### On a phone
 
 None of us has measured it on many phones, so this goes by what can be known without one.

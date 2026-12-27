@@ -12,7 +12,7 @@ import { THEMES } from '../render/themes.js';
 import { END, HIGH, PIECES, SIGNS, STAMP, STRINGS, WIDE } from '../levels/workshop.js';
 
 const DEEP = 80;                      // how far back undo goes
-const PAINTS = new Set(['#', '%', '=', '_', '"', 'X', 'O', '1', '2', 'D', '^', 'v', '<', '>', '!', 'K', 'U', 'R', 'L', ' ']);
+const PAINTS = new Set(['#', '%', '=', '_', '"', 'X', 'O', '1', '2', 'D', '^', 'v', '<', '>', '!', 'K', 'U', 'R', 'L', 'β', 'γ', 'ε', 'ζ', 'κ', ' ']);
 
 export class Editor {
   constructor({ canvas, tools, say, change }) {
