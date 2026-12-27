@@ -23,6 +23,7 @@ import { file as asFile, merge, readFile, readLink, wrap } from './core/carry.js
 import { packDare, unpackDare } from './levels/dare.js';
 import { SKIES } from './ui/draw.js';
 import { Workshop } from './ui/workshop.js';
+import { Gallery } from './ui/gallery.js';
 import { PortalDesk } from './ui/portal.js';
 import { BandRoom, Camera, fillScrapbook, stickerCount } from './ui/extras.js';
 
@@ -46,18 +47,19 @@ const camera = new Camera({ game, stage, canvas: renderer.canvas, title: () => g
 const relay = new URLSearchParams(location.search).get('relay');
 const portals = new PortalDesk({ game, save, stage, audio, toast: (s) => toast(s), enter: (open) => enter(open), relays: relay ? [relay] : undefined });
 const workshop = new Workshop({ save, show, ui: (k) => audio.ui(k), play: (data, level) => enter(() => game.open(data, level, 'made')) });
+const gallery = new Gallery({ save, toast: (s, ms) => toast(s, ms), ui: (k) => audio.ui(k), open: (level, friend) => { if (friend) callInto(level); else enter(() => portals.know(level).go(0)); }, draft: () => workshop.draft });
 
 // ------------------------------------------------------------------ screens
 
-const SCREENS = ['title', 'levels', 'rope', 'pause', 'report', 'invite', 'carry', 'dare', 'clip', 'end', 'done', 'post', 'extras', 'outfits', 'scrapbook', 'band', 'workshop', 'editor', 'photo', 'settings'];
+const SCREENS = ['title', 'levels', 'rope', 'pause', 'report', 'invite', 'carry', 'dare', 'clip', 'end', 'done', 'post', 'extras', 'outfits', 'scrapbook', 'band', 'workshop', 'gallery', 'submit', 'editor', 'photo', 'settings'];
 /** What each screen needs doing as it opens, and as it closes. */
 const OPEN = {
   title: fillTitle, levels: fillLevels, rope: fillRope, outfits: fillOutfits, settings() { disarm(); fillSettings(); pocket(); }, pause: fillPause, carry: fillCarry, report: fillReport,
   extras() { $('#sticker-count').textContent = stickerCount(save); }, scrapbook() { fillScrapbook(save); },
-  band() { band.enter(); }, photo() { camera.enter(); }, workshop() { workshop.shelf(); },
+  band() { band.enter(); }, photo() { camera.enter(); }, workshop() { workshop.shelf(); }, gallery() { gallery.enter(); }, submit() { gallery.offer(); },
   clip() { const v = $('#clip-video'); v.src = clip.url; v.currentTime = 0; v.play().catch(() => {}); }, end() { $('#end-dare').hidden = !boast(); },
 };
-const CLOSE = { clip() { $('#clip-video').pause(); }, band() { band.leave(); }, photo() { camera.leave(); } };
+const CLOSE = { clip() { $('#clip-video').pause(); }, band() { band.leave(); }, photo() { camera.leave(); }, gallery() { gallery.leave(); } };
 let screen = null;
 const trail = [];              // where Back goes
 
@@ -454,7 +456,7 @@ game.on.party = (g, n) => {
 /** The time we took together. It can come a moment after the board it belongs on. */
 let news = null, line = null;
 const TEAMS = [2, 3, 4];
-game.on.team = (r) => { news = r; if (line?.id === r.id) teamLine(line.el); };
+game.on.team = (r) => { gallery.together(r, game.world.level); news = r; if (line?.id === r.id) teamLine(line.el); };
 const teamText = (r) => t(['Time for two: {time}', 'Time for three: {time}', 'Time for four: {time}'][r.n - 2], { time: clock(r.time) }) + (r.was === null || !r.best ? '' : `, ${t('{n} s faster than your best', { n: (r.was - r.time).toFixed(2) })}`);
 function teamLine(p) {
   p.className = 'bit'; p.innerHTML = cubs(news.n);
@@ -546,6 +548,7 @@ let done = null;                 // the last level finished outside the campaign
 game.on.end = (g, r) => {
   fillSlots();
   if (r.kind === 'made') workshop.finished(r);
+  gallery.finished(r, game.world.level);
   book.finished(r, { helped: r.helped, streak: r.kind === 'daily' ? save.streak(r.meta.day) : 0 });
   if (r.kind !== 'song') done = r;
   setTimeout(() => {
@@ -625,6 +628,7 @@ function fillDone() {
   $('#done-workshop').hidden = r.kind !== 'made' && !r.meta.mine;
   $('#done-rope').hidden = r.kind !== 'rope';
   $('#done-follow').hidden = !portals.gone;
+  $('#done-gallery').hidden = !r.meta.hung;
 }
 
 /** Words first, so that it reads as well as it looks. */
@@ -930,6 +934,13 @@ const ACTIONS = {
     show('workshop');
     trail.splice(0, trail.length, 'title');
   },
+  gallery() {
+    const go = () => { if (game.mode !== 'title') game.title(save.cleared > 0); show('gallery'); };
+    if (game.mode === 'title') go(); else wipe(() => { go(); trail.splice(0, trail.length, 'title'); });
+  },
+  hang() { show('submit'); },
+  submit() { gallery.submit(); },
+  submitcopy() { gallery.copyLink(); },
   undo() { workshop.board.undo(); },
   redo() { workshop.board.redo(); },
   longer() { workshop.board.stretch(8); },
@@ -1154,7 +1165,7 @@ follow();
 if (!new URLSearchParams(location.search).has('manual')) game.start();
 
 // For the tests, and for anyone curious.
-window.cubby = { clips, game, stage, renderer, input, audio, save, show, LEVELS, workshop, band, camera, book, portals };
+window.cubby = { gallery, clips, game, stage, renderer, input, audio, save, show, LEVELS, workshop, band, camera, book, portals };
 
 // Keep a copy for when there is no connection.
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

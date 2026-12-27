@@ -670,6 +670,8 @@ export class Game {
   step() {
     if (this.mode === 'replay') { this._replay(); return; }
     let w = this.world;
+    // Nobody is shown round behind a menu: he would walk on into the first level, and take whoever is reading along.
+    if (this.mode === 'title' && this.input.enabled === false) { this.prev.x = w.s.x; this.prev.y = w.s.y; return; }
     let mask = 0;
     // After the last level Cubby walks on by himself, to where everyone is waiting.
     if (this.mode === 'won') mask = w.s.x < w.w + 9 ? 2 : 0;

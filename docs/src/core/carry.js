@@ -31,7 +31,7 @@ export function bundle(data, { ghosts = true, made = true } = {}) {
   return {
     cubby: 1,
     l: Object.fromEntries(entries(data.levels).map(([id, v]) => [id, { t: v.time, b: (v.grace ? 1 : 0) | (v.clean ? 2 : 0) | (v.friend ? 4 : 0), ...run(v.run) }])),
-    t: data.teams, o: data.ropes, k: data.knots, u: data.runs, s: data.stickers, y: data.tally, c: data.coat,
+    t: data.teams, o: data.ropes, k: data.knots, ...(Object.keys(data.posts || {}).length ? { p: data.posts } : {}), u: data.runs, s: data.stickers, y: data.tally, c: data.coat,
     d: Object.fromEntries(entries(data.daily.log).map(([day, v]) => [day, [v.first, v.tries, v.best, v.grace ? 1 : 0]])),
     ...(ghosts && data.daily.run ? { e: { n: data.daily.run.day, ...run(data.daily.run) } } : {}),
     g: Object.fromEntries(entries(data.settings).filter(([k]) => HABITS[k])),
@@ -62,7 +62,7 @@ export function readFile(text) {
 /** What somebody handed us, with whatever makes no sense left out. */
 export function read(d) {
   if (!d || typeof d !== 'object' || d.cubby !== 1) throw new Error('no save in it');
-  const out = { levels: {}, teams: {}, ropes: {}, knots: {}, runs: {}, stickers: {}, tally: {}, daily: { log: {}, run: null }, settings: {}, made: [], coat: typeof d.c === 'string' ? d.c.slice(0, 20) : null };
+  const out = { levels: {}, teams: {}, ropes: {}, knots: {}, posts: {}, runs: {}, stickers: {}, tally: {}, daily: { log: {}, run: null }, settings: {}, made: [], coat: typeof d.c === 'string' ? d.c.slice(0, 20) : null };
   const run = (v) => { try { return v.k === undefined ? null : readRun(v); } catch { return null; } };
   const team = (v) => Object.fromEntries(TEAMS.flatMap((n) => (time(v?.[n]) === null ? [] : [[n, time(v[n])]])));
   const at = new Map(LEVELS.map((L) => [L.id, L.index]));
@@ -74,6 +74,7 @@ export function read(d) {
     out.levels[id] = { time: best, grace: !!(b & 1), clean: !!(b & 2), run: real == null ? null : r, ...(b & 4 ? { friend: true } : {}) };
   }
   for (const [id, v] of entries(d.t).slice(0, 4000)) if ((at.has(id) || /^d\d{1,5}$/.test(id)) && Object.keys(team(v)).length) out.teams[id] = team(v);
+  for (const [id, v] of entries(d.p).slice(0, 4000)) if (/^[0-9a-f]{16}$/.test(id) && time(v) !== null) out.posts[id] = time(v);
   for (const L of ROPES) { const v = d.o?.[L.id]; if (v && count(v.times)) out.ropes[L.id] = { times: v.times, ...team(v) }; }
   for (const [id, v] of entries(d.k).slice(0, 4000)) if (/^k\d{1,5}$/.test(id) && v && count(v.times)) out.knots[id] = { times: v.times, ...team(v) };
   for (const [id, v] of entries(d.u)) if (/^[a-z0-9]{1,8}$/.test(id) && !(id in {}) && time(v?.time) !== null && Array.isArray(v.splits) && v.splits.length <= LEVELS.length && v.splits.every((k, i) => Number.isFinite(k) && k > (v.splits[i - 1] || 0))) out.runs[id] = { time: v.time, splits: v.splits.slice() };
@@ -108,6 +109,8 @@ export function merge(mine, theirs, coats = []) {
   for (const [id, v] of Object.entries(theirs.teams)) teams(data.teams, id, v);
   for (const [id, v] of Object.entries(theirs.ropes)) { if (!data.ropes[id]) news.levels++; const now = teams(data.ropes, id, v); now.times = Math.max(now.times || 0, v.times); }
   for (const [id, v] of Object.entries(theirs.knots)) { const now = teams(data.knots, id, v); now.times = Math.max(now.times || 0, v.times); }
+  data.posts ||= {};
+  for (const [id, v] of Object.entries(theirs.posts || {})) { if (v < data.posts[id]) news.faster++; data.posts[id] = quicker(data.posts[id], v); }
   for (const [id, v] of Object.entries(theirs.runs)) if (!data.runs[id] || v.time < data.runs[id].time) data.runs[id] = v;
   for (const [day, v] of Object.entries(theirs.daily.log)) {
     const was = data.daily.log[day];
