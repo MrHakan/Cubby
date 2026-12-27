@@ -1,0 +1,26 @@
+name: "Bölüm / A level"
+description: "Bir bölümde ters giden bir şey var. Something is wrong in a level."
+labels: ["bug", "from the game", "levels"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: "Ne oldu? / What happened?"
+      description: "Ne yapıyordun, ne oldu, ne olmasını bekliyordun? What were you doing, what happened, and what should have happened?"
+    validations:
+      required: true
+  - type: textarea
+    id: picture
+    attributes:
+      label: "Ekran görüntüsü / Picture"
+      description: "Oyundan geldiysen resim panoda: buraya yapıştır (Ctrl+V), ya da indirdiğin resmi sürükle. If you came from the game it is on your clipboard: paste it here, or drop in the one you saved."
+    validations:
+      required: false
+  - type: textarea
+    id: facts
+    attributes:
+      label: "Oyundan / From the game"
+      description: "Oyun doldurur. Elle açtıysan boş bırakabilirsin. The game fills this in. Leave it empty if you came here by yourself."
+      render: text
+    validations:
+      required: false

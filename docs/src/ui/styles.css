@@ -223,6 +223,17 @@ kbd {
 #clip { top: calc(max(1em, env(safe-area-inset-top)) + 2.8em); }
 #clip.hot { background: var(--note); }
 #clip.hot .glyph { fill: var(--ink); }
+#ask { position: fixed; left: 50%; bottom: max(1.6em, env(safe-area-inset-bottom)); translate: -50% 0; z-index: 4; width: max-content; max-width: min(24em, 92vw); display: grid; gap: 0.7em; justify-items: center; padding: 0.9em 1.3em 1em; border-radius: 0.9em; background: var(--face); color: var(--ink); text-align: center; font-weight: 700; box-shadow: 0 0.3em 0 var(--lip), 0 0.8em 1.6em rgb(26 20 48 / 0.35); animation: toast 260ms cubic-bezier(.2, 1.4, .4, 1); }
+#ask[hidden] { display: none; }
+/* Whatever else has just been said goes under it. */
+@media (min-height: 481px) { #toast:not([hidden]) ~ #ask { margin-bottom: 4.6em; } }
+#ask div { display: flex; gap: 0.8em; }
+#ask .key { background: #ece7f5; }
+#ask .key.go { background: var(--note); }
+#ask .key svg:not(.glyph) { width: 1.9em; height: 1.9em; }
+body.touch #ask { bottom: calc(max(1em, env(safe-area-inset-bottom)) + clamp(62px, 17vmin, 92px) + 1em); }
+#report-picture { width: auto; height: auto; justify-self: start; align-self: flex-start; object-fit: contain; max-width: min(22em, 100%); max-height: 30vh; border-radius: 0.6em; border: 0.25em solid #fff; }
+#report-facts { max-width: min(34em, 100%); max-height: 7.5em; overflow: auto; padding: 0.7em 0.9em; border-radius: 0.5em; background: rgb(0 0 0 / 0.28); font: 500 0.78em/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 #clipcard { position: fixed; left: max(1.1em, env(safe-area-inset-left)); bottom: max(1.2em, env(safe-area-inset-bottom)); z-index: 3; padding: 0; border: 0.28em solid #fff; border-radius: 0.8em; background: var(--ink); box-shadow: 0 0.3em 0 var(--lip), 0 0.8em 1.6em rgb(26 20 48 / 0.4); cursor: pointer; overflow: hidden; animation: toast 260ms cubic-bezier(.2, 1.4, .4, 1); }
 #clipcard video { display: block; max-width: 11em; max-height: 9em; }
 #clipcard kbd { position: absolute; right: 0.3em; bottom: 0.4em; }

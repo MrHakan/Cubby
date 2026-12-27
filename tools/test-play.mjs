@@ -257,5 +257,33 @@ check('drawings were built', built > 20, `only ${built}`);
   }
 }
 
+// --- saying what is wrong
+{
+  const { FORMS, HOUSE, address, facts, formFor, listen, mishaps, pace, titleFor } = await import('../docs/src/ui/report.js');
+  const { readFileSync, readdirSync } = await import('node:fs'), at = new URL('../.github/ISSUE_TEMPLATE/', import.meta.url);
+  const { ROPES } = await import('../docs/src/levels/ropes.js');
+  const there = readdirSync(at).filter((f) => f !== 'config.yml').map((f) => f.replace('.yml', '')).sort();
+  check('every form has a page on GitHub, and every page a form', there.join() === [...FORMS].sort().join(), there.join());
+  for (const f of FORMS) { const y = readFileSync(new URL(`${f}.yml`, at), 'utf8'); check(`the ${f} form has labels, and somewhere for the facts`, /^labels: \["(bug|enhancement)", "from the game"/m.test(y) && /id: facts/.test(y) && /id: what/.test(y) && /id: picture/.test(y)); }
+  const g = game(), about = (more = {}) => facts({ game: g, renderer: { scale: 0.85, quality: 1 }, device: 'touch', lang: 'tr', version: 'abc', browser: 'Some browser', screen: '390x760 at 3', ...more });
+  g.load(3); g.frames.push(...Array(95).fill(1 / 60), ...Array(5).fill(0.05));
+  check('a level', formFor(g) === 'level' && /^1-4 "/m.test(about()) && /at \d/.test(about()) && /60 frames a second/.test(about()) && titleFor(g) === '1-4: ', about());
+  check('an idea is an idea wherever it is had', formFor(g, true) === 'idea');
+  g.load(5); check('a boss', formFor(g) === 'boss' && /boss hare/.test(about()), about());
+  g.loadRope(3); check('a rope', formFor(g) === 'rope' && /Rope 4 "The Crane"/.test(about()) && titleFor(g) === 'Rope 4: ');
+  g.loadRope(ROPES.length - 1); check('and the boss at the end of it', formFor(g) === 'boss');
+  check('how the frames went', pace([0.016, 0.016, 0.016, 0.05]).fps === 63 && pace([]) === null);
+  // Nothing about who anybody is.
+  const id = 'f'.repeat(64), room = '0123456789abcdef';
+  g.load(0); g.net = { room, friends: new Map([[id, { id, line: 80 }]]), beside: () => true, office: { me: 'e'.repeat(64), line: { ms: 50 } }, here: () => [], leave() {} };
+  check('it says how the lines are, and not whose', /with 1: our line 50 ms, theirs 80 ms/.test(about()) && !about().includes(room) && !/[ef]{8}/.test(about()), about());
+  const url = new URL(address('rope', 'İp 4: ', about()));
+  check('the address is one GitHub knows', url.href.startsWith(`${HOUSE}/issues/new?`) && url.searchParams.get('template') === 'rope.yml' && url.searchParams.get('facts') === about() && url.searchParams.get('title') === 'İp 4: ' && !url.searchParams.has('labels'));
+  check('and never too long for it', address('level', 'x', Array(400).fill('Çok uzun bir satır, ğüşiöç').join('\n')).length <= 5600);
+  const heard = {}; listen({ addEventListener: (k, f) => { heard[k] = f; } });
+  for (let i = 0; i < 9; i++) heard.error({ message: `bad ${i >> 1}` }); heard.unhandledrejection({ reason: new Error('worse') });
+  check('what went wrong unseen is kept, the last few', mishaps.length === 5 && mishaps.at(-1).text === 'worse' && mishaps.at(-1).at.length < 81 && /error x2: bad 3/.test(about()), about());
+}
+
 console.log(failed ? `${failed} failures` : `all good: ${rescues} rescues, ${watched} replays of every try, ${built} drawings built, links hold`);
 process.exit(failed ? 1 : 0);

@@ -16,6 +16,8 @@ import { Scrapbook } from './core/stickers.js';
 import { $, el, hand, home, ICON } from './ui/dom.js';
 import { bars, cubs, glyph, outline, sign } from './ui/icons.js';
 import { Clips, handFile } from './core/clip.js';
+import { HOUSE, address, facts, formFor, listen, titleFor } from './ui/report.js';
+import { icon as cartoon } from './render/emotes.js';
 import { file as asFile, merge, readFile, readLink, wrap } from './core/carry.js';
 import { packDare, unpackDare } from './levels/dare.js';
 import { SKIES } from './ui/draw.js';
@@ -46,10 +48,10 @@ const workshop = new Workshop({ save, show, ui: (k) => audio.ui(k), play: (data,
 
 // ------------------------------------------------------------------ screens
 
-const SCREENS = ['title', 'levels', 'rope', 'pause', 'invite', 'carry', 'dare', 'clip', 'end', 'done', 'post', 'extras', 'outfits', 'scrapbook', 'band', 'workshop', 'editor', 'photo', 'settings'];
+const SCREENS = ['title', 'levels', 'rope', 'pause', 'report', 'invite', 'carry', 'dare', 'clip', 'end', 'done', 'post', 'extras', 'outfits', 'scrapbook', 'band', 'workshop', 'editor', 'photo', 'settings'];
 /** What each screen needs doing as it opens, and as it closes. */
 const OPEN = {
-  title: fillTitle, levels: fillLevels, rope: fillRope, outfits: fillOutfits, settings() { disarm(); fillSettings(); pocket(); }, pause: fillPause, carry: fillCarry,
+  title: fillTitle, levels: fillLevels, rope: fillRope, outfits: fillOutfits, settings() { disarm(); fillSettings(); pocket(); }, pause: fillPause, carry: fillCarry, report: fillReport,
   extras() { $('#sticker-count').textContent = stickerCount(save); }, scrapbook() { fillScrapbook(save); },
   band() { band.enter(); }, photo() { camera.enter(); }, workshop() { workshop.shelf(); },
   clip() { const v = $('#clip-video'); v.src = clip.url; v.currentTime = 0; v.play().catch(() => {}); }, end() { $('#end-dare').hidden = !boast(); },
@@ -479,6 +481,8 @@ game.on.frame = () => {
   clips.frame(dt, screen === null && ['play', 'won', 'replay'].includes(game.mode));
   if ($('#clip').hidden === clips.can) $('#clip').hidden = !clips.can;
   offerDare();
+  // Nobody has to answer. It goes when the next level begins.
+  if (!$('#ask').hidden && (screen !== null || game.mode !== 'play' || game.world.s.started)) noMore();
   if (screen === 'pause' && game.resting && at - linesAt > 1000) fillLines();
   if (game.jam) { band.frame(); return; }
   if (screen === 'title') {
@@ -505,6 +509,7 @@ game.on.through = (g, r) => {
   if (r.dare) toast(won ? t('You beat them by {n} s. Your turn to dare them', { n: (r.dare.time - r.time).toFixed(2) }) : t(r.assisted ? 'Helping hands don’t count in a race' : 'So close: they are {n} s ahead', { n: (r.time - r.dare.time).toFixed(2) }), 5200);
   // How it went, hung over the road to be read on the way past.
   stage.post(12.5, game.world.level.entry.y + 4.5, results(r));
+  wonderHow(r);
 };
 
 /** Ahead or behind, at every road. */
@@ -625,6 +630,72 @@ function fillEnd() {
   const left = LEVELS.length - save.graces;
   $('#end-more').textContent = left > 0 ? t(left === 1 ? '{n} grace note is still out there.' : '{n} grace notes are still out there.', { n: left }) : t('You found every grace note, too.');
 }
+
+// ------------------------------------------------------- saying what is wrong
+
+listen();
+let paper = null, version = '';
+/** A picture of the game as it stands, and what is going on in it. */
+async function report(idea = false) {
+  // Drawn and read back in one go: the browser clears the canvas in between frames.
+  game.advance(0);
+  const shot = new Promise((ok) => renderer.canvas.toBlob(ok, 'image/png'));
+  const text = () => facts({ game, renderer, version, device: input.device, lang: language(), browser: navigator.userAgent, screen: `${innerWidth}x${innerHeight} at ${devicePixelRatio || 1}` });
+  if (paper) URL.revokeObjectURL(paper.src);
+  paper = { idea, form: formFor(game, idea), title: titleFor(game, idea), text: text(), blob: null, src: '' };
+  const mine = paper;
+  show('report');
+  mine.blob = await shot;
+  if (!version) version = await fetch('sw.js').then((r) => r.text()).then((t) => /cubby-(\w+)/.exec(t)?.[1] || '', () => '');
+  mine.text = mine.text.replace(/^Cubby \S+?,/, `Cubby ${version || '?'},`);
+  if (mine.blob) mine.src = URL.createObjectURL(mine.blob);
+  if (screen === 'report') fillReport();
+}
+function fillReport() {
+  if (!paper) return;
+  $('#report-name').textContent = t(paper.idea ? 'What would you change?' : 'Something wrong?');
+  $('#report-facts').textContent = paper.text;
+  $('#report-picture').hidden = !paper.src;
+  if (paper.src) $('#report-picture').src = paper.src;
+}
+const picture = () => new File([paper.blob], `cubby-${paper.form}-${Date.now().toString(36)}.png`, { type: 'image/png' });
+/** @returns {Promise<boolean>} whether the picture is on the clipboard now */
+const copyPicture = async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': paper.blob })]); return true; } catch { return false; } };
+const leaveFor = (url) => el('a', { href: url, target: '_blank', rel: 'noopener' }).click();
+async function issue() {
+  if (!paper) return;
+  // The clipboard first: once the other page is open, this one may not touch it.
+  const got = paper.blob && await Promise.race([copyPicture(), new Promise((ok) => setTimeout(ok, 700, false))]);
+  toast(t(got ? 'Picture copied. Paste it into the form' : 'Save the picture and drop it into the form'), 6000);
+  leaveFor(address(paper.form, paper.title, paper.text));
+}
+
+/** How is it going? Asked on the road, once somebody has seen enough of it to say, and not again and again. */
+let asking = 0;
+function wonderHow(r) {
+  const { tally } = save.data;
+  if (r.kind !== 'song' || save.cleared < 4 || tally['asked-done'] || (tally.asked || 0) >= 3 || asking++ % 3) return;
+  setTimeout(() => {
+    if (screen !== null || game.mode !== 'play' || game.world.s.started) { asking--; return; }
+    save.tally('asked'); save.flush();
+    ask(t('How do you like it so far?'), [['love', t('I love it'), liked], ['yes', t('It’s good'), liked], ['cry', t('Not really'), disliked]]);
+  }, 2600);
+}
+function ask(text, answers) {
+  const box = $('#ask');
+  box.replaceChildren(el('p', { textContent: text }), el('div', {}, ...answers.map(([pic, said, then]) => {
+    const b = el('button', { className: 'key small', innerHTML: pic === 'star' || pic === 'report' || pic === 'close' ? glyph(pic) : cartoon(pic) });
+    b.setAttribute('aria-label', said); b.title = said;
+    if (pic === 'star' || pic === 'report') b.classList.add('go');
+    b.onclick = () => { audio.ui('go'); b.blur(); then(); };
+    return b;
+  })));
+  box.hidden = false;
+}
+const noMore = () => { $('#ask').hidden = true; };
+const answered = () => { save.data.tally['asked-done'] = 1; save.flush(); };
+function liked() { answered(); ask(t('That is good to hear! A star on GitHub helps others find it'), [['star', t('Give it a star'), () => { noMore(); leaveFor(HOUSE); toast(t('Thank you!')); }], ['close', t('Not now'), noMore]]); }
+function disliked() { answered(); ask(t('Thanks for saying so. What would you change?'), [['report', t('Tell us'), () => { noMore(); if (game.pause()) report(true); }], ['close', t('Not now'), noMore]]); }
 
 // ------------------------------------------------------- taking it all along
 
@@ -790,6 +861,18 @@ const ACTIONS = {
   emotes() { portals.tray(); },
   part() { portals.part(); show(null); game.resume(); },
   photo() { show('photo'); },
+  report() { report(); },
+  issue,
+  async copypicture() { const got = paper?.blob && await copyPicture(); toast(t(got ? 'Picture copied' : 'This browser won’t let me copy it.')); },
+  async savepicture() { if (paper?.blob) { await handFile(picture(), { save: true }); toast(t('Saved to your device')); } },
+  async sendreport() {
+    if (!paper) return;
+    const f = paper.blob && picture();
+    // A phone hands over both. Elsewhere the words are copied, for wherever they are to go.
+    if (f && matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [f] })) { await handFile(f, { text: paper.text }); return; }
+    const got = await hand(paper.text) === 'copied';
+    toast(t(got ? 'Copied. Paste it anywhere.' : 'This browser won’t let me copy it.'));
+  },
   async snap() { if (await camera.snap()) { book.give('photo'); toast(t('Picture saved')); } },
   watch,
   share,

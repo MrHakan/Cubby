@@ -69,6 +69,7 @@ export class Game {
     this.first = null;              // where the road out of the title goes
     this._last = 0;
     this._slow = 0; this._fast = 0;
+    this.frames = [];               // how long each of the last few hundred took, for whoever reports a problem
     this._frame = this._frame.bind(this);
   }
 
@@ -848,6 +849,7 @@ export class Game {
   /** Trade resolution for smoothness when a device can't keep up. */
   _adapt(raw) {
     if (document.hidden || raw > 0.4 || raw <= 0) return;
+    if (this.mode === 'play') { this.frames.push(raw); if (this.frames.length > 600) this.frames.splice(0, 200); }
     if (raw > 1 / 45) { this._slow += raw; this._fast = 0; } else { this._slow = Math.max(0, this._slow - raw * 2); this._fast += raw; }
     const r = this.renderer;
     if (this._slow > 0.9 && r.scale > 0.5) {
