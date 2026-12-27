@@ -51,7 +51,7 @@
   <nav class="cubes title">
     <button class="key go" data-do="play" data-icon="play" id="play" aria-label="Play"><small id="play-note"></small></button>
     <button class="key wide" data-do="today" data-icon="today" data-door="today" id="today" aria-label="Today's song"><small id="daily-note"></small></button>
-    <button class="key long" data-do="rope" data-icon="rope" data-door="rope" aria-label="Tied together"></button>
+    <button class="key long" data-do="rope" data-icon="rope" data-door="rope" aria-label="Tied together"><small id="knot-note"></small></button>
     <button class="key" data-do="levels" data-icon="levels" data-door="levels" aria-label="Levels"></button>
     <button class="key" data-do="workshop" data-icon="workshop" data-door="workshop" aria-label="Workshop"></button>
     <button class="key" data-do="extras" data-icon="extras" data-door="extras" aria-label="Extras"></button>
@@ -77,7 +77,10 @@
         <nav class="cubes low"><button class="key go" id="rope-go" data-do="tieup"></button></nav>
         <p class="cap" aria-hidden="true"></p>
       </div>
-      <div class="tiles" id="rope-tiles"></div>
+      <div id="rope-all">
+        <button id="rope-today"></button>
+        <div class="tiles" id="rope-tiles"></div>
+      </div>
     </div>
   </div>
 </section>
@@ -137,11 +140,13 @@
   <p id="done-line"></p>
   <nav class="cubes">
     <button class="key go" data-do="share" data-icon="share" aria-label="Share" id="done-share"></button>
+    <button class="key call" data-do="follow" data-icon="portal" aria-label="Go to your friend, in another level" id="done-follow" hidden></button>
     <button class="key" data-do="again" data-icon="again" aria-label="Play it again"></button>
     <button class="key" data-do="watch" data-icon="watch" aria-label="Watch every try" id="done-watch"></button>
     <button class="key" data-do="rope" data-icon="rope" aria-label="Tied together" id="done-rope"></button>
     <button class="key" data-do="keep" data-icon="keep" aria-label="Keep a copy to change" id="done-keep"></button>
     <button class="key" data-do="workshop" data-icon="workshop" aria-label="Back to the workshop" id="done-workshop"></button>
+    <button class="key" data-do="gallery" data-icon="gallery" aria-label="Gallery" id="done-gallery"></button>
     <button class="key" data-do="title" data-icon="home" aria-label="Quit to title"></button>
   </nav>
   <p class="cap" aria-hidden="true"></p>
@@ -210,6 +215,26 @@
     <button class="key go" data-do="scrapbook" data-icon="scrapbook" aria-label="Scrapbook"><small id="sticker-count"></small></button>
     <button class="key" data-do="outfits" data-icon="outfits" aria-label="Outfits"></button>
     <button class="key" data-do="band" data-icon="band" aria-label="Band room"></button>
+    <button class="key" data-do="gallery" data-icon="gallery" aria-label="Gallery"></button>
+    <button class="key" data-do="back" data-icon="back" aria-label="Back"></button>
+  </nav>
+  <p class="cap" aria-hidden="true"></p>
+</section>
+
+<section id="s-gallery" class="screen sheet" hidden>
+  <header><button class="key small" data-do="back" data-icon="back" aria-label="Back"></button><h2>Gallery</h2><button class="key small aside" data-do="workshop" data-icon="workshop" aria-label="Workshop"></button></header>
+  <p id="hung-say" class="lede" role="status" hidden></p>
+  <div id="hung"></div>
+</section>
+
+<section id="s-submit" class="screen side" hidden>
+  <h2>Into the gallery?</h2>
+  <canvas id="submit-picture" width="480" height="240" aria-hidden="true"></canvas>
+  <p>It opens a form on GitHub. You need an account there, and everybody can see what you send. The levels we like go into the gallery, for everybody to play.</p>
+  <p id="submit-note" hidden></p>
+  <nav class="cubes low">
+    <button class="key go" data-do="submit" data-icon="hang" aria-label="Open on GitHub" id="submit-go"></button>
+    <button class="key" data-do="submitcopy" data-icon="copy" aria-label="Copy the link" id="submit-copy"></button>
     <button class="key" data-do="back" data-icon="back" aria-label="Back"></button>
   </nav>
   <p class="cap" aria-hidden="true"></p>
@@ -232,7 +257,7 @@
 </section>
 
 <section id="s-workshop" class="screen sheet" hidden>
-  <header><button class="key small" data-do="back" data-icon="back" aria-label="Back"></button><h2>Workshop</h2></header>
+  <header><button class="key small" data-do="back" data-icon="back" aria-label="Back"></button><h2>Workshop</h2><button class="key small aside" data-do="gallery" data-icon="gallery" aria-label="Gallery"></button></header>
   <p class="lede">Draw a level, finish it yourself, and send it to somebody as a link.</p>
   <div id="made"></div>
 </section>
@@ -252,6 +277,7 @@
     <button class="key small go" data-do="tryout" data-icon="play" aria-label="Play"></button>
     <button class="key small" data-do="together" data-icon="invite" aria-label="Play it with a friend" id="ed-together"></button>
     <button class="key small" data-do="send" data-icon="share" aria-label="Share" id="ed-send"></button>
+    <button class="key small" data-do="hang" data-icon="hang" aria-label="Send to the gallery" id="ed-hang"></button>
   </header>
   <canvas id="grid" tabindex="0" role="application" aria-label="The level. Arrow keys move, Space puts a piece down, Backspace rubs it out."></canvas>
   <p id="ed-say" role="status"></p>

@@ -16,7 +16,9 @@ const FRESH = () => ({
   teams: {},       // level, or d and a day -> { 2, 3, 4: the best time of that many }
   daily: { log: {}, run: null },          // day -> { first, tries, best, grace }, and the best run of the latest
   ropes: {},       // levels for people tied together: id -> { times, 2, 3, 4: the best time of that many }
+  knots: {},       // the rope of the day: k and the day -> { times, 2, 3, 4 }, like those above
   made: [],        // levels from the workshop
+  posts: {},       // levels other people made: its place -> the best time
   stickers: {},    // id -> day it was earned
   tally: {},       // things worth counting across visits
   doors: { all: false, seen: {} },        // what there is besides playing on, and what has been told of it
@@ -33,6 +35,8 @@ export class Save {
         if (!this.data.levels || typeof this.data.levels !== 'object') this.data.levels = {};
         if (!this.data.teams || typeof this.data.teams !== 'object') this.data.teams = {};
         if (!this.data.ropes || typeof this.data.ropes !== 'object') this.data.ropes = {};
+        if (!this.data.knots || typeof this.data.knots !== 'object') this.data.knots = {};
+        if (!this.data.posts || typeof this.data.posts !== 'object') this.data.posts = {};
         // It used to be a tick box.
         const s = this.data.settings;
         if (typeof s.ghost === 'boolean') s.ghost = s.ghost ? 'best' : 'off';
@@ -93,7 +97,7 @@ export class Save {
 
   /** A level on the rope, finished. */
   recordRope(id) {
-    const now = (this.data.ropes[id] ||= {});
+    const now = (this._teams(id)[id] ||= {});
     now.times = (now.times || 0) + 1;
     this.flush();
     return { first: now.times === 1 };
@@ -102,8 +106,11 @@ export class Save {
   /** Open once the one before it is done. */
   ropeOpen(i, ropes) { return i === 0 || !!this.rope(ropes[i].id) || !!this.rope(ropes[i - 1].id); }
 
+  /** The rope of a day, if we have finished it. */
+  knot(day) { return this.data.knots[`k${day}`]?.times ? this.data.knots[`k${day}`] : null; }
+
   /** Where the times of teams are kept: those on a rope have a place of their own. */
-  _teams(id) { return /^r\d/.test(id) ? this.data.ropes : this.data.teams; }
+  _teams(id) { return /^r\d/.test(id) ? this.data.ropes : /^k\d/.test(id) ? this.data.knots : this.data.teams; }
 
   /** The best time of a team of `n`. */
   team(id, n) { return this._teams(id)[id]?.[n] ?? null; }
@@ -113,15 +120,27 @@ export class Save {
     return { was, best };
   }
 
+  /** The best time in a level somebody else made. */
+  post(place) { return this.data.posts[place] ?? null; }
+  recordPost(place, time) {
+    if (this.post(place) !== null && this.post(place) <= time) return;
+    const { posts } = this.data, all = Object.keys(posts);
+    // There is no end to the levels people make. The oldest time makes room.
+    if (all.length >= 500 && !(place in posts)) delete posts[all[0]];
+    posts[place] = Math.round(time * 1000) / 1000;
+    this.flush();
+  }
+
   dailyRun(day) { const r = this.data.daily.run; return r?.day === day ? r : null; }
 
   /** Days in a row, up to today or, if today's is still to come, yesterday. */
-  streak(today) {
-    const { log } = this.data.daily;
-    let d = log[today] ? today : today - 1, n = 0;
-    while (log[d]) { n++; d--; }
+  streak(today, done = (d) => this.data.daily.log[d]) {
+    let d = done(today) ? today : today - 1, n = 0;
+    while (done(d)) { n++; d--; }
     return n;
   }
+  /** And with the rope of the day. */
+  knots(today) { return this.streak(today, (d) => this.knot(d)); }
 
   recordRun(id, time, splits) {
     const was = this.data.runs[id];

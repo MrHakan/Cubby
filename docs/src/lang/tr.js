@@ -617,6 +617,26 @@ export const TR = {
   'It takes two': 'İki kişilik bölüm',
   'It takes two. Finish it as both of them, by turns, and you can share it.': 'İki kişilik bölüm. İki küpü sırayla oynatıp bitir, sonra paylaş.',
 
+  // --- günün ipi
+  'The rope of the day': 'Günün ipi',
+  'There is a new rope tomorrow.': 'Yarın yeni bir ip var.',
+  'Knot': 'Düğüm',
+  'Bowline': 'İzbarço',
+  'Hitch': 'Kazık Bağı',
+  'Tangle': 'Dolaşık',
+  'Loop': 'İlmek',
+  'Braid': 'Örgü',
+  'Lasso': 'Kement',
+  'Bow': 'Fiyonk',
+  'Thread': 'İplik',
+  'Swing': 'Salıncak',
+  'Hammock': 'Hamak',
+  'Pulley': 'Makara',
+  'Ladder': 'Merdiven',
+  'Kite': 'Uçurtma',
+  'Shoelace': 'Bağcık',
+  'Garland': 'Çelenk',
+
   // --- pil
   'Go easy on the battery: less detail, and no clips': 'Pil tasarrufu: daha az ayrıntı, klip yok',
 
@@ -696,6 +716,24 @@ export const TR = {
   'Throw your shell away in mid-air': 'Havadayken kabuğunu fırlat',
   'Small in the air? Come down hard': 'Havada küçükken sertçe çakıl',
   'It is all on the title screen now': 'Artık hepsi ana ekranda',
+
+  // --- galeri
+  'Gallery': 'Galeri',
+  'Send to the gallery': 'Galeriye gönder',
+  'Into the gallery?': 'Galeriye girsin mi?',
+  'It opens a form on GitHub. You need an account there, and everybody can see what you send. The levels we like go into the gallery, for everybody to play.': 'GitHub’da bir form açılır. Orada hesabın olmalı ve gönderdiğini herkes görebilir. Beğendiğimiz bölümler galeriye girer, herkes oynar.',
+  'Copy the link': 'Bağlantıyı kopyala',
+  'This one is too long for the form to fill itself in. The link is copied when you go: paste it there.': 'Bu bölüm uzun, form kendiliğinden dolmaz. Çıkarken bağlantı kopyalanır, forma yapıştır.',
+  'It is too big for the gallery. Make it shorter, or finish it in fewer moves.': 'Galeri için fazla büyük. Bölümü kısalt ya da daha az hareketle bitir.',
+  'Link copied. Paste it into the form': 'Bağlantı kopyalandı. Forma yapıştır',
+  'Link copied': 'Bağlantı kopyalandı',
+  'Copy the link and paste it into the form': 'Bağlantıyı kopyalayıp forma yapıştır',
+  'Nothing hangs here yet. Yours could be the first!': 'Burası henüz boş. İlk bölüm seninki olabilir!',
+  'The gallery is out of reach. Try again when you are online.': 'Galeriye ulaşılamadı. İnternete bağlanınca yeniden dene.',
+  'No connection. This is how it was last time.': 'Bağlantı yok. En son gördüğün hali bu.',
+  'Try again': 'Yeniden dene',
+  'Your best {time}': 'En iyi süren {time}',
+  'This level doesn’t work any more': 'Bu bölüm artık çalışmıyor',
 
   'Connection lost. Trying again': 'Bağlantı koptu, yeniden deneniyor',
 };

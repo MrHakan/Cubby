@@ -202,6 +202,18 @@ those would show strangers your network address.
   side of it from whoever they are tied to: left, right, left, right.
 - It moves in steps and shows where it will stab, long enough beforehand to get away.
 
+### A rope for every day
+
+- **Dealt like the daily song**, by the date alone, from twenty rooms in three packs by
+  how hard they are. A pack goes round before anything in it comes back, so no room turns
+  up two days running.
+- **Every room is proven by itself**, for two, three and four and on slow lines. Each has a
+  bell at the door and flat ground at both ends, so whatever is true of the rooms is true
+  of any row of them. A few whole days are played as well.
+- It leads nowhere. There is another one tomorrow, and that is the point.
+- Whoever still looks at how it went when a friend goes on to another level gets a key to
+  go after them.
+
 ### Made levels, together
 
 A level from the workshop is in nobody else's game, so an invitation to one takes the
@@ -259,3 +271,15 @@ ghosts too while there is room (6000 characters). A file takes everything. Mergi
 ever adds: of two times the quicker one stays, two versions of a level both do, and what
 was there before can be put back. A run that comes along is played through first, so a
 time is what its run says it is.
+
+### The gallery
+
+- **No server, and the last word is the owner's.** An issue is a letterbox that is there
+  already, and a label is a decision that can be taken back.
+- **The label that lets a level in is on no form.** A form labels a stranger's issue by
+  itself, so that one only says what the issue is. And a label alone is not believed:
+  whoever added it has to be allowed to change the game.
+- **What was looked at is what hangs.** The level has to stand in the open, on a line of its
+  own, and be the only one. Editing the issue later, or opening it again, changes nothing.
+- **Playing does not ask GitHub anything.** The levels are in a file beside the game, so
+  nobody new learns a player's address.

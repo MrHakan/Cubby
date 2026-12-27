@@ -15,7 +15,7 @@ export const dayOf = (d = new Date()) => Math.max(1, Date.UTC(d.getFullYear(), d
 export const dateOf = (day) => new Date((day + FIRST - 1) * 864e5);
 
 /** Small, fast and the same everywhere. */
-function dice(seed) {
+export function dice(seed) {
   let a = (seed * 0x9e3779b1) >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -49,7 +49,7 @@ const EXIT = `
 ######
 ######`;
 
-const FIRSTS = ['Marmalade', 'Paper', 'Copper', 'Velvet', 'Sleepy', 'Lemon', 'Borrowed', 'Wooden', 'Tuesday', 'Little', 'Loud', 'Secret', 'Wandering', 'Upstairs', 'Midnight', 'Salted'];
+export const FIRSTS = ['Marmalade', 'Paper', 'Copper', 'Velvet', 'Sleepy', 'Lemon', 'Borrowed', 'Wooden', 'Tuesday', 'Little', 'Loud', 'Secret', 'Wandering', 'Upstairs', 'Midnight', 'Salted'];
 const SECONDS = ['Waltz', 'Parade', 'Lullaby', 'March', 'Polka', 'Serenade', 'Shuffle', 'Anthem', 'Rondo', 'Tango', 'Ballad', 'Round', 'Fanfare', 'Jig', 'Nocturne', 'Hymn'];
 export const NAMES = [FIRSTS, SECONDS];
 

@@ -13,6 +13,7 @@ import { LEVELS, getLevel } from '../levels/index.js';
 import { dayOf, getDaily } from '../levels/daily.js';
 import { locate, partyOf } from '../levels/party.js';
 import { ROPES, ROPE_AT, getRope } from '../levels/ropes.js';
+import { KNOT_AT, getKnot } from '../levels/knot.js';
 import { MADE_AT } from '../levels/workshop.js';
 
 const STALE = 30;                        // minutes after which our own address no longer leads back to a room
@@ -132,11 +133,12 @@ export class PortalDesk {
   /** A level somebody has made, once we have it. */
   know({ meta, level }) { const way = { place: level.place, go: (round) => this.game.open(meta, level, 'post', round) }; this.posts.set(level.place, way); return way; }
   _to(i) {
-    const day = i - 1000;
+    const day = i - (i >= KNOT_AT ? KNOT_AT : 1000);
     if (i < 0) return null;
     if (!this.ways.has(i)) {
       let way = null;
       if (i < LEVELS.length) way = { place: getLevel(i).place, go: (round) => this.game.load(i, 'play', round) };
+      else if (i >= KNOT_AT) { if (i < MADE_AT && day >= 1 && Math.abs(day - dayOf()) <= 1) way = { place: getKnot(day)[1].place, go: (round) => this.game.loadKnot(day, round) }; }
       else if (i >= ROPE_AT) { if (i - ROPE_AT < ROPES.length) way = { place: getRope(i - ROPE_AT).place, go: (round) => this.game.loadRope(i - ROPE_AT, round) }; }
       else if (day >= 1 && Math.abs(day - dayOf()) <= 1) { const [meta, level] = getDaily(day); way = { place: level.place, go: (round) => this.game.open(meta, level, 'daily', round) }; }
       if (!way) return null;
@@ -146,7 +148,7 @@ export class PortalDesk {
   }
 
   /** A friend who has gone on to another level. */
-  get gone() { return this.net.elsewhere().find((f) => this._way(f)); }
+  get gone() { return this.net?.elsewhere().find((f) => this._way(f)); }
 
   /** After them, to wherever in it they are standing. */
   follow(f = this.gone) {
@@ -362,7 +364,7 @@ export class PortalDesk {
     b.setAttribute('aria-label', line);
     const f = what === 'follow' && this.gone, pic = PICTURE[what];
     // Which level they are in says more than any arrow.
-    $('#portal-icon').innerHTML = `${pic ? glyph(pic) : ''}${f ? (f.where < LEVELS.length ? `<b>${LEVELS[f.where].id}</b>` : f.where >= ROPE_AT ? f.where === MADE_AT ? glyph('workshop') : `${glyph('rope')}<b>${f.where - ROPE_AT + 1}</b>` : glyph('today')) : ''}${what === 'waiting' || what === 'calling' || what === 'lost' ? DOTS : ''}`;
+    $('#portal-icon').innerHTML = `${pic ? glyph(pic) : ''}${f ? (f.where < LEVELS.length ? `<b>${LEVELS[f.where].id}</b>` : f.where >= ROPE_AT ? f.where === MADE_AT ? glyph('workshop') : f.where >= KNOT_AT ? glyph('rope') + glyph('today') : `${glyph('rope')}<b>${f.where - ROPE_AT + 1}</b>` : glyph('today')) : ''}${what === 'waiting' || what === 'calling' || what === 'lost' ? DOTS : ''}`;
     // In words the first few times, and only for as long as it takes to read them.
     if (what !== this.shown) clearTimeout(this.folding);
     if (ASKS.has(what)) b.classList.remove('fold');

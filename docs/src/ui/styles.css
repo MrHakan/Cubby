@@ -83,6 +83,9 @@ button, select, input { font: inherit; color: inherit; }
 .key small { max-width: 92%; font-weight: 700; font-size: 0.86em; line-height: 1.15; text-align: center; overflow: hidden; text-overflow: ellipsis; }
 .key small:empty { display: none; }
 .key.go { --f: var(--note); --l: var(--note-lip); }
+.key.call { --f: var(--gate); --l: #12804a; color: #fff; animation: calling 1.3s ease-in-out infinite alternate; }
+.key[hidden] { display: none; }
+@keyframes calling { to { translate: 0 -0.22em; } }
 .key.small { width: 2.8em; height: 2.8em; border-radius: 0.65em; --t: 0.26em; flex: none; }
 .key.small .glyph { width: 1.25em; height: 1.25em; }
 .key:not(:disabled):active { transform: translateY(var(--t)); box-shadow: inset 0 0.16em 0 rgb(255 255 255 / 0.55), 0 0 0 var(--l); }
@@ -209,7 +212,7 @@ kbd {
 #portal-icon b { font-weight: 900; }
 /* Words for the first few times. After that the picture is enough. */
 #portal-text { display: block; overflow: hidden; white-space: nowrap; max-width: 60vw; margin-left: -0.1em; transition: max-width 420ms cubic-bezier(.4, 0, .2, 1), opacity 240ms, margin 420ms; }
-@media (max-width: 420px) { #portal-text { max-width: 46vw; } #portal:not(.fold) #portal-text { white-space: normal; line-height: 1.15; } }
+@media (max-width: 420px) { #portal-text { max-width: 38vw; } #portal:not(.fold) #portal-text { white-space: normal; line-height: 1.15; } }
 #portal.fold #portal-text { max-width: 0; opacity: 0; margin-left: -0.7em; }
 .dots { display: flex; gap: 0.2em; }
 .dots i { width: 0.32em; height: 0.32em; border-radius: 0.08em; background: currentColor; animation: dots 1.2s infinite; }
@@ -390,6 +393,22 @@ h3 { font-weight: 700; font-size: 1.05em; margin-bottom: 0.7em; }
 /* They are tied together, too. */
 #rope-tiles .tile:not(:nth-child(4n)):not(.boss) .wrap::after { content: ''; position: absolute; left: 100%; top: 48%; width: calc(var(--gap) + 0.4em); height: 1em; border-bottom: 0.3em dashed #fff4dc; border-radius: 0 0 50% 50%; filter: drop-shadow(0 0.12em 0 rgb(26 20 48 / 0.3)); z-index: 1; pointer-events: none; }
 #rope-tiles .tile[aria-pressed="true"] .cube { outline: 0.22em solid var(--note); outline-offset: 0.16em; }
+#rope-all { display: grid; justify-items: center; align-content: center; gap: 0.4em; z-index: 1; padding: 1.2em 0 0; min-width: 0; }
+/* The rope of the day: a leaf off the calendar, and a week of beads on a cord. */
+#rope-today {
+  position: relative; display: flex; align-items: center; gap: 0.75em; width: min(25em, 100%); min-height: 4.1em; padding: 0.6em 1.2em; border: 0; border-radius: 0.95em;
+  background: var(--note); color: var(--ink); font-weight: 800; font-size: 1em; text-align: left; cursor: pointer;
+  box-shadow: inset 0 0.16em 0 rgb(255 255 255 / 0.55), 0 0.36em 0 var(--note-lip), 0 0.8em 1em rgb(26 20 48 / 0.22); transition: transform 110ms, box-shadow 110ms;
+}
+#rope-today .glyph { width: 1.9em; height: 1.9em; }
+#rope-today b { flex: 1; font-weight: 900; font-size: 1.25em; white-space: nowrap; }
+#rope-today .week { position: relative; display: flex; gap: 0.5em; }
+#rope-today .week::before { content: ''; position: absolute; inset: 0 -0.5em; margin: auto 0; height: 0; border-top: 0.2em dashed rgb(26 20 48 / 0.45); }
+#rope-today .week i { position: relative; width: 0.95em; height: 0.95em; border-radius: 0.26em; background: #e2a800; box-shadow: inset 0 0 0 0.16em rgb(26 20 48 / 0.32); }
+#rope-today .week i.on { background: var(--ink); box-shadow: none; }
+#rope-today .week i.now:not(.on) { background: #fff; box-shadow: inset 0 0 0 0.18em var(--ink); }
+#rope-today[aria-pressed="true"] { outline: 0.22em solid #fff; outline-offset: 0.16em; }
+#rope-today:active { transform: translateY(0.36em); box-shadow: inset 0 0.16em 0 rgb(255 255 255 / 0.55), 0 0 0 var(--note-lip); }
 .band.all { background: var(--ink); min-height: 5.5em; grid-template-columns: 1fr; justify-items: center; align-items: center; }
 .band.all::after { display: none; }
 .band.all .runit { margin: 0; font-size: 1em; background: var(--note); }
@@ -468,6 +487,24 @@ select { border: 0; border-radius: 0.4em; padding: 0.4em 0.6em; background: #fff
 .bin { display: flex; align-items: center; gap: 0.5em; min-height: 2.2em; border: 0; border-radius: 0.5em; padding: 0.3em 0.6em; background: rgb(255 255 255 / 0.12); color: #fff; font-weight: 700; font-size: 0.88em; cursor: pointer; }
 .bin[data-sure] { background: var(--grace); }
 
+/* Levels people sent in. The picture plays it, the key in its corner calls a friend. */
+.sheet header .aside { margin-left: auto; }
+#hung { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(16em, 100%), 1fr)); gap: 1.4em 1.2em; padding-bottom: 2em; }
+#hung[aria-busy="true"] { opacity: 0.6; }
+.hung { position: relative; display: grid; min-width: 0; }
+.hung .card { min-width: 0; align-content: start; }
+.hung .card b { padding-right: 4em; overflow-wrap: anywhere; }
+.hung .card small { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2em 0.8em; padding: 0.15em 4.6em 0.7em 1.08em; min-height: 2.4em; }
+.hung .card span { display: flex; align-items: center; gap: 0.35em; }
+.hung .key { position: absolute; right: 0.7em; bottom: 0.8em; --f: #ece7f5; }
+.bare { grid-column: 1 / -1; display: grid; justify-items: center; gap: 1.6em; padding: 1.5em 0; text-align: center; font-weight: 700; font-size: 1.1em; }
+.bare p { max-width: 22em; }
+.bare .frames { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.9em; width: min(26em, 100%); }
+.bare .frames i { display: grid; place-items: center; aspect-ratio: 1.5; border-radius: 0.6em; border: 0.2em dashed rgb(255 255 255 / 0.28); color: rgb(255 255 255 / 0.28); }
+.bare .frames i:nth-child(2) { border: 0.3em solid #fff; background: var(--note); color: var(--ink); rotate: -3deg; }
+.bare .frames .glyph { width: 2em; height: 2em; }
+#submit-picture { width: min(20em, 100%); height: auto; border: 0.3em solid #fff; border-radius: 0.6em; }
+
 #s-editor { background: var(--ink); color: #fff; padding: 0; display: flex; flex-direction: column; }
 #s-editor header { display: flex; flex-wrap: wrap; gap: 0.6em; align-items: center; padding: max(0.7em, env(safe-area-inset-top)) max(1em, env(safe-area-inset-right)) 0.8em max(1em, env(safe-area-inset-left)); }
 #s-editor header > input { flex: 1; min-width: 8em; }
@@ -480,6 +517,8 @@ select { border: 0; border-radius: 0.4em; padding: 0.4em 0.6em; background: #fff
 #grid:focus-visible { outline: 3px solid var(--note); outline-offset: -3px; }
 #ed-rope[aria-pressed="true"] { --f: var(--note); --l: var(--note-lip); }
 @media (max-width: 760px) { #s-editor header { gap: 0.5em 0.28em; } #s-editor header .tools { gap: 0.28em; } #s-editor header > input { min-width: 6em; } #s-editor select { max-width: 7em; } }
+/* Nine keys in a row, however narrow. */
+@media (max-width: 460px) { #s-editor header .key.small:not([data-do="workshop"]) { width: min(2.8em, (100vw - 4.4em) / 9); } }
 #ed-say { padding: 0.45em max(1em, env(safe-area-inset-left)) 0; min-height: 1.9em; font-size: 0.92em; }
 #ed-sign { display: flex; gap: 0.8em; align-items: center; padding: 0.4em max(1em, env(safe-area-inset-left)); font-weight: 700; }
 #ed-sign input { flex: 1; }
@@ -519,6 +558,8 @@ body.touch #card { bottom: calc(max(1.3em, env(safe-area-inset-bottom)) + clamp(
   .band > div:first-child { padding: 0; }
   .tiles { gap: 0.4em; }
   #rope-band .band { grid-template-columns: 1fr; align-content: space-evenly; }
+  #rope-all { padding: 0; gap: 1.4em; }
+  #rope-today { min-height: 3.6em; }
   #rope-tiles { --gap: 1.1em; grid-template-columns: repeat(4, 4.4em); padding-top: 0; }
   #rope-tiles .cube { width: 4em; height: 4em; }
   #rope-tiles .tile.boss { grid-column: 1 / -1; grid-row: 3; justify-self: center; }
@@ -550,7 +591,7 @@ body.touch #card { bottom: calc(max(1.3em, env(safe-area-inset-bottom)) + clamp(
   .side .stack { grid-template-columns: 1fr 1fr; width: min(38em, 100%); }
   .side { background: linear-gradient(90deg, rgb(26 20 48 / 0.92), rgb(26 20 48 / 0.8) 40em, transparent 66em); }
 }
-@media (prefers-reduced-motion: reduce) { .side, #slots i.got, .strip .cubling, .dots i { animation: none; } .key .glyph, #portal-text { transition: none; } #wipe::before { display: none; } }
+@media (prefers-reduced-motion: reduce) { .key.call, .side, #slots i.got, .strip .cubling, .dots i { animation: none; } .key .glyph, #portal-text { transition: none; } #wipe::before { display: none; } }
 
 /* ---------------------------------------------------------------- doors */
 

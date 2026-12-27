@@ -58,6 +58,8 @@ be switched in Settings.
 - **A workshop.** Draw a level with the same pieces and send it as a link. Finish
   it yourself first: the link carries your run, and whoever opens it races your
   ghost.
+- **A gallery.** Send in a level you made and finished. The ones we like hang in the game, for
+  everybody to play, alone or with a friend.
 - **Every try at once.** Finish a level and watch all your attempts run it
   together, with the one that made it in front.
 - **Somebody to race:** your own best run, or the friend from each world, who
@@ -129,6 +131,9 @@ be switched in Settings.
 - **Something with long legs waits at the end of the rope.** Its beak gets stuck when it
   stabs at you. Get on either side of it, pull the rope tight across its legs, and over
   it goes.
+- **A new rope every day.** The same three or four rooms for everybody, dealt by the date
+  and harder towards the weekend. How long it took the two, three or four of you is kept,
+  and so are your days in a row.
 - **Tell us.** Pause, and one key takes a picture of the game and opens a GitHub issue with
   the level, the place and how smoothly it runs filled in, under the right labels.
 - **Take it along.** Your whole progress fits in one link, or in a file. Opened on another
@@ -197,6 +202,7 @@ node tools/test-talisman.mjs    # two hands on one talisman, lost lines, people 
 node tools/test-together.mjs    # come out of portals everywhere, and leave no level alone
 node tools/test-net.mjs         # signatures, relays, portals, and strangers who send rubbish
 node tools/test-made.mjs       # levels people made, with company, on a rope and off it
+node tools/test-gallery.mjs    # what gets into the gallery, what doesn't, and who may say so
 node tools/test-stork.mjs      # the boss at the end of the rope, fought on a bad line
 node tools/test-rope.mjs        # the rope on a slow line, people coming and going, every level on it
 node tools/lint.mjs             # no floating thorns, no missing translations
@@ -223,6 +229,19 @@ A workshop level is its text, its signs and its maker's key presses, squeezed an
 put after the `#`. Nothing in a link is trusted: every value is checked, and then
 the maker's run is played through the level before it opens. If it doesn't reach
 the end, the link is refused, so nobody can be sent something impossible.
+
+### The gallery is a file
+
+*Send to the gallery* opens a GitHub issue with a link to the level in it. When the owner
+puts the label **in the gallery** on it, `.github/workflows/gallery.yml` runs
+`tools/gallery.mjs`: it checks that whoever added the label may write to the repository,
+reads the level with the game's own code, plays its maker's run to the end, packs it again
+and writes it into `docs/gallery.json`. Then it asks for the usual deployment, with every
+check in it. Taking the label off or closing the issue takes the level out.
+
+The game only ever loads that file, from its own site, and reads it as carefully as a link
+from a stranger. It is no part of the offline copy, because it changes by itself: the
+gallery screen keeps the last one it saw.
 
 ### One idea, four times
 
@@ -356,6 +375,11 @@ other games do, what Cubby took from them, and what was left out on purpose.
 Pushing to `main` runs `.github/workflows/pages.yml`, which checks the levels
 and deploys `docs/`. The repository needs **Settings → Pages → Source → GitHub
 Actions** selected once.
+
+The gallery needs two labels, made once: **in the gallery**, which lets a level in, and
+**made level**, which its form puts on by itself. **Settings → Actions → General** has to
+allow actions, and `main` has to accept a push from them. If a level is refused, the run
+under **Actions → Gallery** is red and says why.
 
 ## License
 

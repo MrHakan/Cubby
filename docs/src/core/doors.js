@@ -30,7 +30,7 @@ const TOLD = 1, MET = 2;                      // said on the road, or used; and 
 /** All that a save says about how far somebody has come. */
 const progress = (d) => ({
   cleared: some(d.levels), graces: Object.values(d.levels || {}).filter((l) => l?.grace).length, stickers: some(d.stickers), teams: some(d.teams),
-  days: some(d.daily?.log), ropes: some(d.ropes), made: d.made?.length || 0, runs: some(d.runs), tally: some(d.tally),
+  days: some(d.daily?.log), ropes: some(d.ropes) + some(d.knots), posts: some(d.posts), made: d.made?.length || 0, runs: some(d.runs), tally: some(d.tally),
 });
 const everything = () => ({ all: true, seen: Object.fromEntries(DOORS.map((d) => [d.id, MET])) });
 

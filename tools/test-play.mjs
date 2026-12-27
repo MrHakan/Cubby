@@ -204,6 +204,7 @@ check('drawings were built', built > 20 && forTwo > 5, `only ${built}, ${forTwo}
     for (const L of LEVELS.slice(0, 12)) d.teams[L.id] = { 2: 30 + r() * 9 | 0, 3: 40 + r() * 9 | 0 };
     d.teams.d4 = { 4: 61.5 };
     for (const L of ROPES.slice(0, 3)) d.ropes[L.id] = { times: 1 + Math.floor(r() * 4), 2: 80 + (r() * 30 | 0) };
+    for (let day = 1; day < 30; day++) if (r() < 0.5) d.knots[`k${day}`] = { times: 1 + Math.floor(r() * 3), 2: 70 + (r() * 40 | 0), ...(r() < 0.3 ? { 4: 150.25 } : {}) };
     for (let day = 1; day < 90; day++) if (r() < 0.7) d.daily.log[day] = { first: 30 + (r() * 30 | 0), tries: 1 + Math.floor(r() * 5), best: 25 + (r() * 5 | 0), grace: r() < 0.2 };
     d.runs.w1 = { time: 200 + (r() * 50 | 0), splits: [30, 70, 110, 150, 190] };
     d.stickers.whale = 1.7e12 + (r() * 1e9 | 0); if (r() < 0.5) d.stickers.photo = 1.7e12;
@@ -213,11 +214,18 @@ check('drawings were built', built > 20 && forTwo > 5, `only ${built}, ${forTwo}
     return d;
   };
   const coats = ['blue', 'honey'];
+  {
+    // The rope of the day has a row of days of its own, and its times stay apart from those of the song.
+    const s = new Save(); s.recordRope('k7'); s.recordTeam('k7', 2, 91.23456); s.recordTeam('k7', 2, 95); s.recordTeam('d7', 2, 50); s.recordRope('k8'); s.recordTeam('k8', 3, 120); s.recordRope('k10'); s.recordTeam('k9', 2, 77);
+    check('a rope of the day is written down', s.knot(7)?.times === 1 && s.team('k7', 2) === 91.235 && s.team('d7', 2) === 50 && s.team('k7', 3) === null && !s.data.ropes.k7 && !s.data.teams.k7);
+    check('and counted in days', s.knots(8) === 2 && s.knots(9) === 2 && s.knots(10) === 1 && s.knots(12) === 0 && s.streak(8) === 0, `${s.knots(8)} ${s.knots(9)} ${s.knots(10)} ${s.knots(12)}`);
+    check('a time alone is not a day finished', s.knot(9) === null);
+  }
   for (let seed = 1; seed <= 12; seed++) {
     const a = played(seed), b = played(seed + 100), was = JSON.stringify(b), { code, left } = await wrap(a), got = await readLink(code);
     check(`save ${seed} fits in a link`, code.length <= ROOM && !left && !/[^\w-]/.test(code), `${code.length} ${left}`);
     const onNew = merge(empty(), got, coats).data;
-    for (const k of ['levels', 'teams', 'ropes', 'runs', 'stickers', 'tally', 'daily', 'coat']) check(`save ${seed}: ${k} arrive whole`, same(onNew[k], a[k]), `${JSON.stringify(onNew[k]).slice(0, 200)} ${JSON.stringify(a[k]).slice(0, 200)}`);
+    for (const k of ['levels', 'teams', 'ropes', 'knots', 'runs', 'stickers', 'tally', 'daily', 'coat']) check(`save ${seed}: ${k} arrive whole`, same(onNew[k], a[k]), `${JSON.stringify(onNew[k]).slice(0, 200)} ${JSON.stringify(a[k]).slice(0, 200)}`);
     check(`save ${seed}: a new game takes the habits, and keeps its language`, onNew.settings.speed === 0.85 && onNew.settings.lang === null);
     check(`save ${seed}: levels of one's own`, onNew.made.length === 1 && same(onNew.made[0].rows, a.made[0].rows) && onNew.made[0].title === a.made[0].title && onNew.made[0].id === a.made[0].id);
     const both = merge(b, got, coats).data, other = merge(a, await readLink((await wrap(b)).code), coats).data;
@@ -254,7 +262,7 @@ check('drawings were built', built > 20 && forTwo > 5, `only ${built}, ${forTwo}
     let ok = true, why = '';
     try {
       const { data } = merge(played(10), readFile(JSON.stringify(d)), coats);
-      const nums = [...Object.values(data.levels).map((l) => l.time), ...Object.values(data.teams).flatMap((k) => Object.values(k)), ...Object.values(data.tally), ...Object.values(data.stickers)];
+      const nums = [...Object.values(data.knots).flatMap((k) => Object.values(k)), ...Object.values(data.levels).map((l) => l.time), ...Object.values(data.teams).flatMap((k) => Object.values(k)), ...Object.values(data.tally), ...Object.values(data.stickers)];
       ok = nums.every((v) => v === null || Number.isFinite(v)) && data.made.every((m) => m.rows.length === HIGH && typeof m.title === 'string') && Object.keys(data.daily.log).every((k) => /^\d+$/.test(k));
     } catch (e) { ok = false; why = e.stack; }
     if (!ok) { check(`junk ${i} does no harm`, false, why); break; }
@@ -286,7 +294,7 @@ const live = (t, cost, hz, seconds, how = {}) => { let now = 0, last = 0, seen =
   const { FORMS, HOUSE, address, facts, formFor, listen, mishaps, pace, titleFor } = await import('../docs/src/ui/report.js');
   const { readFileSync, readdirSync } = await import('node:fs'), at = new URL('../.github/ISSUE_TEMPLATE/', import.meta.url);
   const { ROPES } = await import('../docs/src/levels/ropes.js');
-  const there = readdirSync(at).filter((f) => f !== 'config.yml').map((f) => f.replace('.yml', '')).sort();
+  const there = readdirSync(at).filter((f) => !['config.yml', 'gallery.yml'].includes(f)).map((f) => f.replace('.yml', '')).sort();
   check('every form has a page on GitHub, and every page a form', there.join() === [...FORMS].sort().join(), there.join());
   for (const f of FORMS) { const y = readFileSync(new URL(`${f}.yml`, at), 'utf8'); check(`the ${f} form has labels, and somewhere for the facts`, /^labels: \["(bug|enhancement)", "from the game"/m.test(y) && /id: facts/.test(y) && /id: what/.test(y) && /id: picture/.test(y)); }
   const g = game(), about = (more = {}) => facts({ game: g, renderer: { scale: 0.85, quality: 1 }, device: 'touch', lang: 'tr', version: 'abc', browser: 'Some browser', screen: '390x760 at 3', ...more });

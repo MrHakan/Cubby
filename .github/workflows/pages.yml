@@ -36,6 +36,7 @@ jobs:
           test -f docs/src/levels/pars.js
           test -f docs/assets/fonts/rubik.woff2
           test -f docs/assets/fonts/rubik-ext.woff2
+          test -f docs/gallery.json
           test -f docs/classic/index.html
           test -f docs/classic/src/main.js
           test "$(ls docs/classic/assets/audio/*.wav | wc -l)" -eq 8
@@ -52,6 +53,7 @@ jobs:
           node tools/test-together.mjs
           node tools/test-duets.mjs
           node tools/test-made.mjs
+          node tools/test-gallery.mjs
           node tools/test-rope.mjs
           node tools/test-stork.mjs
           node tools/test-talisman.mjs
