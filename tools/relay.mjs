@@ -1,7 +1,7 @@
 /**
  * A very small relay, for testing portals on one machine or one network.
  *
- *   node tools/relay.mjs [port]
+ *   node tools/relay.mjs [port] [ms of delay]
  *
  * then open the game with ?relay=ws://localhost:7447. It speaks just enough of
  * the Nostr protocol: it takes events, passes them to whoever subscribed to
@@ -28,7 +28,8 @@ export function relay(port = 0, { delay = () => 0, refuse = () => null } = {}) {
     else if (m[0] === 'EVENT') {
       const ev = m[1], why = refuse(ev);
       stats.events++; stats.bytes += text.length;
-      c.say(['OK', ev.id, !why, why || '']);
+      const wait = delay();
+      setTimeout(() => c.say(['OK', ev.id, !why, why || '']), wait);
       if (why) return;
       const word = ev.tags.find((t) => t[0] === 'd')?.[1];
       for (const o of clients) for (const [id, f] of o.subs) if (f.kinds?.includes(ev.kind) && f['#d']?.includes(word)) { stats.sent++; setTimeout(() => o.say(['EVENT', id, ev]), delay()); }
@@ -63,4 +64,4 @@ export function relay(port = 0, { delay = () => 0, refuse = () => null } = {}) {
   })));
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) relay(Number(process.argv[2]) || 7447).then((r) => console.log(`relay at ${r.url}`));
+if (process.argv[1] === fileURLToPath(import.meta.url)) relay(Number(process.argv[2]) || 7447, { delay: () => Number(process.argv[3]) || 0 }).then((r) => console.log(`relay at ${r.url}`));

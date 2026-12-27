@@ -27,12 +27,15 @@
   <button id="pause" class="chip" data-do="pause" aria-label="Pause">
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h4v12H3zM9 2h4v12H9z"/></svg>
   </button>
+  <button id="clip" class="chip" data-do="clip" data-icon="clip" aria-label="Keep the last few seconds" hidden></button>
 </div>
 <div id="card" aria-live="polite" hidden><span class="num"></span><span class="name"></span></div>
 <div id="company">
   <button id="portal" data-do="portal" hidden><span id="portal-who" aria-hidden="true"></span><span id="portal-icon" aria-hidden="true"></span><span id="portal-text"></span><kbd id="portal-key" translate="no">T</kbd></button>
   <button id="invite" data-do="invite" data-icon="invite" aria-label="Invite a friend" hidden></button>
+  <button id="dare" data-do="dare" data-icon="dare" aria-label="Dare a friend to beat this" hidden></button>
 </div>
+<button id="clipcard" data-do="openclip" aria-label="See the clip" hidden><video muted loop playsinline></video><kbd translate="no">V</kbd></button>
 <div id="emotes" hidden>
   <button id="emotes-open" data-do="emotes" aria-label="Pictures for your friends"></button>
   <div id="emotes-all" hidden></div>
@@ -70,6 +73,7 @@
     <button class="key" data-do="watch" data-icon="watch" aria-label="Watch every try" id="pause-watch"></button>
     <button class="key" data-do="workshop" data-icon="workshop" aria-label="Back to the workshop" id="pause-workshop"></button>
     <button class="key" data-do="invite" data-icon="invite" aria-label="Invite a friend" id="pause-invite"></button>
+    <button class="key" data-do="dare" data-icon="dare" aria-label="Dare a friend to beat this" id="pause-dare"></button>
     <button class="key" data-do="part" data-icon="part" aria-label="Go your own way" id="pause-part"></button>
     <button class="key" data-do="photo" data-icon="photo" aria-label="Take a picture"></button>
     <button class="key" data-do="settings" data-icon="settings" aria-label="Settings"></button>
@@ -86,6 +90,7 @@
     <button class="key go" data-do="title" data-icon="home" aria-label="Back to the start"></button>
     <button class="key" data-do="watch" data-icon="watch" aria-label="Watch every try" id="end-watch"></button>
     <button class="key" data-do="levels" data-icon="levels" aria-label="Levels"></button>
+    <button class="key" data-do="dare" data-icon="dare" aria-label="Dare a friend to beat this" id="end-dare"></button>
   </nav>
   <p class="cap" aria-hidden="true"></p>
 </section>
@@ -122,6 +127,26 @@
   <nav class="cubes">
     <button class="key go" data-do="accept" data-icon="portal" aria-label="Go to them" id="invite-go"></button>
     <button class="key" data-do="title" data-icon="home" aria-label="Quit to title"></button>
+  </nav>
+  <p class="cap" aria-hidden="true"></p>
+</section>
+
+<section id="s-dare" class="screen side" hidden>
+  <h2 id="dare-name"></h2>
+  <p id="dare-line"></p>
+  <nav class="cubes">
+    <button class="key go" data-do="race" data-icon="dare" aria-label="Race them" id="dare-go"><small id="dare-time"></small></button>
+    <button class="key" data-do="title" data-icon="home" aria-label="Quit to title"></button>
+  </nav>
+  <p class="cap" aria-hidden="true"></p>
+</section>
+
+<section id="s-clip" class="screen side" hidden>
+  <video id="clip-video" loop playsinline controls></video>
+  <nav class="cubes low">
+    <button class="key go" data-do="sendclip" data-icon="share" aria-label="Share"></button>
+    <button class="key" data-do="saveclip" data-icon="keep" aria-label="Save"></button>
+    <button class="key" data-do="resume" data-icon="close" aria-label="Close"></button>
   </nav>
   <p class="cap" aria-hidden="true"></p>
 </section>
@@ -207,6 +232,9 @@
       <h3 data-icon="cub">Company</h3>
       <label class="tick"><input type="checkbox" name="portals">Portals to other players in the same level</label>
       <p class="hint">No names and no codes. While you play, public message relays pass on which level you are in, your outfit and where your Cubby is. They see your network address; other players don’t.</p>
+      <h3 data-icon="clip">Clips</h3>
+      <label class="tick"><input type="checkbox" name="clips">Keep the last few seconds ready as a video</label>
+      <p class="hint">They stay on this device until you share them.</p>
       <h3 data-icon="comfort">Comfort</h3>
       <label class="tick"><input type="checkbox" name="rumble">Rumble</label>
       <label class="tick"><input type="checkbox" name="shake">Camera shake</label>
@@ -223,6 +251,7 @@
         <dt><kbd>R</kbd></dt><dd>Restart level</dd>
         <dt><kbd>T</kbd></dt><dd>Open a portal, or go through one</dd>
         <dt><kbd>1</kbd>–<kbd>8</kbd> or <kbd>Q</kbd></dt><dd>Show your friends a picture</dd>
+        <dt><kbd>V</kbd></dt><dd>Keep the last few seconds as a video</dd>
         <dt><kbd>Esc</kbd> <kbd>P</kbd></dt><dd>Pause</dd>
         <dt><kbd>M</kbd></dt><dd>Mute</dd>
       </dl>

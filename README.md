@@ -37,6 +37,7 @@ is heavy: it presses plates, flattens hushlings and ignores the weather.
 | Restart level | `R` | |
 | Open a portal, or go through one | `T` | LB |
 | Show a picture | `1` to `8`, or `Q` | right stick |
+| Keep the last few seconds | `V` | press a stick |
 | Pause | `Esc`, `P` | Start |
 | Mute | `M` | |
 
@@ -83,6 +84,13 @@ be switched in Settings.
 - **Pictures instead of words.** Eight of them, built out of blocks: a wave, here,
   go, wait, yes, a heart, laughing and crying. Keys `1` to `8`, a button on a phone,
   or the right stick. From far away they wait at the edge of the screen.
+- **Clips.** `V` keeps the last ten seconds or so as a video, with the sound, ready to
+  send. They never leave your device until you do.
+- **Dares.** Finish a level and send the run as a link. Whoever opens it races your
+  ghost, whenever they like. The link holds the buttons you pressed, not a time:
+  their game plays the run through and measures it.
+- **Whose line it is.** Three small bars by every friend show how good their
+  connection is, and yours turn up when it is you.
 - **Buttons are cubes.** Pictures of their own instead of words, with the name of the
   one you are on said once, underneath. Signs in the game say it in words the first
   few times, and then the picture is enough. Screen readers get all of it.

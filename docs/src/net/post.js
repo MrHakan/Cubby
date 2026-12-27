@@ -37,13 +37,14 @@ function bucket(rate) {
 
 export class Post {
   /** @param {{relays?:string[], onMessage:(word:string, from:string, what:object)=>void, onUp:(up:boolean)=>void}} o */
-  constructor({ relays = RELAYS, onMessage, onUp }) {
+  constructor({ relays = RELAYS, onMessage, onUp, now = () => performance.now() }) {
+    this.now = now;
     this.onMessage = onMessage;
     this.onUp = onUp;
     this.sk = newKey();
     this.me = toHex(publicKey(this.sk));
     this.words = [];
-    this.links = relays.map((url) => ({ url, ws: null, quiet: 0, tries: 0, since: 0, timer: 0 }));
+    this.links = relays.map((url) => ({ url, ws: null, quiet: 0, tries: 0, since: 0, timer: 0, out: null, ms: null }));
     this.closed = false;
     this.isUp = false;
     this.seen = new Set(); this.seenBefore = new Set();
@@ -66,9 +67,22 @@ export class Post {
       const id = await idOf(this.me, at, tags, content), sig = await sign(id, this.sk);
       const text = JSON.stringify(['EVENT', { id: toHex(id), pubkey: this.me, created_at: at, kind: KIND, tags, content, sig: toHex(sig) }]);
       const now = Date.now();
-      for (const l of this.links) if (l.ws?.readyState === 1 && l.quiet <= now) l.ws.send(text);
+      for (const l of this.links) if (l.ws?.readyState === 1 && l.quiet <= now) {
+        l.ws.send(text);
+        // Every so often, see how long it takes them to say they have it.
+        if (!l.out || this.now() - l.out.at > 4000) {
+          if (l.out && l.ms !== null) l.ms = Math.max(l.ms, 4000);          // it used to answer
+          l.out = { id: toHex(id), at: this.now() };
+        }
+      }
     }).catch(() => {});
     return this.queue;
+  }
+
+  /** How our own line is doing: there and back in ms by the quickest relay, or null, and how many of them we have. */
+  get line() {
+    const open = this.links.filter((l) => l.ws?.readyState === 1), ms = open.map((l) => l.ms).filter((k) => k !== null);
+    return { ms: ms.length ? Math.round(Math.min(...ms)) : null, n: open.length, of: this.links.length };
   }
 
   close() {
@@ -83,6 +97,7 @@ export class Post {
     l.ws.onmessage = (e) => this._hear(l, e.data);
     l.ws.onerror = () => {};
     l.ws.onclose = () => {
+      l.out = l.ms = null;
       this._count();
       if (this.closed) return;
       // One that stayed for a while is worth hurrying back to.
@@ -108,6 +123,7 @@ export class Post {
     let m;
     try { m = JSON.parse(data); } catch { return; }
     if (!Array.isArray(m)) return;
+    if (m[0] === 'OK' && l.out && m[1] === l.out.id) { const ms = this.now() - l.out.at; l.ms = l.ms === null ? ms : l.ms * 0.6 + ms * 0.4; l.out = null; }
     if (m[0] === 'OK' && m[2] === false) {
       const why = String(m[3] || '');
       // Carrying on after a no is what gets an address banned.

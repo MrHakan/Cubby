@@ -124,27 +124,24 @@ async function squeeze(bytes, Stream) {
 
 export async function pack(draft) {
   const { title, world, a, b, rows, signs, proof } = draft;
-  const text = JSON.stringify({ t: title, w: world, a, b, n: rows[0].length, r: rows.map((k) => k.trimEnd()), s: signs, f: proof.from, k: proof.keys });
-  const bytes = new TextEncoder().encode(text);
+  return seal({ t: title, w: world, a, b, n: rows[0].length, r: rows.map((k) => k.trimEnd()), s: signs, f: proof.from, k: proof.keys });
+}
+
+/** Anything, as text that can stand in a link. */
+export async function seal(what) {
+  const bytes = new TextEncoder().encode(JSON.stringify(what));
   if (typeof CompressionStream === 'undefined') return `0${b64.to(bytes)}`;
   return `1${b64.to(await squeeze(bytes, CompressionStream))}`;
 }
-
-const whole = (v, lo, hi) => { if (!Number.isInteger(v) || v < lo || v > hi) throw new Error('out of range'); return v; };
-const words = (v, most) => { if (typeof v !== 'string') throw new Error('not text'); return v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, most); };
-
-/** Read a link. Everything in it came from a stranger, so nothing is taken on trust. */
-export async function unpack(code) {
+export async function unseal(code) {
   if (code.length > LIMIT) throw new Error('too big');
-  const raw = b64.from(code.slice(1));
-  const bytes = code[0] === '1' ? await squeeze(raw, DecompressionStream) : raw;
-  const d = JSON.parse(new TextDecoder().decode(bytes));
-  const n = whole(d.n, ...WIDE);
-  if (!Array.isArray(d.r) || d.r.length !== HIGH) throw new Error('wrong height');
-  const rows = d.r.map((row) => {
-    if (typeof row !== 'string' || row.length > n || [...row].some((ch) => !ALLOWED.has(ch))) throw new Error('unknown piece');
-    return row.padEnd(n, ' ');
-  });
+  const raw = b64.from(code.slice(1)), what = JSON.parse(new TextDecoder().decode(code[0] === '1' ? await squeeze(raw, DecompressionStream) : raw));
+  if (!what || typeof what !== 'object') throw new Error('nothing in it');
+  return what;
+}
+
+/** The run in a link: how it began, and which buttons. */
+export function readRun(d) {
   const from = {};
   for (const k of [...CARRIED, 'x', 'y', 'g']) {
     const v = d.f?.[k];
@@ -153,10 +150,26 @@ export async function unpack(code) {
   }
   if (typeof d.k !== 'string' || !/^(?:[0-9a-v][0-9a-z]{1,4}\.?)+$/.test(d.k)) throw new Error('bad run');
   if (d.k.split('.').reduce((sum, k) => sum + (k ? parseInt(k.slice(1), 36) : 0), 0) > 120 * 1200) throw new Error('long run');
+  return { from, keys: d.k };
+}
+
+const whole = (v, lo, hi) => { if (!Number.isInteger(v) || v < lo || v > hi) throw new Error('out of range'); return v; };
+const words = (v, most) => { if (typeof v !== 'string') throw new Error('not text'); return v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, most); };
+
+/** Read a link. Everything in it came from a stranger, so nothing is taken on trust. */
+export async function unpack(code) {
+  const d = await unseal(code);
+  const n = whole(d.n, ...WIDE);
+  if (!Array.isArray(d.r) || d.r.length !== HIGH) throw new Error('wrong height');
+  const rows = d.r.map((row) => {
+    if (typeof row !== 'string' || row.length > n || [...row].some((ch) => !ALLOWED.has(ch))) throw new Error('unknown piece');
+    return row.padEnd(n, ' ');
+  });
+  const proof = readRun(d);
   const draft = {
     id: '', title: words(d.t, 40), world: whole(d.w, 0, WORLDS.length - 1),
     a: whole(d.a, 1, HIGH - 5), b: whole(d.b, 1, HIGH - 5), rows,
-    signs: [0, 1, 2].map((i) => words(d.s?.[i] ?? '', 90)), proof: { from, keys: d.k },
+    signs: [0, 1, 2].map((i) => words(d.s?.[i] ?? '', 90)), proof,
   };
   if (problem(draft)) throw new Error('not finished');
   const [data, level] = build(draft), time = proven(level, draft.proof);

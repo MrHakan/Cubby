@@ -304,7 +304,7 @@ export class Stage {
     p.swing = p.swing.map((v, i) => old.swing[i] || 0);
     p.cast.adopt(old.cast);
     // The board over the road stays up: the road is the same in every layout.
-    for (const l of old.labels) if (l.fixed) p.labels.push(l); else l.el.remove();
+    for (const l of old.labels) if (l.board) p.labels.push(l); else l.el.remove();
     old.labels = [];
     this.cur = p;
     if (!this.back) p.edge('left');
@@ -361,7 +361,7 @@ export class Stage {
   post(x, y, el) {
     el.classList.add('sign');
     this.host.append(el);
-    this.cur.labels.push({ x, y, el, show: 0, fixed: true });
+    this.cur.labels.push({ x, y, el, show: 0, fixed: true, board: true });
   }
 
   /** Put the words in somebody's bubble, in the language of the moment. */
@@ -1070,13 +1070,20 @@ export class Stage {
   }
 
   /** An empty shell for your own best run, coloured for a friend's; solid for a try that didn't make it. */
-  _ghost(B, { world: { s }, who }) {
+  _ghost(B, { world: { s }, who, coat }) {
     if (s.dead > 0 || s.won || s.horn >= 0) return;
     const h = s.big ? 0.46 : 0.23, yaw = s.face * 0.3;
     if (who === -2) {
       const c = this.cubby.coat;
       B.box(s.x, s.y, -0.8, h, h, h, mixc(s.big ? c.body : c.small, KEY.white, 0.35), { yaw, bevel: 0.07 });
       for (const e of [-0.36, 0.36]) B.box(s.x + e * h + s.face * h * 0.3, s.y + h * 0.15, -0.8 + h, h * 0.13, h * 0.22, 0.02, KEY.eye, { yaw });
+      return;
+    }
+    if (who === -3) {
+      // Somebody in particular: their colours, and thick enough to keep an eye on.
+      const c = rgb(COATS[coat].body);
+      frame(B, s.x, s.y, -0.72, h, 0.05, c, { glow: 0.75, yaw });
+      for (const e of [-0.36, 0.36]) B.box(s.x + e * h + s.face * h * 0.3, s.y + h * 0.15, -0.72 + h, h * 0.13, h * 0.24, 0.02, c, { yaw, glow: 0.75 });
       return;
     }
     frame(B, s.x, s.y, -0.75, h, who < 0 ? 0.028 : 0.04, who < 0 ? KEY.white : this.friends[who], { glow: 0.5, yaw });
@@ -1133,7 +1140,7 @@ export class Stage {
   _emotes(X, dt, px, py) {
     const halfH = this.view.viewH / 2, halfW = halfH * this.r.aspect, { x: cx, y: cy } = this.cam;
     // Clear of the buttons, which are as big as they are on any screen.
-    const px1 = this.view.viewH / this.r.canvas.clientHeight, side = 0.9 + 12 * px1, top = 0.9 + 88 * px1, foot = 0.9 + 96 * px1;
+    const px1 = this.view.viewH / this.r.canvas.clientHeight, side = 0.9 + 12 * px1, top = 0.9 + 132 * px1, foot = 0.9 + 96 * px1;
     // Signs and speech make way for them.
     this.host.classList.toggle('aside', this.saying.size > 0);
     for (const [id, e] of this.saying) {

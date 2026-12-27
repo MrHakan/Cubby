@@ -6,7 +6,7 @@
 import { fromHex, newKey, publicKey, sign, toHex, verify } from '../docs/src/net/schnorr.js';
 import { Post } from '../docs/src/net/post.js';
 import { BIG } from '../docs/src/sim/world.js';
-import { MOST, Portals, hash } from '../docs/src/net/portals.js';
+import { MOST, Portals, hash, quality } from '../docs/src/net/portals.js';
 import { World } from '../docs/src/sim/world.js';
 import { LEVELS, getLevel } from '../docs/src/levels/index.js';
 import { getDaily } from '../docs/src/levels/daily.js';
@@ -67,6 +67,17 @@ const until = async (f, ms = 4000) => { const t = Date.now(); while (!f() && Dat
   for (const e of [ev, { ...ev, created_at: 5 }, { ...ev, content: 'x'.repeat(4000) }, { ...ev, tags: null }, null, { ...ev, id: 7 }]) if (e?.tags) ws.send(JSON.stringify(['EVENT', e]));
   await wait(150);
   check('nothing forged is read', got[1].length === 2);
+  // How long our own line takes there and back, by the quickest relay that answers.
+  {
+    const far = await relay(0, { delay: () => 260 }), near = await relay(0, { delay: () => 90 }), z = new Post({ relays: [far.url, near.url], onMessage() {}, onUp() {} });
+    await until(() => z.line.n === 2);
+    check('a new line is not judged yet', z.line.ms === null && z.line.of === 2);
+    await z.say('one', { v: 1 }); await until(() => z.links.every((l) => l.ms !== null), 2000);
+    check('and then it is', z.line.ms >= 85 && z.line.ms < 200, `${z.line.ms}`);
+    near.close(); await until(() => z.line.n === 1);
+    check('a relay that is gone does not count', z.line.ms >= 250 && z.line.ms < 420, `${z.line.ms}`);
+    z.close(); far.close();
+  }
   // Losing the line and finding it again.
   for (const c of r.clients) c.socket.destroy();
   await until(() => !a.isUp || a.links[0].ws.readyState !== 1);
@@ -222,6 +233,19 @@ const here = (p) => p.net.here().length, SPOT = { x: 33.5, y: 4, party: 1 };
   all[0].net.hear(all[0].words[1], 'p1', { v: 1, a: 'full', to: 'p0' });
   check('and nobody else is', all[0].net.room === room);
 
+  // Whose line it is.
+  check('good, middling, bad and gone', [quality(40), quality(null), quality(300), quality(900), quality(50, 500), quality(50, 0, 5000)].join() === '3,3,2,1,2,0', [quality(40), quality(null), quality(300), quality(900), quality(50, 500), quality(50, 0, 5000)].join());
+  {
+    const f = all[1].net.friends.get('p0'), { office } = all[1].net;
+    all[0].pose.line = 900; run(1500);
+    check('they say it is theirs', f.line === 900 && all[1].net.theirs(f) === 1 && all[1].net.mine === 3, `${f.line}`);
+    all[0].pose.line = 40; run(1500); f.late = 900;
+    check('unsteady is not good', all[1].net.theirs(f) === 1);
+    office.line = { ms: 1200 };
+    check('unless it is ours', all[1].net.mine === 1 && all[1].net.theirs(f) === 3);
+    office.line = undefined; f.late = 0;
+  }
+
   // Pictures: to everybody in the room, and not in a flood.
   const seen = []; all[1].net.on.emote = (f, e) => seen.push([f.id, e]);
   all[0].net.emote(5); run(500);
@@ -237,7 +261,7 @@ const here = (p) => p.net.here().length, SPOT = { x: 33.5, y: 4, party: 1 };
   const odd = [null, NaN, Infinity, -1, 1e99, '', 'x'.repeat(50), [], {}, [[]], [[1, 2, 3]], [[1e9, 0, 0, 0]], [[0, 0, 0, 1e6]], true, '__proto__', Array(500).fill([0, 0, 0, -1])];
   let threw = null;
   try {
-    for (const key of ['a', 'l', 'c', 'n', 'd', 'z', 'u', 'q', 'b', 'w', 'h', 'i', 'o', 'k', 't', 's', 'r']) for (const v of odd) for (const w of [a.words[0], a.words[1]]) {
+    for (const key of ['a', 'l', 'c', 'n', 'd', 'z', 'u', 'q', 'b', 'w', 'h', 'i', 'o', 'g', 'p', 'k', 't', 's', 'r']) for (const v of odd) for (const w of [a.words[0], a.words[1]]) {
       const m = JSON.parse(JSON.stringify({ ...good, [key]: v }) || '{}');
       a.net.hear(w, `z${key}${Math.random()}`, m);
       a.net.hear(w, 'y', { v: 1, a: 'open', r: v, c: v });
