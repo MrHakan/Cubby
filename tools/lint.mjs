@@ -29,7 +29,7 @@ for (const [L, l] of LEVELS.flatMap((L, i) => [1, 2, 3, 4].map((n) => [n > 1 ? {
   l.walkers.forEach((b) => stand(b, 'hushling'));
   if (l.graces.length !== 1) say(L.id, `${l.graces.length} grace notes`);
   if (l.boss) stand({ x: l.boss.x, y: l.boss.y + 0.5 }, 'boss');
-  if (l.notes.length < 3 + more || l.notes.length > 5 + more) say(L.id, `${l.notes.length} notes`);
+  if (l.notes.length < 3 + (l.redrawn ? 0 : more) || l.notes.length > 5 + more) say(L.id, `${l.notes.length} notes`);
   l.holds.forEach((b) => stand({ x: b.x, y: b.y }, 'plate'));
   l.stands.forEach((b) => stand({ x: b.x, y: b.y }, 'mark'));
   // Every layout has to agree on which note is which.

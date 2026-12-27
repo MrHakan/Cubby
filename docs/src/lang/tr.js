@@ -497,4 +497,5 @@ export const TR = {
   'One high, one low': 'Biri yukarıdan, biri aşağıdan',
   'One holds the plate, the other can hit it': 'Biri plakayı tutsun, öteki vursun',
   'Hold every plate, and one of you can hit it': 'Bütün plakaları tutun, biriniz vursun',
+  'Somebody holds the floor open': 'Biri zemini açık tutsun',
 };

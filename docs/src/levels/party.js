@@ -8,12 +8,15 @@
  */
 import { joinRooms, parseLevel } from '../sim/level.js';
 import { DUETS, castOf, setAt } from './duets.js';
-import { arenaFor } from './arenas.js';
+import { arenaFor, towerFor } from './arenas.js';
+
+/** Levels of a single tall room. */
+const TALL = new Set(['3-5']);
 
 /** Where a duet can stand: after which room, and how high the ground is there. */
 export function slotsOf(level) {
   const { data } = level, own = data.rooms.slice(1);             // the first is the road
-  if (data.chase || data.boss) return [];                        // no time to wait for anybody
+  if (data.boss || TALL.has(data.id)) return [];                 // one room, which is drawn again instead
   const grids = own.map((r) => joinRooms([r])), cast = castOf(data.id, data.title);
   const open = [];
   let x = level.entry.len;
@@ -62,6 +65,10 @@ function arrange(level, n) {
     const { room, legend, channels, boss } = arenaFor(data.rooms[1], data.boss, n, level.entry.len);
     return { data: { ...data, rooms: [data.rooms[0], room], legend: { ...data.legend, ...legend }, channels, boss, party: n }, pieces: level.pieces };
   }
+  if (TALL.has(data.id)) {
+    const { room, legend, channels, duets } = towerFor(data.rooms[1], n);
+    return { data: { ...data, rooms: [data.rooms[0], room], legend: { ...data.legend, ...legend }, channels, duets, party: n }, pieces: level.pieces };
+  }
   const slots = slotsOf(level), rooms = [], pieces = [], duets = [], legend = { ...data.legend }, channels = {};
   let x = 0, next = 0;
   const letter = () => String.fromCodePoint(0x3b1 + next++);
@@ -97,13 +104,15 @@ export function partyOf(level, n) {
   base.parties ||= [];
   if (base.parties[n]) return base.parties[n];
   const { data, pieces } = arrange(base, n), out = parseLevel(data);
-  Object.assign(out, { base, pieces, place: base.place });
+  Object.assign(out, { base, pieces, place: base.place, redrawn: !!base.boss || TALL.has(data.id) });
+  let more = 10;
   // Number the notes as they are in the level for one, and then one for each duet.
   out.noteIds = base.boss ? null : out.notes.map((k) => {
     const p = pieceAt(out, k.x);
     if (p.key[0] === 'd') return 10 + Number(p.key[1]);
     const home = base.pieces.find((q) => q.key === p.key);
-    return base.notes.findIndex((b) => b.x === k.x - p.x + home.x && b.y === k.y);
+    const was = base.notes.findIndex((b) => b.x === k.x - p.x + home.x && b.y === k.y);
+    return was < 0 ? more++ : was;                             // a note that is only there for company
   });
   return (base.parties[n] = out);
 }

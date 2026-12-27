@@ -81,7 +81,8 @@ be switched in Settings.
   are only there while somebody stands still, walls you climb off a friend's
   head. A third and a fourth player change them again. Boss arenas are redrawn
   too, and the boss keeps its ink on until the others hold every plate, so that
-  one of you can hit it. If they leave, the level
+  one of you can hit it. The tower gets new storeys, and in the chase the Hush
+  comes creeping while you work a room out. If they leave, the level
   folds back to one, and you carry on from where you are.
 - **A scrapbook** of things worth trying once, **a band room** where you decide
   who plays, and **a camera**.
@@ -198,6 +199,9 @@ never had.
 On screen it is one number in the vertex shader. Both layouts are drawn at once,
 and a wave goes out from Cubby: each block it reaches in the old one lets go, and
 each in the new one turns and lands.
+
+The duets in 5-5 are run once more as a whole team, with the Hush arriving at their
+heels and two and a half seconds of thought before every move.
 
 ### One boss, several games
 

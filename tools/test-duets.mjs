@@ -73,7 +73,7 @@ for (const [id, level, demo] of levels) {
   // Being left behind in a room that is about to go.
   for (const d of partyOf(level, 2).duets) {
     const w = new World(partyOf(level, 2));
-    Object.assign(w.s, { x: (d.x0 + d.x1) / 2, y: d.y + 1, started: true });
+    Object.assign(w.s, d.below ? { x: level.entry.len + 14.5, y: d.below + 2.5, started: true } : { x: (d.x0 + d.x1) / 2, y: d.y + 1, started: true });
     const out = transplant(w, level).world;
     for (let i = 0; i < 240; i++) out.step(0);
     check(`${id} left behind in ${d.name}`, !inWall(out) && out.s.deaths === 0 && out.s.ground, `${out.s.x.toFixed(1)},${out.s.y.toFixed(1)}`);
@@ -121,6 +121,46 @@ for (const L of LEVELS.filter((l) => l.boss)) for (const n of [2, 3, 4]) {
   };
   check(`${L.id} for ${n} keeps its ink on`, hit(n - 2) === 0 && guarded(w));
   check(`${L.id} for ${n} loses it when held`, hit(n - 1) === 1);
+}
+
+// One Hush for everybody: after whoever is last, and never on top of somebody new.
+{
+  const base = getLevel(LEVELS.findIndex((l) => l.chase)), l = partyOf(base, 3), LATE = 26, EVERY = 19, mail = [];
+  const team = [[150, 7.2], [146, 6.4], [142, 5.6]].map(([x, pace], i) => { const w = new World(l); w.id = 'abc'[i]; w.solved = 7; Object.assign(w.s, { x, y: 9, started: true }); w.s.chase = { on: true, x: x - 9.5 }; return { w, pace, x }; });
+  let apart = 0, looks = 0, unfair = 0;
+  const run = (steps, look) => {
+    for (let t = 0; t < steps; t++) {
+      for (const p of team) {
+        // On rails, as if the ground were flat, so that only the Hush is being tested.
+        p.x = Math.min(p.x + p.pace / 120, l.w - 6);
+        Object.assign(p.w.s, { x: p.x, y: 9, vx: 0, vy: 0, dead: 0 });
+        p.w.crowd = team.filter((q) => q !== p).map((q) => ({ id: q.w.id, x: q.x - q.pace * 0.25, y: 9, big: true, ground: false }));
+        p.w._chase();
+        if (p.w.s.dead > 0) { unfair++; p.w.s.dead = 0; }
+        if (t % EVERY === 0 && p.w.s.chase.on) mail.push({ at: t + LATE, from: p, x: p.w.s.chase.x });
+      }
+      while (mail.length && mail[0].at <= t) { const m = mail.shift(); for (const p of team) if (p !== m.from) p.w.hush(m.x); }
+      if (look && t > 240) { looks++; const xs = team.map((p) => p.w.s.chase.x); if (Math.max(...xs) - Math.min(...xs) > 4) apart++; }
+    }
+    mail.length = 0;
+  };
+  run(1200, true);
+  check('one Hush', apart / looks < 0.05, `apart ${((apart / looks) * 100).toFixed(0)}% of the time`);
+  check('it takes nobody who keeps ahead of it', unfair === 0, `${unfair}`);
+  // Somebody comes through the portal while the others are far along.
+  const late = new World(l); late.id = 'd'; Object.assign(late.s, { x: 31, y: 5, started: true });
+  for (let i = 0; i < 40; i++) { late.hush(team[0].w.s.chase.x); late._chase(); }
+  check('it does not fall on somebody new', late.s.dead <= 0 && !late.s.chase.on);
+  const was = team[0].w.s.chase.x;
+  team.push({ w: late, pace: 7, x: 38 });
+  run(480, false);
+  check('it goes back for whoever is last', team[0].w.s.chase.x < was - 40 && team.every((p) => p.w.s.chase.x < 80), team.map((p) => p.w.s.chase.x.toFixed(0)).join());
+  // Slower where people have to stand still.
+  const w = new World(partyOf(base, 2)), d = w.level.duets[0];
+  Object.assign(w.s, { x: d.x0 + 4, y: 9, started: true }); w.s.chase = { on: true, x: d.x0 - 6 };
+  const a = w.s.chase.x; for (let i = 0; i < 120; i++) w._chase();
+  const slow = w.s.chase.x - a; w.solved = 1; for (let i = 0; i < 120; i++) w._chase();
+  check('it creeps up on a duet, and then runs', slow > 0.2 && slow < 1 && w.s.chase.x - a - slow > 4, `${slow.toFixed(2)} then ${(w.s.chase.x - a - slow).toFixed(2)}`);
 }
 
 // A stranger's boss can say anything that passes for eleven numbers. It must not break ours.

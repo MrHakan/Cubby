@@ -131,8 +131,12 @@ and no list of rooms: the level you are in is the room.
 - **Notes and doors are shared**, so you can split up, and a hit on a boss counts
   for everybody.
 - **The level is rebuilt for however many there are.** Two of seven rooms made for
-  company go in between its own, drawn for two, three or four. The chase in 5-5
-  and the tower in 3-5 have nowhere to put them, and stay as they are.
+  company go in between its own, drawn for two, three or four.
+- **The tower in 3-5 is drawn again** instead, being one room: a floor somebody
+  holds open, two shafts that open the way for each other, and a floor that takes
+  everybody.
+- **The chase in 5-5 has one Hush for everybody**, after whoever is last. It creeps
+  up on a duet while you work it out, so those are against the clock.
 - **Bosses get an arena of their own for company**, and keep their ink on: it only
   parts while there is somebody on every plate, and there is a plate for all but
   one. The others hold, and that one comes down on its head.
