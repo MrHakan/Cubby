@@ -163,6 +163,20 @@ for (const L of LEVELS.filter((l) => l.boss)) for (const n of [2, 3, 4]) {
   check('it creeps up on a duet, and then runs', slow > 0.2 && slow < 1 && w.s.chase.x - a - slow > 4, `${slow.toFixed(2)} then ${(w.s.chase.x - a - slow).toFixed(2)}`);
 }
 
+// A plate that works the same gate from the other side still asks for feet, until all of it is settled.
+{
+  const l = partyOf(getLevel(LEVELS.findIndex((k) => k.id === '1-2')), 2), w = new World(l), [near, far] = l.holds.filter((h) => l.channels[h.ch].name === '0a').sort((a, b) => a.x - b.x);
+  const on = (h) => ({ id: 'b', x: h.x, y: h.y - 0.5 + BIG.hh, big: true, ground: true });
+  Object.assign(w.s, { x: near.x + 4, y: 4.47, started: true });
+  w.crowd = [on(near)]; w._ensemble();
+  check('the gate is open', w.on[near.ch] === 1);
+  check('the plate behind it is down, the one ahead is not', w.isDown(near) && !w.isDown(far));
+  w.crowd = [on(far)]; w._ensemble();
+  check('and then the other way round', w.on[near.ch] === 1 && !w.isDown(near) && w.isDown(far));
+  w.solved = 1; w.crowd = [];
+  check('once it is settled neither asks', w.isDown(near) && w.isDown(far));
+}
+
 // A stranger's boss can say anything that passes for eleven numbers. It must not break ours.
 for (const L of LEVELS.filter((l) => l.boss)) {
   const w = new World(partyOf(getLevel(L.index), 2)), r = rand(L.index + 5);

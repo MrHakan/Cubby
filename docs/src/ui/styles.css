@@ -138,7 +138,7 @@ kbd {
 
 /* What can be done about a portal. */
 #portal { position: fixed; left: 50%; top: calc(max(1em, env(safe-area-inset-top)) + 2.7em); translate: -50% 0; width: max-content; max-width: 92vw; display: flex; align-items: center; gap: 0.7em; border: 0; border-radius: 0.55em; padding: 0.5em 0.9em 0.55em; background: rgb(26 20 48 / 0.78); color: #fff; font-weight: 700; font-size: 0.95em; text-align: left; cursor: pointer; animation: toast 260ms cubic-bezier(.2, 1.4, .4, 1); }
-#portal.through { background: var(--note); color: var(--ink); box-shadow: 0 0.28em 0 var(--note-lip); }
+#portal.through, #portal.follow { background: var(--note); color: var(--ink); box-shadow: 0 0.28em 0 var(--note-lip); }
 #portal:disabled { cursor: default; pointer-events: none; }
 #portal kbd:empty { display: none; }
 #portal-who { display: flex; gap: 0.35em; }

@@ -86,7 +86,7 @@ export class Cast {
   }
 
   /** A portal needs room, and is a better thing to look at than a speech bubble. */
-  get _aside() { return this.place === this.stage.cur && this.stage.gates.size > 0; }
+  get _aside() { return this.place === this.stage.cur && [...this.stage.gates.values()].some((g) => Math.abs(g.x - this.friend.home) < 8); }
 
   /** The same people, in the same mood, in a level that has been rearranged around them. */
   adopt(other) {

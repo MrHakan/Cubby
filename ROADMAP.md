@@ -122,8 +122,8 @@ play offline.
 changed every room. Being in the same level from two places doesn't, so it moved
 here.
 
-Open a portal at the start of a level, and it appears for everybody else who is in
-that level. Go through one and you play it together. There are no names, no codes
+Open a portal anywhere in a level, and it appears in that spot for everybody else
+who is in that level. Go through one and you play it together. There are no names, no codes
 and no list of rooms: the level you are in is the room.
 
 - **You see each other**, a quarter of a second behind. Company in your own outfit
@@ -144,8 +144,10 @@ and no list of rooms: the level you are in is the room.
   and comes down as part of the new map.
 - **Nobody is left stuck.** Once anybody gets through a duet it stays open, and if
   everybody else leaves, the level goes back to being for one.
-- **You stay together** down the road and into the next level, until somebody goes
-  their own way.
+- **You stay together.** The way out stays shut until everybody is there, and then
+  you walk on into the next level. Whoever picks another one from the map can be
+  followed with one key, to wherever in it they stand, until somebody goes their
+  own way.
 - **Shared runs set no times**, like any run with help.
 
 It borrows its plumbing from the netplay on

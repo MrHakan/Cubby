@@ -90,6 +90,7 @@ export const DUETS = {
     const s = sheet(29 + n * 4).channel('a').channel('b', { need: n, latch: true });
     s.def('α', { hold: 'a' }).def('β', { gate: 'a' }).def('γ', { hold: 'b' }).def('δ', { gate: 'b' });
     s.put(4, FLOOR + 3, 'σ').def('σ', { sign: 'Hold it for them. Then they hold it for you' });
+    s.put(16, FLOOR + 5, 'τ').def('τ', { sign: 'Now hold it for them' }).put(18 + n * 2, FLOOR + 3, 'υ').def('υ', { sign: 'Everybody at once' });
     s.perch(6, 2, 'α').wall(11, 'β').perch(16, 2, 'α').put(13, FLOOR + 1, '*');
     for (let i = 0; i < n; i++) s.put(20 + i * 4, FLOOR, 'γ');
     return s.wall(20 + n * 4, 'δ').done();

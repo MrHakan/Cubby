@@ -36,7 +36,7 @@ const band = new BandRoom({ game, audio, save });
 const camera = new Camera({ game, stage, canvas: renderer.canvas, title: () => game.meta.id });
 // ?relay=ws://… is for the tests, and for playing on a network of your own.
 const relay = new URLSearchParams(location.search).get('relay');
-const portals = new PortalDesk({ game, save, stage, audio, toast: (s) => toast(s), relays: relay ? [relay] : undefined });
+const portals = new PortalDesk({ game, save, stage, audio, toast: (s) => toast(s), enter: (open) => enter(open), relays: relay ? [relay] : undefined });
 const workshop = new Workshop({ save, show, ui: (k) => audio.ui(k), play: (data, level) => enter(() => game.open(data, level, 'made')) });
 
 // ------------------------------------------------------------------ screens

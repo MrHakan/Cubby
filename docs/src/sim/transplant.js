@@ -67,6 +67,8 @@ export function transplant(old, level) {
   // Whatever is behind him already has nothing left to ask.
   for (const d of level.duets) if (old.solved & (1 << d.slot) || (d.below ? s.y < d.below : s.x > d.x1)) world.solved |= 1 << d.slot;
   world.shield = 2.6;
+  world.released = old.released;
+  world.footing = { x: s.x, y: s.y - (s.big ? BIG : SMALL).hh };
   world._phase = world.swapPhase();
   world._placeMovers(); world._placeMovers();
   if (world.on.length) world._ensemble();
