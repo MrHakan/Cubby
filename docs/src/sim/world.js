@@ -49,6 +49,7 @@ const SLAM_WINDOW = 0.16;
 const SPRING_BIG = 18.5;
 const SPRING_SMALL = 19.5;
 const SPRING_SLAM = 24;
+const LEAP = 21;               // off the top of a friend
 
 const HORN_SPEED = 22;
 const HORN_FLIGHT = 0.26;      // how long a shot from a horn ignores gravity
@@ -85,6 +86,11 @@ export class World {
     /** Helping hands: `shells` never run out, `safe` means nothing hurts. */
     this.help = null;
     this.safeAt = null;
+    /** Company: where the others stand, what is being held, and what is settled for good. */
+    this.crowd = [];                                  // { x, y, big, ground }
+    this.on = new Uint8Array(level.channels.length);
+    this.latched = 0; this.solved = 0;                // channels, and duets, that stay open
+    this.shield = 0;                                  // seconds in which nothing can hurt: the map is changing
 
     const { w, h, tiles } = level;
     this.w = w;
@@ -122,6 +128,7 @@ export class World {
       charge: true, slam: false, boost: 0, cut: false, prev: 0,
       ghostBeat: 0,            // swap block colour we are inside of, if any
       flipCool: 0,
+      ghostCh: 0,              // a gate or bridge that closed around us, if any
       horn: -1, hornT: 0, hornCool: 0, fly: 0,   // inside a horn, and just out of one
       rail: -1, railV: 0, railCool: 0,          // sliding down a string
       key: -1,                                  // the piano key last stepped on
@@ -153,7 +160,7 @@ export class World {
   }
 
   /** Full snapshot including the clock. Used by the solver. */
-  save() { return { tick: this.tick, s: this._copy(this.s), cp: this.checkpoint, ci: this.checkpointIndex, at: this.safeAt }; }
+  save() { return { tick: this.tick, s: this._copy(this.s), cp: this.checkpoint, ci: this.checkpointIndex, at: this.safeAt, on: this.on.slice(), latched: this.latched, solved: this.solved }; }
 
   load(snap) {
     this.tick = snap.tick;
@@ -161,6 +168,7 @@ export class World {
     this.checkpoint = snap.cp;
     this.checkpointIndex = snap.ci;
     this.safeAt = snap.at || null;
+    this.on.set(snap.on); this.latched = snap.latched; this.solved = snap.solved;
     this._phase = this.swapPhase();      // or the next step would think the blocks just swapped
     this._placeMovers();
   }
@@ -226,6 +234,7 @@ export class World {
           case T.BEAT_B: if (this._phase !== 1 || s.ghostBeat === 2) continue; break;
           case T.DOOR_A: if (s.doors & 1) continue; break;
           case T.DOOR_B: if (s.doors & 2) continue; break;
+          case T.GATE: case T.BRIDGE: if (!this._shut(cell, t)) continue; break;
           default: continue;
         }
         if (x1 <= cx || x0 >= cx + 1 || y1 <= b0 || y0 >= b1) continue;
@@ -276,6 +285,8 @@ export class World {
       return;
     }
 
+    if (this.on.length) this._ensemble();
+    this.shield = Math.max(0, this.shield - DT);
     if (s.started) {
       this._walkers();
       if (s.boss) stepBoss(this);
@@ -327,6 +338,96 @@ export class World {
       m.x = x;
       m.y = y;
     }
+  }
+
+  // ----------------------------------------------------------- company
+
+  /** Is this gate or bridge in the way just now? */
+  _shut(cell, t) {
+    const c = this.level.chan[cell];
+    return (t === T.BRIDGE) === !!this.on[c - 1] && this.s.ghostCh !== c;
+  }
+
+  /** Is somebody with their feet here standing on this plate? */
+  _holding(h, x, feet) { return Math.abs(x - h.x) < 0.78 && Math.abs(feet - h.y + 0.5) < 0.35; }
+
+  /** Work out what is being held, by us and by everybody else. */
+  _ensemble() {
+    const L = this.level, s = this.s, b = s.big ? BIG : SMALL, held = new Array(this.on.length).fill(0);
+    for (const h of L.holds) {
+      const mine = s.ground && s.dead <= 0 && this._holding(h, s.x, s.y - b.hh);
+      if (mine || this.crowd.some((c) => c.ground && this._holding(h, c.x, c.y - (c.big ? BIG : SMALL).hh))) held[h.ch]++;
+    }
+    for (const d of L.duets) {
+      if (this.solved & (1 << d.slot)) continue;
+      const past = (x, ground) => ground && x > d.x1;
+      if (past(s.x, s.ground && s.dead <= 0) || this.crowd.some((c) => past(c.x, c.ground))) { this.solved |= 1 << d.slot; this.emit('solved', { x: s.x, y: s.y, slot: d.slot }); }
+    }
+    L.channels.forEach((c, i) => {
+      if (c.latch && held[i] >= c.need) this.latched |= 1 << i;
+      const on = this.solved & (1 << c.slot) || this.latched & (1 << i) || (c.need > 0 && held[i] >= c.need) ? 1 : 0;
+      if (on === this.on[i]) return;
+      this.on[i] = on;
+      this.emit('hold', { channel: i, on: !!on, x: s.x, y: s.y });
+      // Nothing closes on Cubby. It stays air until he is out of it.
+      if (this._inChannel(i + 1, b)) s.ghostCh = i + 1;
+    });
+    if (s.ghostCh && !this._inChannel(s.ghostCh, b)) s.ghostCh = 0;
+  }
+
+  _inChannel(c, b) {
+    const s = this.s, { chan } = this.level;
+    for (let cy = Math.floor(s.y - b.hh); cy <= Math.floor(s.y + b.hh); cy++) for (let cx = Math.floor(s.x - b.hw); cx <= Math.floor(s.x + b.hw); cx++) {
+      if (cx >= 0 && cy >= 0 && cx < this.w && cy < this.h && chan[cy * this.w + cx] === c) return true;
+    }
+    return false;
+  }
+
+  /** Come down on a friend's head and be thrown up again. */
+  _leap(b, before) {
+    const s = this.s;
+    if (s.g < 0 || s.vy > -3) return;
+    for (const c of this.crowd) {
+      const k = c.big ? BIG : SMALL, top = c.y + k.hh;
+      if (!c.ground || Math.abs(s.x - c.x) > b.hw + k.hw - 0.06 || before - b.hh < top - 0.1 || s.y - b.hh > top) continue;
+      s.y = top + b.hh; s.vy = LEAP; s.slam = false; s.charge = true; s.cut = false; s.ground = false; s.coyote = 0;
+      this.emit('leap', { x: s.x, y: top, id: c.id });
+      return;
+    }
+  }
+
+  /** What somebody else has settled: duets solved, and gates opened for good in the same layout. */
+  settle(solved, latched) { this.solved |= solved; this.latched |= latched; }
+
+  /** Notes somebody else has found, for both of you. A boss gives up its own, one player at a time. */
+  gift(notes, doors) {
+    const s = this.s, L = this.level;
+    // Notes are numbered as they are in the level for one, whatever it looks like just now.
+    if (L.noteIds) notes = L.noteIds.reduce((m, id, i) => (notes & (1 << id) ? m | (1 << i) : m), 0);
+    if (L.boss || s.dead > 0 || s.won) return;
+    for (let i = 0; i < L.notes.length; i++) {
+      if (!(notes & (1 << i)) || s.notes & (1 << i)) continue;
+      s.notes |= 1 << i;
+      this.emit('note', { x: L.notes[i].x, y: L.notes[i].y, index: i, count: this.notesTaken, total: L.notes.length });
+      if (this.open) this.emit('open', { x: L.exit.x, y: L.exit.y });
+    }
+    for (const [bit, type] of [[1, T.PLATE_A], [2, T.PLATE_B]]) {
+      if (!(doors & bit) || s.doors & bit) continue;
+      const i = this.tiles.indexOf(type);
+      if (i < 0) continue;
+      s.doors |= bit;
+      this.emit('plate', { x: (i % this.w) + 0.5, y: (i / this.w) | 0, door: bit });
+    }
+  }
+
+  /** The notes we have, numbered so that every layout agrees. */
+  get found() { const { noteIds } = this.level; return noteIds ? noteIds.reduce((m, id, i) => (this.s.notes & (1 << i) ? m | (1 << id) : m), 0) : this.s.notes; }
+
+  /** Take up somebody else's clock, so that lifts and swaps are in step for both. */
+  join(tick) {
+    this.tick = tick;
+    this._placeMovers();
+    this._placeMovers();                // twice, or everything would seem to have moved at once
   }
 
   _onSwap() {
@@ -434,6 +535,7 @@ export class World {
     if (t === T.CRACK) return this.s.dyn[this.slot[cy * this.w + cx]] === 0;
     if (t === T.DOOR_A) return !(this.s.doors & 1);
     if (t === T.DOOR_B) return !(this.s.doors & 2);
+    if (t === T.GATE || t === T.BRIDGE) return this._shut(cy * this.w + cx, t);
     return t === T.SOLID || t === T.SLICK || t === T.PLANK || t === T.SLAB_LO || t === T.PAPER || t === T.SPRING || t === T.KEY || t === T.DRUM;
   }
 
@@ -557,7 +659,8 @@ export class World {
     if (!s.big && wind.y !== 0) s.vy = approach(s.vy, wind.y * 7.4, 88 * DT);
 
     this._moveX(b);
-    const landed = this._moveY(b);
+    const before = s.y, landed = this._moveY(b);
+    if (!landed && this.crowd.length) this._leap(b, before);
     this._probe(b, landed);
 
     if (s.ghostBeat && !this._touches(s.x, s.y, b.hw, b.hh, s.ghostBeat === 1 ? T.BEAT_A : T.BEAT_B)) s.ghostBeat = 0;
@@ -818,7 +921,7 @@ export class World {
       }
     }
 
-    if (this.help?.safe && stand && stand.mover < 0 && s.g > 0 && (stand.type === T.SOLID || stand.type === T.KEY)) this.safeAt = { x: s.x, y: s.y };
+    if ((this.help?.safe || this.level.party > 1) && stand && stand.mover < 0 && s.g > 0 && (stand.type === T.SOLID || stand.type === T.KEY)) this.safeAt = { x: s.x, y: s.y };
 
     s.wall = 0;
     if (!s.ground) {
@@ -883,7 +986,7 @@ export class World {
     for (let cy = Math.floor(y0); cy <= Math.floor(y1); cy++) {
       for (let cx = Math.floor(x0); cx <= Math.floor(x1); cx++) {
         const t = this.tile(cx, cy);
-        if (!isThorn(t)) continue;
+        if (t === T.SHEATH ? this.on[this.level.chan[cy * this.w + cx] - 1] : !isThorn(t)) continue;
         if (t === T.PISTON && this._phase !== 1) continue;
         let tx0 = cx + 0.14, tx1 = cx + 0.86, ty0 = cy, ty1 = cy + 0.5;
         if (t === T.THORN_D) { ty0 = cy + 0.5; ty1 = cy + 1; }
@@ -1053,7 +1156,7 @@ export class World {
   _die(cause) {
     const s = this.s;
     if (s.dead > 0) return;
-    if (this.help?.safe) { this._rescue(cause); return; }
+    if (this.help?.safe || this.shield > 0) { this._rescue(cause); return; }
     s.dead = DEATH_TIME;
     s.deaths++;
     this.emit('die', { x: s.x, y: s.y, cause });

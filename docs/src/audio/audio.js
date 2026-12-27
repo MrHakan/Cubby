@@ -392,6 +392,27 @@ export class Audio {
     this._chime(t, ok, 0.13, 0.4); this._note(t, ok, 0.14, 'marimba');
   }
 
+  /** The level is being rearranged: everything goes up, and comes down as something else. */
+  rebuild(more) {
+    if (!this.ctx || !this.song_) return;
+    const t = this.ctx.currentTime + 0.01, b = this.song_.band, c = b.chords[0].map((k) => b.root + k);
+    this._sweep(t, 1.5, 120, 5200, 0.28, 'bandpass', 1.4);
+    this._kick(t, 1, this.sfxGain);
+    for (let i = 0; i < 16; i++) { const k = more ? i : 15 - i; this._chime(t + 0.12 + i * 0.075, c[k % 4] + 12 * Math.floor(k / 4), 0.07 + i * 0.004, 0.6); }
+    [0, 0.09, 0.19, 0.31, 0.46, 0.66].forEach((d, i) => this._wood(t + 0.35 + d, 420 + i * 130, 0.16, this.sfxGain));
+    this._kick(t + 1.42, 1, this.sfxGain); this._snare(t + 1.42, 0.5, this.sfxGain);
+    c.forEach((m, i) => { this._chime(t + 1.44 + i * 0.012, m + 24, 0.16, 1.4); this._lead(t + 1.44, m, 0.7, 0.07, 'brass'); });
+  }
+
+  /** Portals: 'open', 'through', 'join' or 'part'. In the key of whatever is playing. */
+  portal(kind) {
+    if (!this.ctx || !this.song_) return;
+    const t = this.ctx.currentTime + 0.01, b = this.song_.band, c = b.chords[0].map((k) => b.root + k + 12);
+    const run = { open: [0, 1, 2, 3], through: [3, 2, 1, 0, 1, 2, 3], join: [0, 2, 3], part: [3, 1, 0] }[kind];
+    run.forEach((k, i) => this._chime(t + i * 0.075, c[k % c.length], 0.13, 0.7));
+    if (kind !== 'join') this._sweep(t, 0.6, kind === 'part' ? 1800 : 260, kind === 'part' ? 200 : 2600, 0.1, 'bandpass', 2);
+  }
+
   _blip(t, f0, f1, dur, v, type = 'triangle', wet = 0) {
     const g = this._env(t, 0.003, v, dur * 0.5, 0, dur * 0.3, dur * 0.3, this.sfxGain);
     if (wet) { const s = this.ctx.createGain(); s.gain.value = wet; g.connect(s); s.connect(this.sfxVerb); }
@@ -446,7 +467,7 @@ export class Audio {
         case 'tear': this._sweep(t, 0.13, 2400, 6500, 0.16); break;
         case 'squash': this._sweep(t, 0.14, 1200, 90, 0.4, 'lowpass', 3); this._blip(t, 300, 620, 0.12, 0.2, 'square'); break;
         case 'shell': this._blip(t, hz(c[1] + 12), hz(c[1] + 24), 0.12, 0.17, 'sine', 0.4); this._chime(t + 0.04, c[3] + 12, 0.1, 0.3); break;
-        case 'key': this._note(t, this._step(e.x) + 12, 0.2, 'musicbox', 0.4); break;
+        case 'key': { const k = ((e.x % 8) + 8) % 8, up = k < 5 ? k : 8 - k; this._note(t, c[up % 4] + 12 + 12 * (up >> 2), 0.2, 'musicbox', 0.4); break; }
         case 'drum':
           this._kick(t, e.good ? 0.95 : 0.6, this.sfxGain); this._blip(t, e.good ? 240 : 170, 84, 0.16, 0.3, 'sine');
           if (e.good) [0, 2].forEach((k) => this._chime(t + k * 0.02, c[k] + 12, 0.1, 0.35));
@@ -456,6 +477,9 @@ export class Audio {
         case 'string': this._note(t, c[0], 0.16, 'guitar', 0.4); break;
         case 'pluck': this._note(t, this._step(e.of - e.n), 0.15, 'guitar', 0.5); break;
         case 'tune': this._tune(t, e.index, world); break;
+        case 'leap': this._blip(t, 260, 1200, 0.13, 0.28, 'sine'); this._pluck(t + 0.03, c[1] + 24, 0.2, 'marimba', this.sfxGain); break;
+        case 'hold': this._wood(t, e.on ? 1320 : 700, 0.16, this.sfxGain); if (e.on) this._chime(t, c[e.channel % 4] + 12, 0.1, 0.5); break;
+        case 'solved': [0, 2, 3].forEach((k, i) => this._chime(t + i * 0.08, c[k] + 12, 0.15, 0.9)); break;
         case 'rescue': this._blip(t, 300, 640, 0.14, 0.14, 'sine', 0.3); break;
         case 'huff': this._blip(t, 180, 420, 0.16, 0.3, 'sine', 0.2); this._sweep(t, 0.14, 700, 200, 0.2); break;
         case 'spit': this._blip(t, 520, 190, 0.11, 0.16, 'square'); this._sweep(t, 0.08, 1800, 600, 0.12); break;

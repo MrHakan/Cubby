@@ -14,10 +14,10 @@ const KEYS = {
 const SWALLOW = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space']);
 
 const NAMES = {
-  arrows: { move: '← →', jump: 'Space', shift: 'X' },
-  wasd: { move: 'A D', jump: 'Space', shift: 'J' },
-  touch: { move: '◀ ▶', jump: 'jump', shift: 'size' },
-  pad: { move: 'stick', jump: 'A', shift: 'X' },
+  arrows: { move: '← →', jump: 'Space', shift: 'X', portal: 'T' },
+  wasd: { move: 'A D', jump: 'Space', shift: 'J', portal: 'T' },
+  touch: { move: '◀ ▶', jump: 'jump', shift: 'size', portal: '' },
+  pad: { move: 'stick', jump: 'A', shift: 'X', portal: 'LB' },
 };
 
 export class Input {
@@ -108,6 +108,7 @@ export class Input {
       if (b(0)) menu |= 1;
       if (b(1)) menu |= 2;
       if (b(9) || b(8)) menu |= 4;
+      if (b(4)) menu |= 128;
       if (ay < -0.5 || b(12)) menu |= 8;
       if (ay > 0.5 || b(13)) menu |= 16;
       if (bits & IN.LEFT) menu |= 32;

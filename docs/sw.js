@@ -1,6 +1,6 @@
 // Written by tools/offline.mjs. Keeps one whole copy of the game for when there
 // is no connection. With one, everything comes fresh from the network.
-const VERSION = 'cubby-c4ebe8fb8ede';
+const VERSION = 'cubby-436bb395cc3e';
 const FILES = [
   './',
   'assets/favicon.svg',
@@ -21,10 +21,12 @@ const FILES = [
   'src/lang/tr.js',
   'src/levels/bars.js',
   'src/levels/daily.js',
+  'src/levels/duets.js',
   'src/levels/fixed.js',
   'src/levels/friends.js',
   'src/levels/index.js',
   'src/levels/pars.js',
+  'src/levels/party.js',
   'src/levels/title.js',
   'src/levels/workshop.js',
   'src/levels/world1.js',
@@ -34,6 +36,11 @@ const FILES = [
   'src/levels/world5.js',
   'src/levels/world6.js',
   'src/main.js',
+  'src/net/office.js',
+  'src/net/portals.js',
+  'src/net/post.js',
+  'src/net/post.worker.js',
+  'src/net/schnorr.js',
   'src/render/batch.js',
   'src/render/cast.js',
   'src/render/creatures.js',
@@ -42,6 +49,7 @@ const FILES = [
   'src/render/math.js',
   'src/render/renderer.js',
   'src/render/scenery.js',
+  'src/render/scenery.level.js',
   'src/render/scenery.worker.js',
   'src/render/shaders.js',
   'src/render/stage.js',
@@ -49,11 +57,13 @@ const FILES = [
   'src/sim/boss.js',
   'src/sim/level.js',
   'src/sim/replay.js',
+  'src/sim/transplant.js',
   'src/sim/world.js',
   'src/ui/dom.js',
   'src/ui/draw.js',
   'src/ui/editor.js',
   'src/ui/extras.js',
+  'src/ui/portal.js',
   'src/ui/styles.css',
   'src/ui/workshop.js',
 ];

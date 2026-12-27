@@ -143,6 +143,25 @@ export function stepBoss(world) {
   }
 }
 
+/** It has been hit: it gives up a note, a few steps away toward the middle of the floor. */
+function hurt(world) {
+  const s = world.s, b = s.boss, spec = world.level.boss;
+  const mid = (world.level.entry.len + world.w) / 2, x = b.x + (b.x > mid ? -3.4 : 3.4);
+  s.loose[b.hits] = { x, y: spec.y + 1.1, at: world.tick + 45, from: b.x };
+  b.hits++;
+  b.reel = 1.25;
+  b.open = false;
+  world.emit('bosshit', { x: b.x, y: b.y + spec.h, hits: b.hits, of: spec.hits });
+}
+
+/** Somebody else has got further with theirs, so ours feels it too. */
+export function catchUp(world, hits) {
+  const b = world.s.boss;
+  if (!b || b.reel > 0 || b.mode === 'free' || b.hits >= Math.min(hits, world.level.boss.hits) || world.s.dead > 0) return;
+  if (b.mode === 'sleep') { b.mode = 'roar'; b.t = 0; }
+  hurt(world);
+}
+
 /** Is Cubby touching the boss, and who comes off worse? True means Cubby. */
 export function touchBoss(world, body) {
   const s = world.s, b = s.boss, spec = world.level.boss;
@@ -153,14 +172,8 @@ export function touchBoss(world, body) {
 
   if (s.vy * s.g < 0 && feet > top - 1) {
     if (b.open && s.big) {
-      // The note lands a few steps away, toward the middle of the floor.
-      const mid = (world.level.entry.len + world.w) / 2, x = b.x + (b.x > mid ? -3.4 : 3.4);
-      s.loose[b.hits] = { x, y: spec.y + 1.1, at: world.tick + 45, from: b.x };
-      b.hits++;
-      b.reel = 1.25;
-      b.open = false;
+      hurt(world);
       s.vy = 17 * s.g;
-      world.emit('bosshit', { x: b.x, y: top, hits: b.hits, of: spec.hits });
     } else {
       s.vy = (s.big ? 14.5 : 12) * s.g;
       world.emit('clank', { x: s.x, y: feet });

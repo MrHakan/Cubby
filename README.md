@@ -35,6 +35,7 @@ is heavy: it presses plates, flattens hushlings and ignores the weather.
 | Jump (hold for height) | `Space`, `Z`, `W`, `↑` | A |
 | Change size | `X`, `J`, `K`, `↓`, `Shift` | X |
 | Restart level | `R` | |
+| Open a portal, or go through one | `T` | LB |
 | Pause | `Esc`, `P` | Start |
 | Mute | `M` | |
 
@@ -72,6 +73,14 @@ be switched in Settings.
 - **Three marks a level:** beat the par time, find the hidden pink grace note,
   finish without dying. Grace notes unlock outfits. The plain cube from 2021 is
   there from the start.
+- **Portals.** Open one at the start of a level (`T`) and everybody in the same
+  level sees it. No names, no codes, up to four of you.
+- **Levels that rebuild themselves for company.** When somebody comes through,
+  the whole map comes apart, block by block, and lands as a different one, with
+  rooms nobody can get through alone: plates to hold for each other, bridges that
+  are only there while somebody stands still, walls you climb off a friend's
+  head. A third and a fourth player change them again. If they leave, the level
+  folds back to one, and you carry on from where you are.
 - **A scrapbook** of things worth trying once, **a band room** where you decide
   who plays, and **a camera**.
 - **It works offline** after the first visit, and installs to a home screen.
@@ -94,6 +103,7 @@ docs/                what GitHub Pages serves
   src/levels/          the levels, drawn as text, and what everyone says
   src/render/          the renderer, the scenery, Cubby and the creatures
   src/audio/           the synth and the composer
+  src/net/             portals: signed messages through public relays
   src/ui/ core/        screens, the editor, input, saving, languages
   src/lang/            translations. The English text is the key
   classic/             the 2021 version, complete
@@ -129,6 +139,10 @@ node tools/bars.mjs             # finish every room the daily song is dealt from
 node tools/bars.mjs --days 1-90 # and whole days of it
 node tools/test.mjs             # demos and ghosts repeat; nothing gets stuck in a wall
 node tools/test-play.mjs        # helping hands, replays, levels in links
+node tools/duets.mjs            # finish every room for company, for two, three and four
+node tools/duets.mjs --levels   # and every level with those rooms built in
+node tools/test-duets.mjs       # change the level under somebody's feet, over and over
+node tools/test-net.mjs         # signatures, relays, portals, and strangers who send rubbish
 node tools/lint.mjs             # no floating thorns, no missing translations
 node tools/offline.mjs          # list the files for offline play; run after any change
 ```
@@ -160,6 +174,47 @@ A run is a starting state and a list of key presses. That gives the ghost of you
 best run, the friend you race (the solver, slowed to 87%), the maker's ghost in a
 shared level, and every try at once: each attempt is played back in its own small
 world, starting from the bell it started from.
+
+### Two people need a solver that works as a team
+
+`src/levels/duets.js` draws seven rooms, each for any number from two to four, and
+`src/levels/party.js` builds two of them into a level wherever two of its own
+rooms meet on open ground.
+
+`tools/duets.mjs` searches a duet like a sliding puzzle: at any moment one player
+moves, in the real simulation at human timing, and the rest stand still on a plate
+or a mark. A room only counts if somebody gets through, if everybody else can
+follow, and if it can't be done with one player fewer. Its first drafts failed
+that: the solver found it could vault the walls off a friend standing on a perch.
+
+Going from one layout to another carries the run over: every note, crack, walker
+and bell is found again by the room it is in. The test plays the solver's own runs
+while the level keeps changing size, and Cubby has to be in the same place as if it
+never had.
+
+On screen it is one number in the vertex shader. Both layouts are drawn at once,
+and a wave goes out from Cubby: each block it reaches in the old one lets go, and
+each in the new one turns and lands.
+
+### Portals have no server
+
+A level's name and tiles are hashed into a word. An open portal says so under that
+word every few seconds, through a handful of public
+[Nostr](https://github.com/nostr-protocol/nostr) relays, and every game in that
+level is listening for it. A room is another word, and the people in it are whoever
+posts there: 25 poses a second, six messages a second, nothing at all while you
+stand still.
+
+It comes from strangers, so signatures are checked again here, every number is
+measured before it is used, and the most a message can do is draw a Cubby or hand
+you a note. Players never connect to each other, so nobody learns your address but
+the relays. It can be switched off in Settings, and then nothing is ever opened.
+
+To try it on one machine:
+
+```sh
+node tools/relay.mjs            # then open the game twice with ?relay=ws://localhost:7447
+```
 
 ### Bosses are lists
 

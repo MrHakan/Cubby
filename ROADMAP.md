@@ -115,4 +115,33 @@ play offline.
 - **Shops, currencies, upgrades.** Cubby is the same on the last level as on the
   first; the player is what improves.
 - **Health bars.** Instant retries are kinder than slow deaths.
-- **Two players at once.** Worth doing, but it changes every room. Later.
+
+## 5. Afterwards: portals
+
+"Two players at once" was on the list above, because sharing a screen would have
+changed every room. Being in the same level from two places doesn't, so it moved
+here.
+
+Open a portal at the start of a level, and it appears for everybody else who is in
+that level. Go through one and you play it together. There are no names, no codes
+and no list of rooms: the level you are in is the room.
+
+- **You see each other**, a quarter of a second behind. Company in your own outfit
+  is drawn in another colour, since there is no name to tell you apart.
+- **Notes and doors are shared**, so you can split up, and a hit on a boss counts
+  for everybody.
+- **The level is rebuilt for however many there are.** Two of seven rooms made for
+  company go in between its own, drawn for two, three or four. Bosses, the chase
+  in 5-5 and the tower in 3-5 have nowhere to put them, and stay as they are.
+- **The change is the show**: a wave goes out from you, every block jumps, turns
+  and comes down as part of the new map.
+- **Nobody is left stuck.** Once anybody gets through a duet it stays open, and if
+  everybody else leaves, the level goes back to being for one.
+- **You stay together** down the road and into the next level, until somebody goes
+  their own way.
+- **Shared runs set no times**, like any run with help.
+
+It borrows its plumbing from the netplay on
+[mrhakan.github.io](https://mrhakan.github.io/): signed messages through public
+relays, and no server of our own. It leaves out the direct connections, because
+those would show strangers your network address.

@@ -129,9 +129,26 @@ kbd {
 #card .num { font-size: 0.5em; margin-right: 0.6em; vertical-align: 0.36em; color: var(--note); }
 @keyframes card { 0% { opacity: 0; transform: translateY(0.5em); } 10%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 
+/* The level rearranges itself for company. */
+#party { position: fixed; left: 50%; top: 27%; translate: -50% -50%; width: max-content; max-width: 94vw; display: grid; justify-items: center; gap: 0.15em; color: #fff; text-align: center; pointer-events: none; animation: party 3.2s both; -webkit-text-stroke: 0.2em var(--ink); paint-order: stroke fill; }
+#party b { font-weight: 900; font-size: clamp(3.4em, 13vw, 8em); line-height: 0.95; letter-spacing: -0.03em; -webkit-text-stroke: 0.14em var(--ink); color: var(--note); }
+#party span { font-weight: 700; font-size: clamp(1.05em, 2.4vw, 1.5em); }
+@keyframes party { 0% { opacity: 0; transform: scale(0.2) rotate(-14deg); } 14% { opacity: 1; transform: scale(1.14) rotate(3deg); } 20%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-1.2em); } }
+@media (prefers-reduced-motion: reduce) { #party { animation: none; } }
+
+/* What can be done about a portal. */
+#portal { position: fixed; left: 50%; top: calc(max(1em, env(safe-area-inset-top)) + 2.7em); translate: -50% 0; width: max-content; max-width: 92vw; display: flex; align-items: center; gap: 0.7em; border: 0; border-radius: 0.55em; padding: 0.5em 0.9em 0.55em; background: rgb(26 20 48 / 0.78); color: #fff; font-weight: 700; font-size: 0.95em; text-align: left; cursor: pointer; animation: toast 260ms cubic-bezier(.2, 1.4, .4, 1); }
+#portal.through { background: var(--note); color: var(--ink); box-shadow: 0 0.28em 0 var(--note-lip); }
+#portal:disabled { cursor: default; pointer-events: none; }
+#portal kbd:empty { display: none; }
+#portal-who { display: flex; gap: 0.35em; }
+#portal-who:empty { display: none; }
+#portal-who i { width: 1.15em; height: 1.15em; border-radius: 0.3em; background: var(--c); box-shadow: inset 0 0.2em 0 rgb(255 255 255 / 0.4); }
+#portal-who i.far { opacity: 0.35; }
+
 #toast { position: fixed; left: 50%; bottom: max(1.6em, env(safe-area-inset-bottom)); translate: -50% 0; z-index: 5; max-width: 90vw; padding: 0.7em 1.2em 0.75em; border-radius: 0.6em; background: var(--face); color: var(--ink); font-weight: 700; box-shadow: 0 0.3em 0 var(--lip), 0 0.8em 1.6em rgb(26 20 48 / 0.35); pointer-events: none; animation: toast 260ms cubic-bezier(.2, 1.4, .4, 1); }
 @keyframes toast { from { opacity: 0; transform: translateY(1em); } }
-body.touch #toast { bottom: auto; top: calc(max(1em, env(safe-area-inset-top)) + 3em); }
+body.touch #toast { bottom: auto; top: calc(max(1em, env(safe-area-inset-top)) + 6.4em); }
 
 /* A change of level closes on Cubby and opens on Cubby, squarely. */
 #wipe::before { content: ''; position: absolute; left: var(--x, 50%); top: var(--y, 50%); width: 0; height: 0; border-radius: 12%; box-shadow: 0 0 0 300vmax var(--ink); opacity: 0; }
@@ -331,7 +348,8 @@ body.touch #card { bottom: calc(max(1.3em, env(safe-area-inset-bottom)) + clamp(
 @media (orientation: portrait) { body.on-title #touch { display: none; } }
 @media (max-height: 480px) {
   #s-title .stack { grid-template-columns: 1fr 1fr; margin-bottom: 0.9em; }
-  body #toast, body.touch #toast { left: auto; right: max(1.1em, env(safe-area-inset-right)); translate: 0 0; top: 4em; bottom: auto; font-size: 0.9em; }
+  #portal { top: calc(max(0.55em, env(safe-area-inset-top)) + 2.6em); font-size: 0.86em; }
+  body #toast, body.touch #toast { left: auto; right: max(1.1em, env(safe-area-inset-right)); translate: 0 0; top: 7em; bottom: auto; font-size: 0.9em; }
   #s-title .stack .four { grid-column: 1 / -1; }
   #s-title .go { font-size: 1em; }
   #card, body.touch #card { bottom: auto; top: max(0.55em, env(safe-area-inset-top)); left: 50%; translate: -50% 0; font-size: 1.5em; white-space: nowrap; }

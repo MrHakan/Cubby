@@ -29,6 +29,8 @@
   </button>
 </div>
 <div id="card" aria-live="polite" hidden><span class="num"></span><span class="name"></span></div>
+<button id="portal" data-do="portal" hidden><span id="portal-who" aria-hidden="true"></span><span id="portal-text"></span><kbd id="portal-key" translate="no">T</kbd></button>
+<div id="party" role="status" hidden><b></b><span></span></div>
 <div id="toast" role="status" hidden></div>
 <div id="wipe" aria-hidden="true"></div>
 
@@ -60,6 +62,7 @@
     <button class="block" data-do="watch" id="pause-watch">Watch every try</button>
     <button class="block" data-do="levels" id="pause-levels">Levels</button>
     <button class="block" data-do="workshop" id="pause-workshop">Back to the workshop</button>
+    <button class="block" data-do="part" id="pause-part">Go your own way</button>
     <button class="block" data-do="photo">Take a picture</button>
     <button class="block" data-do="settings">Settings</button>
     <button class="block quiet" data-do="title">Quit to title</button>
@@ -72,7 +75,7 @@
   <p id="end-more"></p>
   <nav class="stack">
     <button class="block go" data-do="title">Back to the start</button>
-    <button class="block" data-do="watch">Watch every try</button>
+    <button class="block" data-do="watch" id="end-watch">Watch every try</button>
     <button class="block" data-do="levels">Levels</button>
   </nav>
 </section>
@@ -84,7 +87,7 @@
   <nav class="stack">
     <button class="block go" data-do="share" id="done-share">Share</button>
     <button class="block" data-do="again">Play it again</button>
-    <button class="block" data-do="watch">Watch every try</button>
+    <button class="block" data-do="watch" id="done-watch">Watch every try</button>
     <button class="block" data-do="keep" id="done-keep">Keep a copy to change</button>
     <button class="block" data-do="workshop" id="done-workshop">Back to the workshop</button>
     <button class="block quiet" data-do="title">Quit to title</button>
@@ -177,6 +180,9 @@
       <label class="tick"><input type="checkbox" name="shells">Endless shells: change size in the air as often as you like</label>
       <label class="tick"><input type="checkbox" name="safe">Nothing hurts</label>
       <p class="hint">Play it your way. Everything still opens; only best times are set without help.</p>
+      <h3>Company</h3>
+      <label class="tick"><input type="checkbox" name="portals">Portals to other players in the same level</label>
+      <p class="hint">No names and no codes. While you play, public message relays pass on which level you are in, your outfit and where your Cubby is. They see your network address; other players don’t.</p>
       <h3>Comfort</h3>
       <label class="tick"><input type="checkbox" name="rumble">Rumble</label>
       <label class="tick"><input type="checkbox" name="shake">Camera shake</label>
@@ -191,6 +197,7 @@
         <dt><kbd>Space</kbd> <kbd>Z</kbd> <kbd>W</kbd> <kbd>↑</kbd></dt><dd>Jump. Hold to go higher</dd>
         <dt><kbd>X</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>↓</kbd></dt><dd>Change size</dd>
         <dt><kbd>R</kbd></dt><dd>Restart level</dd>
+        <dt><kbd>T</kbd></dt><dd>Open a portal, or go through one</dd>
         <dt><kbd>Esc</kbd> <kbd>P</kbd></dt><dd>Pause</dd>
         <dt><kbd>M</kbd></dt><dd>Mute</dd>
       </dl>
