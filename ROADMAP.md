@@ -128,9 +128,15 @@ and no list of rooms: the level you are in is the room.
 
 - **You see each other**, a quarter of a second behind. Company in your own outfit
   is drawn in another colour, since there is no name to tell you apart.
+- **Three talismans**, in 2-4, 4-3 and 6-3 and nowhere else. Whoever puts one on sees
+  a course the others can't, and is too amazed to move; the others walk it, and break
+  the spell at the far end. The blocks are the same in everybody's game and only the
+  drawing differs. With more people there are more talismans, each showing a part, or
+  a gate to hold for one another. Falling costs nothing, and holding the size button
+  takes a talisman off again, so nobody is stuck in one.
 - **Notes and doors are shared**, so you can split up, and a hit on a boss counts
   for everybody.
-- **The level is rebuilt for however many there are.** Two of seven rooms made for
+- **The level is rebuilt for however many there are.** Rooms made for
   company go in between its own, drawn for two, three or four.
 - **The tower in 3-5 is drawn again** instead, being one room: a floor somebody
   holds open, two shafts that open the way for each other, and a floor that takes

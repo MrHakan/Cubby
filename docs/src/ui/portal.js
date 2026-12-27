@@ -86,7 +86,7 @@ export class PortalDesk {
     if (this.net.going && this.net.place === this.net.going.place) this._back();
     // Whoever can only watch has nothing but pictures, so they stay out.
     const mute = this.game.world?.wear >= 0;
-    if (mute !== this.mute) { this.mute = mute; this.tray(mute); }
+    if (mute !== this.mute) { this.mute = mute; document.body.classList.toggle('staring', mute); this.tray(mute); }
     this._answer();
     this._address();
     this.sign();

@@ -730,8 +730,8 @@ export class Stage {
       this.homing = null;
       if (!on.length) return (this.watched = null);
       // The one furthest along, and the others with them as far as they fit.
-      const first = on.reduce((a, b) => (b.x > a.x ? b : a)), last = on.reduce((a, b) => (b.x < a.x ? b : a)), room = this.view.viewH * this.r.aspect * 0.3;
-      return (this.watched = { x: Math.max((first.x + last.x) / 2, first.x - room) + 1.6, y: (first.y + last.y) / 2 + (first.y - last.y) * 0.2 });
+      const first = on.reduce((a, b) => (b.x > a.x ? b : a)), last = on.reduce((a, b) => (b.x < a.x ? b : a)), room = this.view.viewH * this.r.aspect * 0.12;
+      return (this.watched = { x: Math.max((first.x + last.x) / 2, first.x - room) + 1.6, y: (first.y + last.y) / 2 + (first.y - last.y) * 0.2 + (this.r.aspect > 1 ? this.view.viewH * 0.09 : 0) });
     }
     if (this.homing) {
       const h = this.homing;

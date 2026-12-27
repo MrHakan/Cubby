@@ -242,6 +242,12 @@ body.touch #clipcard kbd { display: none; }
 #emotes-all button { width: 3.3em; height: 3.3em; background: rgb(255 255 255 / 0.12); }
 #emotes-all kbd { position: absolute; right: -0.2em; bottom: -0.3em; font-size: 0.62em; }
 body.touch #emotes-all kbd { display: none; }
+/* With a talisman on, the pictures stay out: in one thin row, clear of the course. */
+body.staring #emotes-open { display: none; }
+@media (orientation: landscape) {
+  body.staring #emotes-all { grid-template-columns: repeat(8, auto); gap: 0.35em; padding: 0.4em; }
+  body.staring #emotes-all button { width: 2.6em; height: 2.6em; }
+}
 
 #toast { position: fixed; left: 50%; bottom: max(1.6em, env(safe-area-inset-bottom)); translate: -50% 0; z-index: 5; max-width: 90vw; padding: 0.7em 1.2em 0.75em; border-radius: 0.6em; background: var(--face); color: var(--ink); font-weight: 700; box-shadow: 0 0.3em 0 var(--lip), 0 0.8em 1.6em rgb(26 20 48 / 0.35); pointer-events: none; animation: toast 260ms cubic-bezier(.2, 1.4, .4, 1); }
 @keyframes toast { from { opacity: 0; transform: translateY(1em); } }
@@ -461,6 +467,7 @@ body.touch #card { bottom: calc(max(1.3em, env(safe-area-inset-bottom)) + clamp(
 @media (max-height: 480px) {
   #company { top: calc(max(0.55em, env(safe-area-inset-top)) + 2.6em); font-size: 0.86em; }
   body #toast, body.touch #toast { left: auto; right: max(1.1em, env(safe-area-inset-right)); translate: 0 0; top: 7em; bottom: auto; font-size: 0.9em; }
+  body.staring #toast, body.touch.staring #toast { right: auto; left: 50%; translate: -50% 0; top: auto; bottom: 0.9em; }
   .cubes { font-size: 0.94em; }
   /* The name of the game is what the title is for. */
   #s-title .cubes { font-size: 0.8em; }
