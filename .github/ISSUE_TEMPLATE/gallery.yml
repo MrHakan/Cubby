@@ -1,0 +1,14 @@
+name: "Galeri / Gallery"
+description: "Yaptığın bölümü galeriye gönder. Send a level you made to the gallery."
+labels: ["made level"]
+body:
+  - type: markdown
+    attributes:
+      value: "Beğendiklerimiz oyundaki galeriye girer ve herkes oynayabilir. Burada yazan her şeyi herkes görür. The ones we like go into the gallery in the game, for everybody to play. Everything here is public."
+  - type: textarea
+    id: level
+    attributes:
+      label: "Bölümün bağlantısı / Link to the level"
+      description: "Oyun doldurur. Boşsa bağlantı panoda: buraya yapıştır (Ctrl+V), başına sonuna bir şey ekleme. The game fills this in. If it is empty, the link is on your clipboard: paste it here, with nothing before or after it."
+    validations:
+      required: true

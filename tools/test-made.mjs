@@ -192,6 +192,14 @@ for (const [what, put, more] of [['a gate nothing opens', (f) => { f(9, 3, 9, 9,
   }
   check('they took turns', turns > 50, `${turns} in ${steps}`);
 }
+{
+  // A recording that is nothing but one long word used to keep whoever opened it waiting for ever.
+  const { readRun } = await import('../docs/src/levels/workshop.js'), good = relay.proof || river.proof || unseen.proof, t0 = performance.now();
+  let refused = 0;
+  for (const k of ['a'.repeat(5000), 'a'.repeat(200) + '!', '1'.repeat(60) + '.!', '.', '', 'a1..a1', 'a']) try { readRun({ f: good.from, k }); } catch { refused++; }
+  check('a hostile recording is refused, and at once', refused === 7 && performance.now() - t0 < 200, `${refused} in ${(performance.now() - t0).toFixed(0)} ms`);
+  check('and a real one is not', readRun({ f: good.from, k: good.keys }).keys === good.keys && readRun({ f: good.from, k: 'a1.' }).keys === 'a1.');
+}
 // Levels made before there were such pieces are called what they were.
 check('older levels keep their names', out({ ...fresh(2), title: 'x' }).level.data.company === undefined && !JSON.stringify(out(fresh(2)).level.data.legend).includes('α'));
 

@@ -254,3 +254,15 @@ ghosts too while there is room (6000 characters). A file takes everything. Mergi
 ever adds: of two times the quicker one stays, two versions of a level both do, and what
 was there before can be put back. A run that comes along is played through first, so a
 time is what its run says it is.
+
+### The gallery
+
+- **No server, and the last word is the owner's.** An issue is a letterbox that is there
+  already, and a label is a decision that can be taken back.
+- **The label that lets a level in is on no form.** A form labels a stranger's issue by
+  itself, so that one only says what the issue is. And a label alone is not believed:
+  whoever added it has to be allowed to change the game.
+- **What was looked at is what hangs.** The level has to stand in the open, on a line of its
+  own, and be the only one. Editing the issue later, or opening it again, changes nothing.
+- **Playing does not ask GitHub anything.** The levels are in a file beside the game, so
+  nobody new learns a player's address.

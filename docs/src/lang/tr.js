@@ -705,5 +705,23 @@ export const TR = {
   'The game carries on from here.': 'Kaldığın yerden devam edebilirsin.',
   'There was nothing in it that this device didn’t have.': 'İçindekilerin hepsi bu cihazda zaten vardı.',
 
+  // --- galeri
+  'Gallery': 'Galeri',
+  'Send to the gallery': 'Galeriye gönder',
+  'Into the gallery?': 'Galeriye girsin mi?',
+  'It opens a form on GitHub. You need an account there, and everybody can see what you send. The levels we like go into the gallery, for everybody to play.': 'GitHub’da bir form açılır. Orada hesabın olmalı ve gönderdiğini herkes görebilir. Beğendiğimiz bölümler galeriye girer, herkes oynar.',
+  'Copy the link': 'Bağlantıyı kopyala',
+  'This one is too long for the form to fill itself in. The link is copied when you go: paste it there.': 'Bu bölüm uzun, form kendiliğinden dolmaz. Çıkarken bağlantı kopyalanır, forma yapıştır.',
+  'It is too big for the gallery. Make it shorter, or finish it in fewer moves.': 'Galeri için fazla büyük. Bölümü kısalt ya da daha az hareketle bitir.',
+  'Link copied. Paste it into the form': 'Bağlantı kopyalandı. Forma yapıştır',
+  'Link copied': 'Bağlantı kopyalandı',
+  'Copy the link and paste it into the form': 'Bağlantıyı kopyalayıp forma yapıştır',
+  'Nothing hangs here yet. Yours could be the first!': 'Burası henüz boş. İlk bölüm seninki olabilir!',
+  'The gallery is out of reach. Try again when you are online.': 'Galeriye ulaşılamadı. İnternete bağlanınca yeniden dene.',
+  'No connection. This is how it was last time.': 'Bağlantı yok. En son gördüğün hali bu.',
+  'Try again': 'Yeniden dene',
+  'Your best {time}': 'En iyi süren {time}',
+  'This level doesn’t work any more': 'Bu bölüm artık çalışmıyor',
+
   'Connection lost. Trying again': 'Bağlantı koptu, yeniden deneniyor',
 };

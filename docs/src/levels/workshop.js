@@ -172,7 +172,8 @@ export function readRun(d) {
     if (typeof v !== 'boolean' && !(Number.isFinite(v) && Math.abs(v) < (k === 'x' || k === 'y' ? 1000 : 25))) throw new Error('bad start');
     from[k] = v;
   }
-  if (typeof d.k !== 'string' || !/^(?:[0-9a-v][0-9a-z]{1,4}\.?)+$/.test(d.k)) throw new Error('bad run');
+  // Dots between them, always: were they optional, a long word without any would keep this busy for years.
+  if (typeof d.k !== 'string' || !/^[0-9a-v][0-9a-z]{1,4}(?:\.[0-9a-v][0-9a-z]{1,4})*\.?$/.test(d.k)) throw new Error('bad run');
   if (d.k.split('.').reduce((sum, k) => sum + (k ? parseInt(k.slice(1), 36) : 0), 0) > 120 * 1200) throw new Error('long run');
   return { from, keys: d.k };
 }
