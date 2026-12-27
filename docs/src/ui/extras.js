@@ -12,7 +12,7 @@ import { STAMP } from '../levels/workshop.js';
 const LOOK = {
   whale: ['w', '#a9def3'], still: ['#', '#ffe9c9'], clean: ['T', '#ffd23f'], heavy: ['H', '#ff9fb8'], flip: ['F', '#e4d5ff'], rim: ['M', '#ffe9a8'],
   tune: [',', '#8f1d3a'], brass: ['r', '#c4485a'], listen: ['x', '#8fe0b8'], again: ['^', '#ffb4a2'], watch: ['1', '#1f2168'], run: ['G', '#5fb6ef'],
-  daily: ['B', '#ffc58a'], week: ['K', '#d9688a'], maker: ['X', '#46c48c'], post: ['O', '#9883ea'], photo: ['@', '#fff0c9'], grace: ['+', '#ffe0ea'], friend: ['o', '#ffd05e'],
+  daily: ['B', '#ffc58a'], week: ['K', '#d9688a'], maker: ['X', '#46c48c'], post: ['O', '#9883ea'], photo: ['@', '#fff0c9'], portal: ['2', '#d8ccff'], grace: ['+', '#ffe0ea'], friend: ['o', '#ffd05e'],
 };
 
 export function fillScrapbook(save) {

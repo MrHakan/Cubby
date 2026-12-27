@@ -329,6 +329,32 @@ export class World {
     }
   }
 
+  /** Notes somebody else has found, for both of you. A boss gives up its own, one player at a time. */
+  gift(notes, doors) {
+    const s = this.s, L = this.level;
+    if (L.boss || s.dead > 0 || s.won) return;
+    for (let i = 0; i < L.notes.length; i++) {
+      if (!(notes & (1 << i)) || s.notes & (1 << i)) continue;
+      s.notes |= 1 << i;
+      this.emit('note', { x: L.notes[i].x, y: L.notes[i].y, index: i, count: this.notesTaken, total: L.notes.length });
+      if (this.open) this.emit('open', { x: L.exit.x, y: L.exit.y });
+    }
+    for (const [bit, type] of [[1, T.PLATE_A], [2, T.PLATE_B]]) {
+      if (!(doors & bit) || s.doors & bit) continue;
+      const i = this.tiles.indexOf(type);
+      if (i < 0) continue;
+      s.doors |= bit;
+      this.emit('plate', { x: (i % this.w) + 0.5, y: (i / this.w) | 0, door: bit });
+    }
+  }
+
+  /** Take up somebody else's clock, so that lifts and swaps are in step for both. */
+  join(tick) {
+    this.tick = tick;
+    this._placeMovers();
+    this._placeMovers();                // twice, or everything would seem to have moved at once
+  }
+
   _onSwap() {
     this.emit('swap', { phase: this._phase });
     // A block never closes on Cubby. It stays air for whoever is inside it

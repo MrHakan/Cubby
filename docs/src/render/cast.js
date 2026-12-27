@@ -24,7 +24,7 @@ export class Cast {
     if (level.entry.len && line) {
       const home = level.entry.len - 2.6;
       this.friend = { ...body(home, level.entry.y, -1.15, 0.92), kind: who.kind, voice: who.voice, home, said: false, wave: 0, bye: false };
-      this.friend.label = this.say(who.name, line, () => this.friend.said && Math.abs(this.px - this.friend.x) < 9, this.friend, 1.75);
+      this.friend.label = this.say(who.name, line, () => this.friend.said && !this._aside && Math.abs(this.px - this.friend.x) < 9, this.friend, 1.75);
     }
 
     // --- neighbours. Each needs a few level cells to itself and nothing sharp near by.
@@ -84,6 +84,9 @@ export class Cast {
     return label;
   }
 
+  /** A portal needs room, and is a better thing to look at than a speech bubble. */
+  get _aside() { return this.place === this.stage.cur && this.stage.gates.size > 0; }
+
   reset() {
     if (this.boss) Object.assign(this.boss, { healed: 0, freed: 0, flash: 0, tuck: 0 });
   }
@@ -118,7 +121,7 @@ export class Cast {
     f.wake = damp(f.wake, f.said ? 1 : 0, 5, dt);
     if (f.said && !f.bye && d > 8) { f.bye = true; f.wave = 1.8; f.vy = 4; }
     // Comes along for a few steps, and then thinks better of it.
-    const to = f.said && !f.bye ? clamp(this.px - Math.sign(d) * 1.5, f.home - 2.5, f.home + 2.6) : f.x;
+    const to = this._aside ? f.home - 2.2 : f.said && !f.bye ? clamp(this.px - Math.sign(d) * 1.5, f.home - 2.5, f.home + 2.6) : f.x;
     const v = Math.abs(to - f.x) > 0.25 ? Math.sign(to - f.x) * 3.6 : 0;
     f.x += v * dt;
     f.walk = damp(f.walk, v ? 1 : 0, 12, dt);

@@ -12,7 +12,7 @@
 import { T } from '../sim/level.js';
 import { BIG, SMALL, DT } from '../sim/world.js';
 import { Batch } from './batch.js';
-import { CubbyView, COATS, frame } from './cubby.js';
+import { CubbyView, COATS, SPARE, frame } from './cubby.js';
 import { t } from '../core/i18n.js';
 import { Cast } from './cast.js';
 import { buildDiorama } from './diorama.js';
@@ -173,6 +173,8 @@ export class Stage {
     this.fx = new Batch(700);
     this.front = renderer.group();      // Cubby and the particles
     this.cubby = new CubbyView();
+    this.company = new Map();           // the others: id -> { view, coat, was }
+    this.gates = new Map();             // portals, and how open each one is
     this.setCoat('blue');
     this.friends = ['#fff0dc', '#ff9a3d', '#8fce6d', '#5c7cff', '#9883ea', '#c79bff'].map(rgb);
     this.particles = Array.from({ length: MAX_PARTICLES }, () => ({ life: 0 }));
@@ -192,7 +194,24 @@ export class Stage {
   setCoat(id) {
     const c = COATS.find((k) => k.id === id) || COATS[0];
     this.coat = c;
-    this.cubby.setCoat({ body: rgb(c.body), small: rgb(c.small), belly: rgb(c.belly), ears: c.ears ? rgb(c.ears) : null, plain: !!c.plain });
+    this.cubby.setCoat(this._cloth(c));
+    for (const v of this.company.values()) v.coat = null;
+  }
+
+  _cloth(c) { return { body: rgb(c.body), small: rgb(c.small), belly: rgb(c.belly), ears: c.ears ? rgb(c.ears) : null, plain: !!c.plain }; }
+
+  /** What somebody else wears here. Never the same as you, or as anybody else in sight. */
+  coatOf(f) {
+    let v = this.company.get(f.id);
+    if (!v) this.company.set(f.id, v = { view: new CubbyView(), coat: null, was: null });
+    const own = COATS[f.coat];
+    if (!v.coat || v.own !== own) {
+      const taken = [this.coat, ...[...this.company.values()].filter((k) => k !== v).map((k) => k.coat)];
+      v.own = own;
+      v.coat = [own, ...SPARE].find((c) => !taken.includes(c)) || SPARE[0];
+      v.view.setCoat(this._cloth(v.coat));
+    }
+    return v.coat;
   }
 
   // --------------------------------------------------------------- staging
@@ -447,14 +466,14 @@ export class Stage {
   }
 
   /** The shell breaks into the eight cubes it was made of. */
-  shed(x, y, dir, g, power) {
+  shed(x, y, dir, g, power, col = this.cubby.coat.body) {
     for (let i = 0; i < 8; i++) {
       const p = this._p();
       const lx = (i & 1) - 0.5, ly = ((i >> 1) & 1) - 0.5, lz = ((i >> 2) & 1) - 0.5;
       p.x = x + lx * 0.5; p.y = y + ly * 0.5; p.z = lz * 0.5;
       p.vx = lx * 6 - dir * 9 * power * (0.6 + Math.random() * 0.5);
       p.vy = ly * 6 - g * (dir ? 1 : 8) * power + 2 * g; p.vz = lz * 6;
-      p.max = p.life = 0.55 + Math.random() * 0.25; p.size = 0.2 * (0.5 + power * 0.5); p.col = this.cubby.coat.body; p.grav = 22 * g; p.drag = 1;
+      p.max = p.life = 0.55 + Math.random() * 0.25; p.size = 0.2 * (0.5 + power * 0.5); p.col = col; p.grav = 22 * g; p.drag = 1;
     }
   }
 
@@ -485,7 +504,7 @@ export class Stage {
    * @param {number} alpha how far we are into the next simulation step
    * @param {{x:number,y:number}} prev Cubby at the previous step
    */
-  draw(dt, world, alpha, prev, { ghosts = [], camera = null } = {}) {
+  draw(dt, world, alpha, prev, { ghosts = [], camera = null, company = null, doors = null } = {}) {
     this.time += dt;
     // What the neighbours dance to: the song you can hear, whichever level it is from.
     this.beat = world.s.started ? world.beat : this.back ? this.back.world.beat : 0;
@@ -526,6 +545,7 @@ export class Stage {
         if (p === cur) {
           if (s.chase && s.chase.on) this._hush(B, world);
           for (const g of ghosts) this._ghost(B, g);
+          this._gates(B, dt, doors || [], seen);
         }
         this._wind(p, dt, seen);
         const night = p.theme.night || 0;
@@ -538,6 +558,7 @@ export class Stage {
       this.r.layer(p.g, 'spikes', 'spike', K, { dynamic: true });
     }
     this.ox = this.oy = 0;
+    if (company) this._company(F, dt, places, company);
 
     if (s.dead <= 0 && s.horn < 0) this.cubby.draw(F, px, py, s, b.hh);
     this._drawParticles(X, dt);
@@ -969,6 +990,89 @@ export class Stage {
       return;
     }
     frame(B, s.x, s.y, -0.75, h, who < 0 ? 0.028 : 0.04, who < 0 ? KEY.white : this.friends[who], { glow: 0.5, yaw });
+  }
+
+  // --------------------------------------------------------------- company
+
+  /** Everybody who came through, wherever on the stage they are. */
+  _company(F, dt, places, net) {
+    const now = net.now(), at = (place) => places.find((p) => p.level.place === place);
+    for (const id of this.company.keys()) if (!net.friends.has(id)) this._goodbye(id);
+    for (const f of net.friends.values()) {
+      this.coatOf(f);
+      const v = this.company.get(f.id);
+      const s = f.pose(now, (i, place) => at(place)?.world.movers[i] || null), p = at(s.place);
+      if (!p) { v.was = null; continue; }
+      const x = s.x + p.x, y = s.y + p.y, was = v.was, b = s.big ? BIG : SMALL, cloth = v.view.coat;
+      v.x = x; v.y = y;
+      if (!was) { v.view.reset(s); this.ringOut(x, y, cloth.small, 18, 6); v.view.flash = 1; }
+      else {
+        const dir = Math.abs(s.vx) > 7 ? Math.sign(s.vx) : 0;
+        if (was.big && !s.big) {
+          if (s.ground) v.view.kick(-4);
+          else { v.view.flash = 1; v.view.kick(6); v.view.spin = dir * Math.PI * 2; }
+          this.shed(x, y, s.ground ? 0 : dir, s.g, s.ground ? 0.5 : 1, cloth.body);
+        } else if (!was.big && s.big) v.view.kick(5);
+        if (!was.ground && s.ground) { v.view.kick(was.slam ? -9 : -4); this.puff(x, y - s.g * b.hh, was.slam ? 16 : 6, s.g); }
+        else if (was.ground && !s.ground && s.vy * s.g > 3) v.view.kick(5);
+        if (!was.dead && s.dead) this.burst(x, y, 16, 8, [cloth.body, cloth.small], {});
+        if (was.dead && !s.dead) v.view.reset(s);
+      }
+      v.was = s;
+      v.view.update(dt, s);
+      if (s.dead || s.hidden) continue;
+      this._light(x, y + 0.2, 1, 3.5, scalec(cloth.small, 0.1 + (this._theme().night || 0) * 0.6));
+      v.view.draw(F, x, y, s, b.hh, 0.5);
+    }
+  }
+
+  _goodbye(id) {
+    const v = this.company.get(id);
+    this.company.delete(id);
+    if (v.was) this.ringOut(v.x, v.y, v.view.coat.small, 18, 6);
+  }
+
+  /** Portals: a door of blocks, turning, and further in than there is room for. */
+  _gates(B, dt, doors, seen) {
+    const y = this.cur.level.entry.y, t = this.time;
+    for (const d of doors) {
+      if (!this.gates.has(d.room)) this.gates.set(d.room, { open: 0, place: this.cur });
+      Object.assign(this.gates.get(d.room), { x: d.x, coat: d.coat, on: true });
+    }
+    for (const [room, g] of this.gates) {
+      if (g.place !== this.cur) { this.gates.delete(room); continue; }
+      const on = g.on;
+      g.on = false;
+      g.open = on ? damp(g.open, 1, 5, dt) : g.open - dt * 2.5;
+      if (g.open <= 0) { this.gates.delete(room); continue; }
+      if (!seen(g.x)) continue;
+      const k = Math.min(1, g.open) * (1 + Math.sin(t * 2.2) * 0.02), body = rgb(g.coat.body), light = rgb(g.coat.small), cx = g.x, cy = y + 1.45;
+      // The frame: blocks walking round a square.
+      for (let i = 0; i < 18; i++) {
+        const u = (i / 18 + t * 0.045) % 1 * 4, side = Math.floor(u), v = (u - side) * 2 - 1;
+        const [fx, fy] = [[v, 1], [1, -v], [-v, -1], [-1, v]][side], bob = 0.15 + 0.035 * Math.sin(t * 3 + i * 1.7);
+        B.box(cx + fx * 1.02 * k, cy + fy * 1.4 * k, -0.85 + Math.sin(t * 1.6 + i) * 0.06, bob * k, bob * k, bob, i % 3 ? body : light, { rot: t * 0.6 + i, bevel: 0.05, glow: i % 3 ? 0.35 : 1.1, gloss: 0.6 });
+      }
+      // And inside, squares within squares, each a little further round.
+      for (let i = 0; i < 6; i++) {
+        const z = 1 - i / 6, r = t * (0.35 + i * 0.16) * (i % 2 ? -1 : 1);
+        B.box(cx, cy, -1.12 + i * 0.05, 0.86 * z * k, 1.2 * z * k, 0.02, mixc(i % 2 ? body : scalec(body, 0.28), KEY.white, i * 0.07), { rot: Math.sin(r) * 0.5 * (i / 6 + 0.15), bevel: 0.01, glow: 0.25 + i * 0.22 });
+      }
+      this._light(cx, cy, 1, 5.5, scalec(light, 1.1 * k));
+      if (on && Math.random() < dt * 9) {
+        const p = this._p(), a = Math.random() * 6.283;
+        p.home = { x: cx, y: cy }; p.hx = Math.cos(a) * 1.7; p.hy = Math.sin(a) * 2; p.x = cx + p.hx; p.y = cy + p.hy; p.z = -0.6; p.vx = p.vy = 0;
+        p.max = p.life = 0.8; p.size = 0.06; p.col = light;
+      }
+    }
+  }
+
+  /** We have just come out of one. */
+  arrive(world) {
+    const s = world.s;
+    this.cubby.reset(s); this.cubby.flash = 1; this.cubby.spin = Math.PI * 2; this.cubby.kick(9);
+    this.ringOut(s.x, s.y, KEY.cubbySmall, 26, 9);
+    this.shake(0.25);
   }
 
   /** One of the tries in a replay, ending the way it did. */

@@ -5,7 +5,7 @@
  * four times over: the ghost of your best run, the friend you can race, the
  * maker's run inside a shared level, and every try at once.
  */
-import { World, DT } from './sim/world.js';
+import { World, DT, BIG } from './sim/world.js';
 import { Recorder, decodeInputs } from './sim/replay.js';
 import { parseLevel } from './sim/level.js';
 import { LEVELS, getLevel } from './levels/index.js';
@@ -40,6 +40,7 @@ export class Game {
     this.last = null;               // the level just finished, and every try at it
     this.camera = null;             // photo mode's
     this.jam = null;                // the band room's clock
+    this.net = null;                // portals, and whoever came through one
     this.first = null;              // where the road out of the title goes
     this._last = 0;
     this._slow = 0; this._fast = 0;
@@ -91,6 +92,7 @@ export class Game {
   _open(meta, level, mode) {
     this.meta = meta;
     this.mode = mode;
+    this.net?.leave();
     this.world = new World(level);
     this.behind = null;
     this._start();
@@ -102,8 +104,12 @@ export class Game {
     this._prepare(true);
     this.audio.hush(false);
     this.audio.song(meta, this.world, mode !== 'play');
+    this._where();
     this.on.level?.(this);
   }
+
+  /** Tell the portals which level this is. Levels still being made are nobody's business. */
+  _where() { this.net?.at(this.mode === 'play' && this.kind !== 'made' ? this.world.level.place : null); }
 
   /** Everything that begins afresh with each level, however it was reached. */
   _start() {
@@ -111,6 +117,7 @@ export class Game {
     this.prev = { x: w.s.x, y: w.s.y };
     this.assisted = false;            // slowed down, or helped
     this.helped = false;
+    this.together = false;            // with somebody else
     this.recorder = null;             // both wait for the start line
     this.arrival = null;
     this.tries = [];
@@ -200,6 +207,7 @@ export class Game {
     this.demo = null;
     this._start();
     this._prepare();
+    this._where();
     this.audio.walkOn(this.meta, this.world);
   }
 
@@ -215,6 +223,45 @@ export class Game {
     this.stage.restart(this.world);
     this.audio.song(this.meta, this.world);
     this.on.level?.(this);
+  }
+
+  /** Whether a portal could be opened here and now. */
+  get atStart() { return this.mode === 'play' && !this.world.s.started && this.kind !== 'made' && !this.run; }
+
+  /** Where the nth portal of this level stands: just before the start line. */
+  doorX(n) { return this.world.level.spawn.x - 2.4 - n * 3; }
+
+  /** Through a portal at `x`, to wherever the others are. */
+  through(room, x) {
+    if (!this.net.through(room)) return;
+    this.run = null;
+    if (this.world.s.started) this.restart();
+    const s = this.world.s;
+    Object.assign(s, { x, y: this.world.level.entry.y + BIG.hh + 0.01, vx: 0, vy: 9, big: true, g: 1, ground: false, slam: false, wall: 0, mover: -1 });
+    this.prev = { x: s.x, y: s.y };
+    this._withCompany();
+    this.stage.arrive(this.world);
+  }
+
+  /** From here on this run is shared, so it sets no times and can't be replayed. */
+  _withCompany() { this.together = this.assisted = true; this.ghost = null; this.now = null; this.tries = []; }
+
+  /** What the people we are with have found is ours too. */
+  _share(w) {
+    for (const f of this.net.here()) {
+      if (!this.together) this._withCompany();
+      const { place, notes, doors } = f.has(this.net.now());
+      if (place === w.level.place) w.gift(notes, doors);
+    }
+  }
+
+  /** Our own Cubby, for the others to draw. */
+  _me() {
+    const w = this.world, s = w.s, m = s.mover >= 0 ? w.movers[s.mover] : null;
+    return {
+      x: s.x, y: s.y, big: s.big, ground: s.ground || s.rail >= 0, slam: s.slam, dead: s.dead > 0, g: s.g, face: s.face, hidden: s.horn >= 0, started: s.started && !s.won,
+      ride: m ? s.mover : -1, rx: m ? m.x : 0, ry: m ? m.y : 0, tick: w.tick, notes: w.level.boss ? 0 : s.notes, doors: s.doors,
+    };
   }
 
   pause() {
@@ -259,7 +306,9 @@ export class Game {
     this.stage.draw(paused ? 0 : dt * speed, this.world, this.acc / DT, this.prev, {
       ghosts: this.mode === 'replay' ? this.ghosts : this.mode === 'play' && this.ghost ? [this.ghost] : [],
       camera: this.camera || (this.mode === 'title' ? this._titleCamera() : null),
+      company: this.net, doors: this.mode === 'play' || this.mode === 'paused' || this.mode === 'won' ? this.doors?.() : null,
     });
+    this.net?.tick(this.mode === 'play' || this.mode === 'paused' || this.mode === 'won' ? this._me() : null);
     if (this.jam) { this.jam.time += dt; this.jam.beat = (this.jam.time * this.jam.bpm) / 60; this.audio.frame(this.jam, 1); }
     else this.audio.frame(this.world, running ? speed : 0);
     this.on.frame?.(this);
@@ -295,6 +344,7 @@ export class Game {
     this.prev.x = w.s.x; this.prev.y = w.s.y;
     w.step(mask);
     if (this.ghost && this.recorder) this._follow(this.ghost);
+    if (this.net && this.mode === 'play') this._share(w);
     this.behind?.step(0);             // lifts in the last level carry on until they are out of sight
 
     if (!w.events.length) return;
@@ -307,9 +357,11 @@ export class Game {
       if (e.type === 'spawn') { if (this.now) this._cut(); this.prev.x = w.s.x; this.prev.y = w.s.y; this.on.note?.(this); }
       else if (e.type === 'note' || e.type === 'grace') this.on.note?.(this, e);
       else if (e.type === 'start' && this.mode === 'play') {
+        const theirs = this.net?.clock();
+        if (theirs != null) w.join(theirs);
         this.arrival = w.arrival();
         this.recorder = new Recorder();
-        this._cut();
+        if (!this.together) this._cut();
         this.on.begin?.(this);
       } else if (e.type === 'win') { this._through(); return; }
     }
@@ -347,7 +399,7 @@ export class Game {
     const grace = w.s.graces !== 0 && w.s.graces === (1 << w.level.graces.length) - 1;
     const run = this.recorder ? { from: this.arrival, keys: this.recorder.toString() } : null;
     const facts = { time, grace, deaths: w.s.deaths, tries: this.tries.length, assisted: this.assisted, run };
-    const out = { meta: L, kind: this.kind, time, grace, deaths: w.s.deaths, par: this.par, assisted: this.assisted, tries: this.tries.length, helped: this.helped, run, news: {} };
+    const out = { meta: L, kind: this.kind, time, grace, deaths: w.s.deaths, par: this.par, assisted: this.assisted, tries: this.tries.length, helped: this.helped, together: this.together, run, news: {} };
     if (this.kind === 'daily') out.news = this.save.recordDaily(L.day, facts);
     else if (this.kind === 'song') {
       out.news = this.save.record(L.id, { ...facts, friend: !this.assisted && time <= friendTime(L.id) });
@@ -400,6 +452,8 @@ export class Game {
     this.meta = last.meta;
     this.mode = 'replay';
     this.world = new World(last.level);
+    this.net?.leave();
+    this._where();
     this.behind = this.ahead = this.ghost = this.recorder = this.now = null;
     this.tries = [];
     this.ghosts = [];

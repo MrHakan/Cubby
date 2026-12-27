@@ -15,6 +15,7 @@ import { Scrapbook } from './core/stickers.js';
 import { $, el, hand, home, ICON } from './ui/dom.js';
 import { SKIES } from './ui/draw.js';
 import { Workshop } from './ui/workshop.js';
+import { PortalDesk } from './ui/portal.js';
 import { BandRoom, Camera, fillScrapbook, stickerCount } from './ui/extras.js';
 
 const save = new Save();
@@ -33,6 +34,9 @@ const game = new Game({ stage, renderer, input, audio, save });
 const book = new Scrapbook(save, (s) => toast(t('New in your scrapbook: {name}', { name: t(s.name) })));
 const band = new BandRoom({ game, audio, save });
 const camera = new Camera({ game, stage, canvas: renderer.canvas, title: () => game.meta.id });
+// ?relay=ws://… is for the tests, and for playing on a network of your own.
+const relay = new URLSearchParams(location.search).get('relay');
+const portals = new PortalDesk({ game, save, stage, audio, toast: (s) => toast(s), relays: relay ? [relay] : undefined });
 const workshop = new Workshop({ save, show, ui: (k) => audio.ui(k), play: (data, level) => enter(() => game.open(data, level, 'made')) });
 
 // ------------------------------------------------------------------ screens
@@ -58,6 +62,7 @@ function show(name, { back = false } = {}) {
   document.body.classList.toggle('on-title', name === 'title');
   $('#s-title').style.opacity = 1;
   $('#hud').hidden = !playing;
+  $('#portal').style.visibility = playing ? '' : 'hidden';
   $('#touch').hidden = !((playing || name === 'title') && input.device === 'touch');
   if (!playing) $('#card').hidden = true;
   $('#signs').style.visibility = playing ? '' : 'hidden';
@@ -244,9 +249,10 @@ function fillPause() {
   const { kind } = game;
   $('#pause-name').textContent = `${kind === 'song' ? `${game.meta.id} ` : ''}${nameOf(game.meta)}`;
   // Only on the road, before the next level has begun: there is nothing there to lose.
-  $('#pause-watch').hidden = !(kind === 'song' && game.last && game.last.index === game.index - 1 && !game.world.s.started && !game.run);
+  $('#pause-watch').hidden = !(kind === 'song' && game.last?.tries.length && game.last.index === game.index - 1 && !game.world.s.started && !game.run);
   $('#pause-levels').hidden = kind !== 'song';
   $('#pause-workshop').hidden = kind !== 'made';
+  $('#pause-part').hidden = !game.net?.friends.size;
 }
 
 const calmDefault = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -264,7 +270,7 @@ function applySettings() {
 function fillSettings() {
   const f = $('#options'), s = save.settings;
   f.lang.value = language(); f.music.value = s.music; f.sfx.value = s.sfx; f.speed.value = String(s.speed);
-  f.ghost.value = s.ghost; f.rumble.checked = s.rumble; f.shells.checked = s.shells; f.safe.checked = s.safe; f.shake.checked = s.shake; f.calm.checked = s.calm ?? calmDefault; f.high.checked = s.high === true;
+  f.ghost.value = s.ghost; f.rumble.checked = s.rumble; f.portals.checked = s.portals; f.shells.checked = s.shells; f.safe.checked = s.safe; f.shake.checked = s.shake; f.calm.checked = s.calm ?? calmDefault; f.high.checked = s.high === true;
 }
 $('#options').addEventListener('input', (e) => {
   const { name, type, checked, value } = e.target;
@@ -273,6 +279,7 @@ $('#options').addEventListener('input', (e) => {
   applySettings();
   if (name === 'sfx') audio.ui('move');
   if (name === 'rumble') input.rumble(0.8, 120);
+  if (name === 'portals') portals.wake();
 });
 $('#options').addEventListener('submit', (e) => e.preventDefault());
 
@@ -312,6 +319,7 @@ let walkedIn = false;            // the card waits for the start line when Cubby
 game.first = nextIndex;
 game.on.level = () => {
   book.fresh();
+  portals.wake();
   if (game.mode !== 'play') return;
   if (!game.run && !walkedIn) split(null);
   fillSlots();
@@ -334,6 +342,7 @@ let shown = '';
 game.on.frame = () => {
   const at = performance.now(), dt = Math.min(0.1, (at - seenAt) / 1000);
   seenAt = at;
+  portals.frame(dt);
   if (game.jam) { band.frame(); return; }
   if (screen === 'title') {
     // Run off the end of the name and the menu lets you go.
@@ -385,7 +394,7 @@ game.on.replayed = () => {
 };
 
 function watch() {
-  if (!game.last) return;
+  if (!game.last?.tries.length) return;
   after = screen === 'end' || screen === 'done' ? screen : null;
   book.give('watch');
   wipe(() => { walkedIn = false; game.watch(); show(null); fillSlots(); card(); });
@@ -405,7 +414,8 @@ const marksFor = (r) => el('ul', {},
 
 function results(r) {
   const lines = [], k = r.run_;
-  if (r.assisted) lines.push(t('Played with a helping hand, so the time isn’t kept'));
+  if (r.together) lines.push(t('Played together, so the time isn’t kept'));
+  else if (r.assisted) lines.push(t('Played with a helping hand, so the time isn’t kept'));
   else if (r.news.best && r.news.was != null) lines.push(t('{n} s faster than your best', { n: (r.news.was - r.time).toFixed(2) }));
   const coat = r.news.grace && COATS.find((c) => c.need === save.graces);
   if (coat) lines.push(t('New outfit: {name}', { name: t(coat.name) }));
@@ -426,6 +436,7 @@ function fillDone() {
     post: () => t(r.time < r.meta.theirs ? 'You beat its maker’s {time}.' : 'Its maker took {time}.', { time: clock(r.meta.theirs) }),
   }[r.kind]();
   $('#done-share').hidden = r.kind === 'made' && !workshop.draft?.proof;
+  $('#done-watch').hidden = !game.last.tries.length;
   $('#done-keep').hidden = r.kind !== 'post';
   $('#done-workshop').hidden = r.kind !== 'made';
 }
@@ -450,6 +461,7 @@ async function share() {
 }
 
 function fillEnd() {
+  $('#end-watch').hidden = !game.last?.tries.length;
   const total = LEVELS.reduce((sum, L) => sum + (save.level(L.id)?.time || 0), 0);
   $('#end-line').textContent = t('{n} levels, and your best runs add up to {time}.', { n: LEVELS.length, time: clock(total) });
   const left = LEVELS.length - save.graces;
@@ -471,6 +483,8 @@ const ACTIONS = {
   band() { show('band'); },
   songback() { band.step(-1); },
   songnext() { band.step(1); },
+  portal() { if (screen === null) portals.press(); },
+  part() { portals.part(); show(null); game.resume(); },
   photo() { show('photo'); },
   async snap() { if (await camera.snap()) { book.give('photo'); toast(t('Picture saved')); } },
   watch,
@@ -534,7 +548,7 @@ input.onAny = () => audio.unlock();
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-do]');
   if (!b) return;
-  if (!['back'].includes(b.dataset.do)) audio.ui('go');
+  if (!['back', 'portal', 'part'].includes(b.dataset.do)) audio.ui('go');
   ACTIONS[b.dataset.do]();
 });
 
@@ -567,6 +581,7 @@ addEventListener('keydown', (e) => {
     if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) ACTIONS.pause();
     else if (game.mode === 'replay' && !e.repeat && ['Space', 'Enter'].includes(e.code)) game.on.replayed();
     else if (e.code === 'KeyR' && !e.repeat && game.mode === 'play') restart();
+    else if (e.code === 'KeyT' && !e.repeat) portals.press();
     return;
   }
   if (e.code === 'Escape' && !e.repeat) {
@@ -594,6 +609,7 @@ addEventListener('keydown', (e) => {
 });
 
 input.onPad = (b) => {
+  if (screen === null && b & 128) portals.press();
   if (screen === null) { if (b & 4 || (game.mode === 'replay' && b & 3)) ACTIONS.pause(); return; }
   if (screen === 'title') { if (b & 4) ACTIONS.play(); return; }
   if (b & 8) steer(0, -1);
@@ -610,6 +626,7 @@ input.onDevice = (d) => {
   document.body.classList.toggle('touch', d === 'touch');
   $('#touch').hidden = !((screen === null || screen === 'title') && d === 'touch');
   stage.relabel(input.names);
+  $('#portal-key').textContent = input.names.portal;
 };
 
 document.addEventListener('visibilitychange', () => { if (document.hidden && screen === null) ACTIONS.pause(); });
@@ -619,6 +636,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && scr
 input.attachTouch($('#touch'));
 document.body.classList.toggle('touch', input.device === 'touch');
 stage.names = input.names;
+$('#portal-key').textContent = input.names.portal;
 stage.setCoat(save.coat);
 applySettings();
 game.title(save.cleared > 0);
@@ -655,7 +673,7 @@ follow();
 if (!new URLSearchParams(location.search).has('manual')) game.start();
 
 // For the tests, and for anyone curious.
-window.cubby = { game, stage, renderer, input, audio, save, show, LEVELS, workshop, band, camera, book };
+window.cubby = { game, stage, renderer, input, audio, save, show, LEVELS, workshop, band, camera, book, portals };
 
 // Keep a copy for when there is no connection.
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

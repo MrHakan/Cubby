@@ -392,6 +392,15 @@ export class Audio {
     this._chime(t, ok, 0.13, 0.4); this._note(t, ok, 0.14, 'marimba');
   }
 
+  /** Portals: 'open', 'through', 'join' or 'part'. In the key of whatever is playing. */
+  portal(kind) {
+    if (!this.ctx || !this.song_) return;
+    const t = this.ctx.currentTime + 0.01, b = this.song_.band, c = b.chords[0].map((k) => b.root + k + 12);
+    const run = { open: [0, 1, 2, 3], through: [3, 2, 1, 0, 1, 2, 3], join: [0, 2, 3], part: [3, 1, 0] }[kind];
+    run.forEach((k, i) => this._chime(t + i * 0.075, c[k % c.length], 0.13, 0.7));
+    if (kind !== 'join') this._sweep(t, 0.6, kind === 'part' ? 1800 : 260, kind === 'part' ? 200 : 2600, 0.1, 'bandpass', 2);
+  }
+
   _blip(t, f0, f1, dur, v, type = 'triangle', wet = 0) {
     const g = this._env(t, 0.003, v, dur * 0.5, 0, dur * 0.3, dur * 0.3, this.sfxGain);
     if (wet) { const s = this.ctx.createGain(); s.gain.value = wet; g.connect(s); s.connect(this.sfxVerb); }
@@ -446,7 +455,7 @@ export class Audio {
         case 'tear': this._sweep(t, 0.13, 2400, 6500, 0.16); break;
         case 'squash': this._sweep(t, 0.14, 1200, 90, 0.4, 'lowpass', 3); this._blip(t, 300, 620, 0.12, 0.2, 'square'); break;
         case 'shell': this._blip(t, hz(c[1] + 12), hz(c[1] + 24), 0.12, 0.17, 'sine', 0.4); this._chime(t + 0.04, c[3] + 12, 0.1, 0.3); break;
-        case 'key': this._note(t, this._step(e.x) + 12, 0.2, 'musicbox', 0.4); break;
+        case 'key': { const k = ((e.x % 8) + 8) % 8, up = k < 5 ? k : 8 - k; this._note(t, c[up % 4] + 12 + 12 * (up >> 2), 0.2, 'musicbox', 0.4); break; }
         case 'drum':
           this._kick(t, e.good ? 0.95 : 0.6, this.sfxGain); this._blip(t, e.good ? 240 : 170, 84, 0.16, 0.3, 'sine');
           if (e.good) [0, 2].forEach((k) => this._chime(t + k * 0.02, c[k] + 12, 0.1, 0.35));

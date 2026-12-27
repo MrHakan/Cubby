@@ -18,6 +18,7 @@ export const STICKERS = [
   { id: 'week', name: 'Regular', how: 'Finish the daily song seven days in a row' },
   { id: 'maker', name: 'Composer', how: 'Finish a level you made yourself' },
   { id: 'post', name: 'Pen pal', how: 'Finish a level somebody sent you' },
+  { id: 'portal', name: 'Side by side', how: 'Finish a level with somebody who came through a portal' },
   { id: 'photo', name: 'Say cheese', how: 'Take a picture' },
   { id: 'grace', name: 'Perfect pitch', how: 'Find every grace note' },
   { id: 'friend', name: 'Friendly rivalry', how: 'Be quicker than a friend', secret: true },
@@ -65,6 +66,7 @@ export class Scrapbook {
   }
 
   finished(r, { helped, streak }) {
+    if (r.together) this.give('portal');
     if (r.kind === 'made' && !helped) this.give('maker');
     if (r.kind === 'post') this.give('post');
     if (r.kind === 'daily') { this.give('daily'); if (streak >= 7) this.give('week'); }

@@ -17,6 +17,13 @@ export const COATS = [
   { id: 'star', name: 'Starlight', body: '#2a2f7a', small: '#5a63d6', belly: '#ffe9a8', ears: '#ffe9a8', need: 36 },
 ];
 
+/** For company in the same outfit as you, or as each other: there are no names to go by. */
+export const SPARE = [
+  { id: 'spare-1', body: '#ff8a3d', small: '#ffb27a', belly: '#ffe9d2' },
+  { id: 'spare-2', body: '#35b56e', small: '#74dba0', belly: '#ddf8e6' },
+  { id: 'spare-3', body: '#c264ff', small: '#dba0ff', belly: '#f4e3ff' },
+];
+
 export class CubbyView {
   constructor() { this.reset(); this.coat = null; }
 
@@ -72,8 +79,9 @@ export class CubbyView {
    * @param {number} x @param {number} y world position of the hitbox centre
    * @param {object} s simulation state
    * @param {number} hh current half height of the hitbox
+   * @param {number} back how far behind the front to stand
    */
-  draw(out, x, y, s, hh) {
+  draw(out, x, y, s, hh, back = 0) {
     const c = this.coat;
     const S = this.size;
     const sy = 1 + this.sq, sx = 1 - this.sq * 0.55;
@@ -96,7 +104,7 @@ export class CubbyView {
       opt.quat = extra ? quat(extra) : q0;
       opt.bevel = Math.min(bevel * S, hx * S * 0.98, hy * S * 0.98, hz * S * 0.98);
       opt.gloss = gloss; opt.glow = glow + 0.06 + this.flash * 0.5;
-      out.box(x + X * cr - py * sr, oy + X * sr + py * cr, Z, hx * S * sx, hy * S * (sy + breathe), hz * S, col, opt);
+      out.box(x + X * cr - py * sr, oy + X * sr + py * cr, Z - back, hx * S * sx, hy * S * (sy + breathe), hz * S, col, opt);
     };
 
     const t = clamp((this.size - 0.5) * 2, 0, 1);

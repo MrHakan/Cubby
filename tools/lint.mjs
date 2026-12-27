@@ -41,7 +41,7 @@ for (const [i, L] of LEVELS.entries()) {
   const { readFileSync } = await import('node:fs');
   const read = (p) => readFileSync(new URL(`../docs/${p}`, import.meta.url), 'utf8');
   const blanks = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
-  const main = ['src/main.js', 'src/ui/workshop.js', 'src/ui/editor.js', 'src/ui/extras.js'].map(read).join('\n'), page = read('index.html').split('<body>')[1].replace(/<script[\s\S]*|<noscript>.*<\/noscript>|<select name="lang"[\s\S]*?<\/select>/g, '');
+  const main = ['src/main.js', 'src/ui/workshop.js', 'src/ui/editor.js', 'src/ui/extras.js', 'src/ui/portal.js'].map(read).join('\n'), page = read('index.html').split('<body>')[1].replace(/<script[\s\S]*|<noscript>.*<\/noscript>|<select name="lang"[\s\S]*?<\/select>/g, '');
   const words = new Set([
     ...LEVELS.map((l) => l.title), ...NAMES.flat(), ...STICKERS.flatMap((s) => [s.name, s.how]), ...PIECES.flatMap(([d, list]) => [d, ...list.map(([, name]) => name)]),
     'Rub out', 'Move along', 'Drums', 'Bass', 'Chords', 'Sparkle', 'Melody', 'Last song', 'Next song', 'Song', 'World',

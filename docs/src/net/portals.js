@@ -1,0 +1,295 @@
+/**
+ * Portals: how two people in the same level find each other.
+ *
+ * No names, no codes and no list of rooms. Open a portal at the start of a
+ * level and it says so, over and over, under a word made from that level. Any
+ * game standing in the same level is listening for that word, so the portal
+ * appears there too. Whoever goes through starts posting where their Cubby is
+ * to the portal's own word, and that is all a room is: the people who post there.
+ *
+ * What travels is a level, an outfit, where a Cubby is and which notes it has.
+ * It all comes from strangers, so everything is measured before it is used, and
+ * nothing in here can do more than draw a Cubby or hand you a note.
+ */
+
+export const MOST = 4;                  // Cubbys in one room, you included
+const TELL = 5000;                      // how often an open portal says so
+const FORGET = 13000;                   // and how long one is remembered after it stops
+const STEP = 40;                        // ms between two poses
+const PACK = 160;                       // ms of poses in one message
+const IDLE = 1200;                      // how often somebody standing still says so
+const GONE = 7000;                      // unheard from for this long is gone
+const LAG = 270;                        // how far behind the others are drawn
+
+const HEX16 = /^[0-9a-f]{16}$/;
+const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+
+/** Sixteen hex digits from any text. Not a secret, only a name. */
+export function hash(text) {
+  let a = 0x811c9dc5, b = 0x1b873593;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193) >>> 0;
+    b = (Math.imul(b ^ c, 0x85ebca6b) + ((b << 13) | (b >>> 19))) >>> 0;
+  }
+  return a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0');
+}
+
+/** The name of a level: the same for two people only if their levels are the same, tile for tile. */
+export const placeOf = (id, rooms) => hash(`${id}|${rooms.join('|')}`);
+
+const F = { big: 1, ground: 2, slam: 4, dead: 8, up: 16, left: 32, hidden: 64, started: 128 };
+const Q = 50;                           // poses are measured to a fiftieth of a tile
+
+/** Everything about a Cubby that somebody else needs to draw it. */
+function poseOf(m) {
+  const flags = (m.big ? F.big : 0) | (m.ground ? F.ground : 0) | (m.slam ? F.slam : 0) | (m.dead ? F.dead : 0)
+    | (m.g < 0 ? F.up : 0) | (m.face < 0 ? F.left : 0) | (m.hidden ? F.hidden : 0) | (m.started ? F.started : 0);
+  // On something that moves, where on it. It may not be in quite the same place over there.
+  return [Math.round((m.x - m.rx) * Q), Math.round((m.y - m.ry) * Q), flags, m.ride];
+}
+const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
+
+/** Somebody else in the room. */
+class Friend {
+  constructor(id) {
+    this.id = id;
+    this.poses = [];                    // { t, place, x, y, flags, ride }, in their time
+    this.drift = Infinity;              // our clock less theirs, at its quickest
+    this.at = 0;
+    this.coat = 0; this.place = ''; this.beat = null;
+  }
+
+  /** @param {object} m a message that has been checked @param {number} now */
+  hear(m, now) {
+    this.at = now;
+    this.coat = m.c; this.place = m.l;
+    // The quickest message so far says how far apart the clocks are. Creep, in case they part.
+    this.drift = Math.min(this.drift + 0.5, now - m.t);
+    const last = this.poses.at(-1), n = m.s.length;
+    if (last && m.t < last.t - 5000) { this.poses = []; this.drift = now - m.t; }       // they started again
+    m.s.forEach((s, i) => {
+      const t = m.t - (n - 1 - i) * STEP, p = { t, place: m.l, x: s[0] / Q, y: s[1] / Q, flags: s[2], ride: s[3], notes: m.n, doors: m.d }, was = this.poses.at(-1);
+      if (was && t <= was.t) return;                                                      // late, and already covered
+      // Nothing is sent while somebody stands still, so they stood still until just before this.
+      if (was && t - was.t > STEP * 1.6 && was.place === p.place) this.poses.push({ ...was, t: t - STEP });
+      this.poses.push(p);
+    });
+    if (this.poses.length > 90) this.poses.splice(0, this.poses.length - 90);
+    const s = this.poses.at(-1);
+    this.beat = s.flags & F.started ? { tick: m.k, at: now } : null;
+  }
+
+  _now(now) {
+    const t = now - this.drift - LAG, k = this.poses;
+    let i = k.length - 1;
+    while (i > 0 && k[i].t > t) i--;
+    return i;
+  }
+
+  /** What they had found by the moment they are drawn at, so a note goes as they touch it. */
+  has(now) { return this.poses[this._now(now)]; }
+
+  /**
+   * Where they are, a moment ago.
+   * @param {(ride:number, place:string)=>({x:number,y:number}|null)} ride where a moving thing is over here
+   */
+  pose(now, ride) {
+    const t = now - this.drift - LAG, k = this.poses, i = this._now(now);
+    const a = k[i], b = k[i + 1] && k[i + 1].place === a.place ? k[i + 1] : a;
+    const at = (p) => { const m = p.ride >= 0 ? ride(p.ride, p.place) : null; return m ? { x: p.x + m.x, y: p.y + m.y } : p; };
+    const p = at(a), q = at(b), far = Math.abs(p.x - q.x) + Math.abs(p.y - q.y) > 2.5;
+    const u = a === b || far ? 0 : Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t))), dt = a === b || far ? 1 : (b.t - a.t) / 1000;
+    const f = a.flags, moving = a !== b && !far;
+    return {
+      place: a.place, x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u,
+      vx: moving ? (q.x - p.x) / dt : 0, vy: moving ? (q.y - p.y) / dt : 0,
+      big: !!(f & F.big), ground: !!(f & F.ground), slam: !!(f & F.slam), dead: !!(f & F.dead), hidden: !!(f & F.hidden),
+      g: f & F.up ? -1 : 1, face: f & F.left ? -1 : 1, charge: true, wall: 0,
+    };
+  }
+}
+
+/** Is this a message about a Cubby, with nothing odd in it? */
+function readable(m, coats) {
+  return HEX16.test(m.l) && whole(m.c, 0, coats - 1) && whole(m.n, 0, 1023) && whole(m.d, 0, 3) && whole(m.k, 0, 1e8) && Number.isFinite(m.t) && Math.abs(m.t) < 1e13
+    && Array.isArray(m.s) && m.s.length > 0 && m.s.length <= 8
+    && m.s.every((s) => Array.isArray(s) && s.length === 4 && whole(s[0], -100 * Q, 700 * Q) && whole(s[1], -60 * Q, 120 * Q) && whole(s[2], 0, 255) && whole(s[3], -1, 200));
+}
+
+export class Portals {
+  /**
+   * @param {{office:{me:string|null, listen:Function, say:Function}, coats:number, now?:()=>number, random?:()=>number}} o
+   * `office` can be anything that listens and says; the tests use a corkboard.
+   */
+  constructor({ office, coats, now = () => performance.now(), random = Math.random }) {
+    Object.assign(this, { office, coats, now, random });
+    this.on = {};                       // appear(portal), join(friend), part(friend), change()
+    this.place = null;                  // the level we are in
+    this.room = null;                   // the room we are in
+    this.portal = null;                 // ours, if it is open: { place }
+    this.coat = 0;
+    this.friends = new Map();
+    this.found = new Map();             // room -> { room, from, coat, at, first }
+    this.told = -Infinity; this.owed = Infinity; this.asked = -Infinity;
+    this.pack = []; this.sent = -Infinity; this.last = null; this.due = 0;
+  }
+
+  _word(kind, name) { return `cubby-1-${kind}-${name}`; }
+
+  _listen() {
+    this.office.listen([...(this.place ? [this._word('level', this.place)] : []), ...(this.room ? [this._word('room', this.room)] : [])]);
+  }
+
+  /** The post office has just opened, or opened again. */
+  hello() { this._listen(); this.asked = -Infinity; this._ask(); if (this.portal) this.owed = this.now() + 400; }
+
+  _ask() {
+    const now = this.now();
+    if (!this.place || now - this.asked < 1500) return;
+    this.asked = now;
+    this.office.say(this._word('level', this.place), { v: 1, a: 'ask' });
+  }
+
+  /** We are in a level now, or nowhere. Whoever we are with stays with us. */
+  at(place) {
+    if (place === this.place) return;
+    this._flush();
+    if (this.portal) this.shut();
+    this.place = place;
+    this.found.clear();
+    this._listen();
+    this.asked = -Infinity;
+    this._ask();
+    this.on.change?.();
+  }
+
+  /** Portals open in this level that we are not already part of. */
+  get portals() { return [...this.found.values()].filter((p) => p.room !== this.room).sort((a, b) => a.first - b.first).slice(0, 3); }
+  get full() { return this.friends.size + 1 >= MOST; }
+  /** The people here with us, in the same level. */
+  here() { return [...this.friends.values()].filter((f) => f.place === this.place); }
+
+  open() {
+    if (this.portal || !this.place) return;
+    if (!this.room) this._enter(Array.from({ length: 16 }, () => Math.floor(this.random() * 16).toString(16)).join(''));
+    this.portal = { place: this.place };
+    this._tell();
+    this.on.change?.();
+  }
+
+  shut() {
+    if (!this.portal) return;
+    this.office.say(this._word('level', this.portal.place), { v: 1, a: 'shut', r: this.room });
+    this.portal = null;
+    if (!this.friends.size) this._enter(null);
+    this.on.change?.();
+  }
+
+  /** Go through somebody's portal. */
+  through(room) {
+    if (!this.found.has(room)) return false;
+    this.leave();
+    this._enter(room);
+    this.on.change?.();
+    return true;
+  }
+
+  /** Go our own way. */
+  leave() {
+    if (!this.room) return;
+    if (this.portal) { this.office.say(this._word('level', this.portal.place), { v: 1, a: 'shut', r: this.room }); this.portal = null; }
+    this.office.say(this._word('room', this.room), { v: 1, a: 'bye' });
+    this._enter(null);
+    this.on.change?.();
+  }
+
+  _enter(room) {
+    this.room = room;
+    this.friends.clear();
+    this.pack = []; this.last = null; this.sent = -Infinity;
+    this._listen();
+  }
+
+  _tell() {
+    this.told = this.now();
+    this.owed = Infinity;
+    if (!this.full) this.office.say(this._word('level', this.portal.place), { v: 1, a: 'open', r: this.room, c: this.coat });
+  }
+
+  /** @param {string} word @param {string} from @param {object} m */
+  hear(word, from, m) {
+    const now = this.now();
+    if (this.place && word === this._word('level', this.place)) {
+      if (m.a === 'ask') { if (this.portal) this.owed = Math.min(this.owed, Math.max(now + 80 + this.random() * 300, this.told + 1000)); return; }
+      if (typeof m.r !== 'string' || !HEX16.test(m.r)) return;
+      const was = this.found.get(m.r);
+      if (m.a === 'shut') { if (was?.from === from) { this.found.delete(m.r); this.on.change?.(); } return; }
+      if (m.a !== 'open' || !whole(m.c, 0, this.coats - 1) || (was && was.from !== from)) return;
+      if (was) { was.at = now; was.coat = m.c; return; }
+      // One portal a person, and not so many that they could fill the memory.
+      for (const [k, p] of this.found) if (p.from === from) this.found.delete(k);
+      if (this.found.size >= 12) return;
+      const p = { room: m.r, from, coat: m.c, at: now, first: now };
+      this.found.set(m.r, p);
+      if (m.r !== this.room) { this.on.appear?.(p); this.on.change?.(); }
+      return;
+    }
+    if (!this.room || word !== this._word('room', this.room)) return;
+    const f = this.friends.get(from);
+    if (m.a === 'bye') { if (f) this._part(f); return; }
+    if (m.a !== 'is' || !readable(m, this.coats)) return;
+    if (f) { f.hear(m, now); return; }
+    if (this.full) return;
+    const fresh = new Friend(from);
+    fresh.hear(m, now);
+    this.friends.set(from, fresh);
+    this.last = null;                                    // say where we are, even if we have not moved
+    this.sent = -Infinity;
+    this.on.join?.(fresh);
+    this.on.change?.();
+  }
+
+  _part(f) { this.friends.delete(f.id); this.on.part?.(f); this.on.change?.(); }
+
+  /**
+   * Once a frame.
+   * @param {object|null} me our own Cubby: x, y, big, ground, slam, dead, g, face, hidden, started, ride, rx, ry, tick, notes, doors
+   */
+  tick(me) {
+    const now = this.now();
+    let changed = false;
+    for (const [k, p] of this.found) if (now - p.at > FORGET) { this.found.delete(k); changed = true; }
+    for (const f of [...this.friends.values()]) if (now - f.at > GONE) this._part(f);
+    if (this.portal && (now >= this.owed || now - this.told > TELL)) this._tell();
+    if (changed) this.on.change?.();
+    if (!this.room || !me || !this.place) return;
+    this.me = me;
+    if (now < this.due) return;
+    // Steps of our own clock, however uneven the frames are.
+    this.due = now - this.due > STEP * 4 ? now + STEP : this.due + STEP;
+    const pose = poseOf(me);
+    if (!this.pack.length && same(pose, this.last) && now - this.sent < IDLE) return;
+    this.pack.push(pose);
+    this.last = pose;
+    this.end = now;
+    if (this.pack.length * STEP >= PACK || same(pose, this.pack.at(-2)) || now - this.sent > IDLE) this._flush();
+  }
+
+  _flush() {
+    if (!this.pack.length || !this.room || !this.me) { this.pack = []; return; }
+    const { me } = this;
+    this.office.say(this._word('room', this.room), {
+      v: 1, a: 'is', l: this.place, c: this.coat, n: me.notes & 1023, d: me.doors & 3, k: me.tick, t: Math.round(this.end), s: this.pack,
+    });
+    this.sent = this.now();
+    this.pack = [];
+  }
+
+  /** What the level's clock says for whoever is already running, or null. */
+  clock() {
+    const now = this.now();
+    for (const f of this.here()) if (f.beat) return Math.round(f.beat.tick + ((now - f.beat.at + 120) * 120) / 1000);
+    return null;
+  }
+}

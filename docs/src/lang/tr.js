@@ -463,4 +463,21 @@ export const TR = {
   'Save the picture': 'Fotoğrafı kaydet',
   'Picture saved': 'Fotoğraf kaydedildi',
   'Done': 'Tamam',
+
+  // --- portallar
+  'Company': 'Yoldaşlar',
+  'Portals to other players in the same level': 'Aynı bölümdeki oyunculara portal',
+  'No names and no codes. While you play, public message relays pass on which level you are in, your outfit and where your Cubby is. They see your network address; other players don’t.': 'İsim yok, kod yok. Oynarken hangi bölümde olduğun, kıyafetin ve Cubby’nin yeri herkese açık mesaj aktarıcılarından geçer. Aktarıcılar ağ adresini görür, öteki oyuncular görmez.',
+  'Open a portal': 'Portal aç',
+  'Open a portal, or go through one': 'Portal aç ya da birinden geç',
+  'Portal open. Anybody in this level can see it': 'Portal açık. Bu bölümdeki herkes görebilir',
+  'Go through the portal': 'Portaldan geç',
+  'Go through the portal, back to the start': 'Portaldan geç, başa dön',
+  'They went their own way': 'Kendi yoluna gitti',
+  'You are not alone': 'Yalnız değilsin',
+  'There are {n} of you': '{n} kişisiniz',
+  'Go your own way': 'Kendi yoluna git',
+  'Played together, so the time isn’t kept': 'Birlikte oynadınız, o yüzden süre kaydedilmedi',
+  'Side by side': 'Yan yana',
+  'Finish a level with somebody who came through a portal': 'Portaldan gelen biriyle bir bölüm bitir',
 };
