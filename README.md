@@ -73,8 +73,10 @@ be switched in Settings.
 - **Three marks a level:** beat the par time, find the hidden pink grace note,
   finish without dying. Grace notes unlock outfits. The plain cube from 2021 is
   there from the start.
-- **Portals.** Open one at the start of a level (`T`) and everybody in the same
-  level sees it. No names, no codes, up to four of you.
+- **Portals.** Press `T` anywhere and one opens where you stand. Everybody in the
+  same level sees it and comes out right there. No names, no codes, up to four of
+  you. The way out of a level waits until you are all at it, and if somebody picks
+  another level from the map, `T` takes you to them.
 - **Levels that rebuild themselves for company.** When somebody comes through,
   the whole map comes apart, block by block, and lands as a different one, with
   rooms nobody can get through alone: plates to hold for each other, bridges that
@@ -146,6 +148,7 @@ node tools/duets.mjs            # finish every room for company, for two, three 
 node tools/duets.mjs --levels   # and every level with those rooms built in
 node tools/duets.mjs --bosses   # and every fight, from each player's side
 node tools/test-duets.mjs       # change the level under somebody's feet, over and over
+node tools/test-together.mjs    # come out of portals everywhere, and leave no level alone
 node tools/test-net.mjs         # signatures, relays, portals, and strangers who send rubbish
 node tools/lint.mjs             # no floating thorns, no missing translations
 node tools/offline.mjs          # list the files for offline play; run after any change

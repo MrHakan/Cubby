@@ -1,8 +1,8 @@
 /**
  * Portals: how two people in the same level find each other.
  *
- * No names, no codes and no list of rooms. Open a portal at the start of a
- * level and it says so, over and over, under a word made from that level. Any
+ * No names, no codes and no list of rooms. Open a portal somewhere in a level
+ * and it says so, over and over, under a word made from that level. Any
  * game standing in the same level is listening for that word, so the portal
  * appears there too. Whoever goes through starts posting where their Cubby is
  * to the portal's own word, and that is all a room is: the people who post there.
@@ -11,6 +11,7 @@
  * It all comes from strangers, so everything is measured before it is used, and
  * nothing in here can do more than draw a Cubby or hand you a note.
  */
+import { BIG, SMALL } from '../sim/world.js';
 
 export const MOST = 4;                  // Cubbys in one room, you included
 const TELL = 5000;                      // how often an open portal says so
@@ -62,6 +63,7 @@ class Friend {
 
   /** @param {object} m a message that has been checked @param {number} now */
   hear(m, now) {
+    const { place } = this;
     this.at = now;
     this.coat = m.c; this.place = m.l;
     this.party = m.z; this.solved = m.u; this.latched = m.q; this.boss = m.b; this.view = m.w || null; this.hush = m.h === undefined ? null : m.h / 10; this.news = true;
@@ -79,6 +81,8 @@ class Friend {
     if (this.poses.length > 90) this.poses.splice(0, this.poses.length - 90);
     const s = this.poses.at(-1);
     this.beat = s.flags & F.started ? { tick: m.k, at: now } : null;
+    this.where = m.i;
+    if (place !== m.l) this.since = now;
   }
 
   _now(now) {
@@ -86,6 +90,12 @@ class Friend {
     let i = k.length - 1;
     while (i > 0 && k[i].t > t) i--;
     return i;
+  }
+
+  /** Where they have just been standing in the level they are in now, the latest first, each in their layout of it. */
+  footings() {
+    return this.poses.filter((k) => k.place === this.place && k.flags & F.ground && !(k.flags & (F.dead | F.up | F.hidden)) && k.ride < 0)
+      .map((k) => ({ x: k.x, y: k.y - (k.flags & F.big ? BIG.hh : SMALL.hh), party: k.party })).reverse();
   }
 
   /** What they had found by the moment they are drawn at, so a note goes as they touch it. */
@@ -115,7 +125,7 @@ class Friend {
 function readable(m, coats) {
   // A boss is eleven numbers, or not there.
   const boss = m.w === undefined || (Array.isArray(m.w) && m.w.length === 11 && m.w.every((v) => whole(v, -60000, 60000)));
-  return boss && (m.h === undefined || whole(m.h, -1000, 7000)) && HEX16.test(m.l) && whole(m.c, 0, coats - 1) && whole(m.n, 0, 65535) && whole(m.z, 1, MOST) && whole(m.u, 0, 255) && whole(m.q, 0, 65535) && whole(m.b, 0, 9) && whole(m.d, 0, 3) && whole(m.k, 0, 1e8) && Number.isFinite(m.t) && Math.abs(m.t) < 1e13
+  return boss && (m.h === undefined || whole(m.h, -1000, 7000)) && HEX16.test(m.l) && whole(m.c, 0, coats - 1) && whole(m.n, 0, 65535) && whole(m.z, 1, MOST) && whole(m.u, 0, 255) && whole(m.q, 0, 65535) && whole(m.b, 0, 9) && whole(m.i, -1, 60000) && whole(m.d, 0, 3) && whole(m.k, 0, 1e8) && Number.isFinite(m.t) && Math.abs(m.t) < 1e13
     && Array.isArray(m.s) && m.s.length > 0 && m.s.length <= 8
     && m.s.every((s) => Array.isArray(s) && s.length === 4 && whole(s[0], -100 * Q, 700 * Q) && whole(s[1], -60 * Q, 120 * Q) && whole(s[2], 0, 255) && whole(s[3], -1, 200));
 }
@@ -138,7 +148,7 @@ export class Portals {
     this.pack = []; this.sent = -Infinity; this.last = null; this.due = 0;
   }
 
-  _word(kind, name) { return `cubby-1-${kind}-${name}`; }
+  _word(kind, name) { return `cubby-2-${kind}-${name}`; }
 
   _listen() {
     this.office.listen([...(this.place ? [this._word('level', this.place)] : []), ...(this.room ? [this._word('room', this.room)] : [])]);
@@ -160,6 +170,7 @@ export class Portals {
     this._flush();
     if (this.portal) this.shut();
     this.place = place;
+    this.last = null; this.sent = -Infinity;             // tell them at once
     this.found.clear();
     this._listen();
     this.asked = -Infinity;
@@ -172,11 +183,14 @@ export class Portals {
   get full() { return this.friends.size + 1 >= MOST; }
   /** The people here with us, in the same level. */
   here() { return [...this.friends.values()].filter((f) => f.place === this.place); }
+  /** And those who have been in another one for a while, if it is one we could go to. */
+  elsewhere() { const now = this.now(); return [...this.friends.values()].filter((f) => f.place !== this.place && f.where >= 0 && now - f.since > 2500); }
 
-  open() {
+  /** @param {{x:number, y:number, party:number}} spot where it stands, and in which layout of the level */
+  open(spot) {
     if (this.portal || !this.place) return;
     if (!this.room) this._enter(Array.from({ length: 16 }, () => Math.floor(this.random() * 16).toString(16)).join(''));
-    this.portal = { place: this.place };
+    this.portal = { place: this.place, ...spot };
     this._tell();
     this.on.change?.();
   }
@@ -217,7 +231,7 @@ export class Portals {
   _tell() {
     this.told = this.now();
     this.owed = Infinity;
-    if (!this.full) this.office.say(this._word('level', this.portal.place), { v: 1, a: 'open', r: this.room, c: this.coat });
+    if (!this.full) this.office.say(this._word('level', this.portal.place), { v: 1, a: 'open', r: this.room, c: this.coat, x: Math.round(this.portal.x * Q), y: Math.round(this.portal.y * Q), z: this.portal.party });
   }
 
   /** @param {string} word @param {string} from @param {object} m */
@@ -228,12 +242,13 @@ export class Portals {
       if (typeof m.r !== 'string' || !HEX16.test(m.r)) return;
       const was = this.found.get(m.r);
       if (m.a === 'shut') { if (was?.from === from) { this.found.delete(m.r); this.on.change?.(); } return; }
-      if (m.a !== 'open' || !whole(m.c, 0, this.coats - 1) || (was && was.from !== from)) return;
-      if (was) { was.at = now; was.coat = m.c; return; }
+      if (m.a !== 'open' || !whole(m.c, 0, this.coats - 1) || !whole(m.x, 0, 700 * Q) || !whole(m.y, 0, 120 * Q) || !whole(m.z, 1, MOST) || (was && was.from !== from)) return;
+      const spot = { x: m.x / Q, y: m.y / Q, party: m.z };
+      if (was) { Object.assign(was, spot, { at: now, coat: m.c }); return; }
       // One portal a person, and not so many that they could fill the memory.
       for (const [k, p] of this.found) if (p.from === from) this.found.delete(k);
       if (this.found.size >= 12) return;
-      const p = { room: m.r, from, coat: m.c, at: now, first: now };
+      const p = { room: m.r, from, coat: m.c, at: now, first: now, ...spot };
       this.found.set(m.r, p);
       if (m.r !== this.room) { this.on.appear?.(p); this.on.change?.(); }
       return;
@@ -258,7 +273,7 @@ export class Portals {
   /**
    * Once a frame.
    * @param {object|null} me our own Cubby: x, y, big, ground, slam, dead, g, face, hidden, started, ride, rx, ry, tick, notes, doors,
-   * and what the level looks like over here: party, solved, latched, boss
+   * and what the level looks like over here: party, solved, latched, boss; and where: which level it is
    */
   tick(me) {
     const now = this.now();
@@ -284,7 +299,7 @@ export class Portals {
     if (!this.pack.length || !this.room || !this.me) { this.pack = []; return; }
     const { me } = this;
     this.office.say(this._word('room', this.room), {
-      v: 1, a: 'is', l: this.place, c: this.coat, n: me.notes & 65535, d: me.doors & 3, z: me.party, u: me.solved, q: me.latched, b: me.boss, ...(me.view ? { w: me.view } : {}), ...(me.hush === null || me.hush === undefined ? {} : { h: Math.round(me.hush * 10) }), k: me.tick, t: Math.round(this.end), s: this.pack,
+      v: 1, a: 'is', l: this.place, i: me.where, c: this.coat, n: me.notes & 65535, d: me.doors & 3, z: me.party, u: me.solved, q: me.latched, b: me.boss, ...(me.view ? { w: me.view } : {}), ...(me.hush === null || me.hush === undefined ? {} : { h: Math.round(me.hush * 10) }), k: me.tick, t: Math.round(this.end), s: this.pack,
     });
     this.sent = this.now();
     this.pack = [];

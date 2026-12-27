@@ -120,6 +120,17 @@ export function partyOf(level, n) {
 export const pieceAt = (level, x) => level.pieces.findLast((p) => x >= p.x) || level.pieces[0];
 
 /**
+ * The same, for somebody who has to be put down somewhere: if the room isn't
+ * there, at the end of the one before it.
+ */
+export function locate(from, to, x, y) {
+  const there = across(from, to, x);
+  if (there !== null) return { x: there, y };
+  const here = pieceAt(from, x), before = from.pieces[from.pieces.indexOf(here) - 1], home = to.pieces.find((p) => p.key === before.key);
+  return { x: home.x + home.w - 1.2, y: from.duets.find((d) => `d${d.slot}` === here.key).y };
+}
+
+/**
  * Where a place in one layout is in another. Null if it is in a room the other
  * doesn't have.
  */

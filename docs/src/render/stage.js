@@ -616,7 +616,7 @@ export class Stage {
       B.clear(); K.clear();
       const seen = (x) => x + p.x > vx0 && x + p.x < vx1;
       this.ox = p.x; this.oy = p.y;
-      p.sunk = clamp(p.sunk + (p.world.open ? dt * 1.5 : -dt * 3), 0, 1);
+      p.sunk = clamp(p.sunk + (p.world.open && !p.world.waiting ? dt * 1.5 : -dt * 3), 0, 1);
       if (p === cur) p.wall = Math.min(1, p.wall + dt * 2.6);
       if (seen(-2) || seen(p.level.w) || seen(p.level.w + 14) || (p.x < vx0 && p.x + p.level.w > vx1)) {
         this._movers(p, B, K, p === cur ? alpha : 1, seen);
@@ -1120,10 +1120,10 @@ export class Stage {
 
   /** Portals: a door of blocks, turning, and further in than there is room for. */
   _gates(B, dt, doors, seen) {
-    const y = this.cur.level.entry.y, t = this.time;
+    const t = this.time;
     for (const d of doors) {
       if (!this.gates.has(d.room)) this.gates.set(d.room, { open: 0, place: this.cur });
-      Object.assign(this.gates.get(d.room), { x: d.x, coat: d.coat, on: true });
+      Object.assign(this.gates.get(d.room), { x: d.x, y: d.y, size: d.size, coat: d.coat, on: true });
     }
     for (const [room, g] of this.gates) {
       if (g.place !== this.cur) { this.gates.delete(room); continue; }
@@ -1132,7 +1132,7 @@ export class Stage {
       g.open = on ? damp(g.open, 1, 5, dt) : g.open - dt * 2.5;
       if (g.open <= 0) { this.gates.delete(room); continue; }
       if (!seen(g.x)) continue;
-      const k = Math.min(1, g.open) * (1 + Math.sin(t * 2.2) * 0.02), body = rgb(g.coat.body), light = rgb(g.coat.small), cx = g.x, cy = y + 1.45;
+      const { y } = g, k = Math.min(1, g.open) * g.size * (1 + Math.sin(t * 2.2) * 0.02), body = rgb(g.coat.body), light = rgb(g.coat.small), cx = g.x, cy = y + 1.45 * g.size;
       // The frame: blocks walking round a square.
       for (let i = 0; i < 18; i++) {
         const u = (i / 18 + t * 0.045) % 1 * 4, side = Math.floor(u), v = (u - side) * 2 - 1;
@@ -1181,9 +1181,8 @@ export class Stage {
     }
     L.holds.forEach((h, k) => {
       if (!seen(h.x)) return;
-      const i = h.ch, col = hue(i), floor = h.y - 0.5, s = world.s, b = s.big ? BIG : SMALL;
-      const pressed = (p === this.cur && s.ground && world._holding(h, s.x, s.y - b.hh)) || world.crowd.some((c) => c.ground && world._holding(h, c.x, c.y - (c.big ? BIG : SMALL).hh));
-      const d = p.sunkIn[k] = damp(p.sunkIn[k], pressed || world.on[i] ? 1 : 0, 16, dt), call = 0.5 + 0.5 * Math.sin(t * 4 + k);
+      const i = h.ch, col = hue(i), floor = h.y - 0.5, s = world.s, pressed = world._trodden(h);
+      const d = p.sunkIn[k] = damp(p.sunkIn[k], world.isDown(h) ? 1 : 0, 16, dt), call = 0.5 + 0.5 * Math.sin(t * 4 + k);
       B.box(h.x, floor + 0.03, -0.25, 0.72, 0.05, 0.62, KEY.dark, { bevel: 0.03 });
       B.box(h.x, floor + 0.13 - d * 0.08, -0.25, 0.6, 0.08, 0.5, col, { bevel: 0.05, gloss: 0.7, glow: 0.3 + d * 0.9 + (1 - d) * call * 0.4 });
       if (d < 0.5) for (const [q, w] of [[0, 0.17], [0.13, 0.1], [0.24, 0.04]]) B.box(h.x, floor + 0.95 - q - call * 0.12, 0.1, w, 0.05, 0.04, col, { glow: 0.9, bevel: 0.01 });
@@ -1215,6 +1214,12 @@ export class Stage {
       for (const f of [-0.2, 0.2]) B.box(m.x + f, floor + 0.02, 0.1, 0.13, 0.03, 0.24, KEY.cubbySmall, { glow: 0.7, bevel: 0.02 });
       for (const [q, w] of [[0, 0.06], [-0.12, 0.14], [-0.24, 0.22]]) B.box(m.x, floor + 1.55 + call * 0.35 + q, 0, w, 0.06, 0.05, KEY.cubbySmall, { glow: 1, bevel: 0.01 });
     }
+  }
+
+  /** We have just come out somewhere else: beside the others. */
+  land(world, far) {
+    if (far) { const { min } = this.cam; this._settle(world); this.cam.min = min; }
+    this.arrive(world);
   }
 
   /** We have just come out of one. */

@@ -48,6 +48,7 @@ jobs:
           node tools/test.mjs
           node tools/test-play.mjs
           node tools/test-net.mjs
+          node tools/test-together.mjs
           node tools/test-duets.mjs
           node tools/duets.mjs
           node tools/bars.mjs

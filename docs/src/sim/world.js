@@ -72,6 +72,9 @@ const EPS = 1e-4;
 export const CARRIED = ['vx', 'vy', 'big', 'face', 'ground', 'wall', 'coyote', 'wcoyote', 'wdir', 'buf', 'lock', 'lockDir',
   'charge', 'slam', 'boost', 'cut', 'prev'];
 
+/** Ground that is always there, whatever anybody does. */
+const FIRM = new Set([T.SOLID, T.SLICK, T.PLANK, T.KEY, T.SLAB_LO]);
+
 const isThorn = (t) => t >= T.THORN_U && t <= T.PISTON;
 
 function approach(v, target, d) {
@@ -92,6 +95,8 @@ export class World {
     /** Company: where the others stand, what is being held, and what is settled for good. */
     this.crowd = [];                                  // { id, x, y, big, ground }
     this.id = '';                                     // who we are, among them
+    this.waiting = false; this.released = false;      // at the way out, for somebody; and not any more
+    this.footing = { x: level.spawn.x, y: Math.floor(level.spawn.y) };   // the last firm ground we stood on
     this.on = new Uint8Array(level.channels.length);
     this.latched = 0; this.solved = 0;                // channels, and duets, that stay open
     this.shield = 0;                                  // seconds in which nothing can hurt: the map is changing
@@ -199,7 +204,7 @@ export class World {
   tile(cx, cy) {
     if (cx < 0) return T.SLICK;                          // no way back
     if (cx >= this.w) {                                  // and no way on, until the song is whole
-      if (!this.open) return T.SLICK;
+      if (!this.open || this.waiting) return T.SLICK;      // nor before everybody is here
       return cy < this.level.exit.y ? T.SOLID : T.EMPTY;
     }
     if (cy < 0 || cy >= this.h) return T.EMPTY;
@@ -260,6 +265,9 @@ export class World {
     for (let i = 0; i < n; i++) if (this._rects[i].type !== T.PLANK) return false;
     return true;
   }
+
+  /** Whether the ground under these feet is there to stay: a place to put a portal, or to come back to. */
+  firm(x, feet) { return x >= 0 && x < this.w && FIRM.has(this.tile(Math.floor(x), Math.floor(feet - 0.1))); }
 
   // -------------------------------------------------------------- step
 
@@ -355,13 +363,25 @@ export class World {
   /** Is somebody with their feet here standing on this plate? */
   _holding(h, x, feet) { return Math.abs(x - h.x) < 0.78 && Math.abs(feet - h.y + 0.5) < 0.35; }
 
+  /** Is anybody standing on this plate? */
+  _trodden(h) {
+    const s = this.s, hh = (k) => (k.big ? BIG : SMALL).hh;
+    return (s.ground && s.dead <= 0 && this._holding(h, s.x, s.y - hh(s))) || this.crowd.some((c) => c.ground && this._holding(h, c.x, c.y - hh(c)));
+  }
+
+  /**
+   * Whether a plate has nothing left to ask: somebody is on it, or it is settled
+   * for good. One that works the same thing from the other side still wants feet.
+   */
+  isDown(h) {
+    const c = this.level.channels[h.ch];
+    return this._trodden(h) || !!(this.solved & (1 << c.slot)) || !!(this.latched & (1 << h.ch)) || this.s.boss?.mode === 'free';
+  }
+
   /** Work out what is being held, by us and by everybody else. */
   _ensemble() {
     const L = this.level, s = this.s, b = s.big ? BIG : SMALL, held = new Array(this.on.length).fill(0);
-    for (const h of L.holds) {
-      const mine = s.ground && s.dead <= 0 && this._holding(h, s.x, s.y - b.hh);
-      if (mine || this.crowd.some((c) => c.ground && this._holding(h, c.x, c.y - (c.big ? BIG : SMALL).hh))) held[h.ch]++;
-    }
+    for (const h of L.holds) if (this._trodden(h)) held[h.ch]++;
     for (const d of L.duets) {
       if (this.solved & (1 << d.slot)) continue;
       // Most are a row of rooms, and settled by whoever gets to the far end. A tower is settled by getting below it.
@@ -949,6 +969,12 @@ export class World {
       }
     }
 
+    // Half over the edge still counts, one step back from it.
+    if (stand && stand.mover < 0 && s.g > 0) for (const dx of [0, -b.hw, b.hw]) {
+      if (!this.firm(s.x + dx, s.y - b.hh)) continue;
+      this.footing.x = dx ? Math.floor(s.x + dx) + 0.5 : s.x; this.footing.y = s.y - b.hh;
+      break;
+    }
     if ((this.help?.safe || this.level.party > 1) && stand && stand.mover < 0 && s.g > 0 && (stand.type === T.SOLID || stand.type === T.KEY)) this.safeAt = { x: s.x, y: s.y };
 
     s.wall = 0;
