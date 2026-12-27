@@ -14,7 +14,7 @@ import { pieceAt } from '../levels/party.js';
 
 export const HOUSE = 'https://github.com/MrHakan/Cubby';
 export const FORMS = ['level', 'rope', 'boss', 'workshop', 'idea'];
-const LONGEST = 5600;                         // characters in an address. GitHub turns longer ones away at about 8000
+export const LONGEST = 5600;                    // characters in an address. GitHub turns longer ones away at about 8000
 
 /** The last few things that went wrong without anybody saying so. */
 export const mishaps = [];

@@ -16,6 +16,11 @@ export async function hand(text, url) {
     try { await navigator.share({ text, ...(url ? { url } : {}) }); return 'shared'; } catch (e) { if (e.name === 'AbortError') return 'no'; }
   }
   const all = url ? (text ? `${text}\n${url}` : url) : text;
+  return copy(all);
+}
+
+/** Onto the clipboard. @returns {Promise<'copied'|'no'>} */
+export async function copy(all) {
   try { await navigator.clipboard.writeText(all); return 'copied'; } catch { /* not allowed here */ }
   const box = el('textarea', { value: all });
   box.style.cssText = 'position:fixed;opacity:0';

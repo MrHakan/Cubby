@@ -286,7 +286,7 @@ const live = (t, cost, hz, seconds, how = {}) => { let now = 0, last = 0, seen =
   const { FORMS, HOUSE, address, facts, formFor, listen, mishaps, pace, titleFor } = await import('../docs/src/ui/report.js');
   const { readFileSync, readdirSync } = await import('node:fs'), at = new URL('../.github/ISSUE_TEMPLATE/', import.meta.url);
   const { ROPES } = await import('../docs/src/levels/ropes.js');
-  const there = readdirSync(at).filter((f) => f !== 'config.yml').map((f) => f.replace('.yml', '')).sort();
+  const there = readdirSync(at).filter((f) => !['config.yml', 'gallery.yml'].includes(f)).map((f) => f.replace('.yml', '')).sort();
   check('every form has a page on GitHub, and every page a form', there.join() === [...FORMS].sort().join(), there.join());
   for (const f of FORMS) { const y = readFileSync(new URL(`${f}.yml`, at), 'utf8'); check(`the ${f} form has labels, and somewhere for the facts`, /^labels: \["(bug|enhancement)", "from the game"/m.test(y) && /id: facts/.test(y) && /id: what/.test(y) && /id: picture/.test(y)); }
   const g = game(), about = (more = {}) => facts({ game: g, renderer: { scale: 0.85, quality: 1 }, device: 'touch', lang: 'tr', version: 'abc', browser: 'Some browser', screen: '390x760 at 3', ...more });

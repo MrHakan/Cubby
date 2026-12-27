@@ -83,7 +83,7 @@ export class Workshop {
 
   status() {
     const p = problem(this.draft);
-    $('#ed-send').disabled = $('#ed-together').disabled = !this.draft.proof;
+    $('#ed-send').disabled = $('#ed-hang').disabled = $('#ed-together').disabled = !this.draft.proof;
     $('#ed-rope').setAttribute('aria-pressed', String(!!this.draft.rope));
     $('[data-do="tryout"]').disabled = !!p;
     const two = forTwo(this.draft);
@@ -104,7 +104,7 @@ export class Workshop {
   changed(tell = true) {
     this.draft.proof = null;
     this.keep();
-    if (tell) this.status(); else $('#ed-send').disabled = $('#ed-together').disabled = true;
+    if (tell) this.status(); else $('#ed-send').disabled = $('#ed-hang').disabled = $('#ed-together').disabled = true;
   }
 
   /** Whether whoever plays it together is tied together. */

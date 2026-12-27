@@ -1,0 +1,59 @@
+name: Gallery
+
+# The owner puts the label "in the gallery" on an issue, and the level in it goes into
+# docs/gallery.json. Taking the label off, or closing the issue, takes it out again.
+#
+# Issues are written by strangers. Nothing from one may appear in this file as an
+# expression inside `run:` or `env:`. tools/gallery.mjs reads the event from its file.
+on:
+  issues:
+    types: [labeled, unlabeled, closed, deleted, transferred]
+
+permissions: {}
+
+jobs:
+  gallery:
+    if: >-
+      github.repository == 'MrHakan/Cubby' && (
+        github.event.label.name == 'in the gallery' ||
+        github.event.action == 'deleted' || github.event.action == 'transferred' ||
+        (github.event.action == 'closed' && contains(github.event.issue.labels.*.name, 'in the gallery')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    # What happens to one issue happens in order. If several wait, the last one counts.
+    concurrency:
+      group: gallery-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    outputs:
+      changed: ${{ steps.act.outputs.changed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - id: act
+        run: node tools/gallery.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # What a workflow writes with its own token starts no other workflow, except when it asks
+  # for one by name. So this asks for the usual one, with every check in it. It is a job of
+  # its own because it needs another permission, and it never sees the issue.
+  publish:
+    needs: gallery
+    if: needs.gallery.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run pages.yml --ref main --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

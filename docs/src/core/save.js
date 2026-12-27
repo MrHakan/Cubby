@@ -15,6 +15,7 @@ const FRESH = () => ({
   daily: { log: {}, run: null },          // day -> { first, tries, best, grace }, and the best run of the latest
   ropes: {},       // levels for people tied together: id -> { times, 2, 3, 4: the best time of that many }
   made: [],        // levels from the workshop
+  posts: {},       // levels other people made: its place -> the best time
   stickers: {},    // id -> day it was earned
   tally: {},       // things worth counting across visits
   settings: { lang: null, music: 0.7, sfx: 0.8, speed: 1, shake: true, ghost: 'best', calm: null, high: null, rumble: true, shells: false, safe: false, portals: true, clips: true, light: false, look: null },
@@ -30,6 +31,7 @@ export class Save {
         if (!this.data.levels || typeof this.data.levels !== 'object') this.data.levels = {};
         if (!this.data.teams || typeof this.data.teams !== 'object') this.data.teams = {};
         if (!this.data.ropes || typeof this.data.ropes !== 'object') this.data.ropes = {};
+        if (!this.data.posts || typeof this.data.posts !== 'object') this.data.posts = {};
         // It used to be a tick box.
         const s = this.data.settings;
         if (typeof s.ghost === 'boolean') s.ghost = s.ghost ? 'best' : 'off';
@@ -108,6 +110,17 @@ export class Save {
     const was = this.team(id, n), best = was === null || time < was;
     if (best) { (this._teams(id)[id] ||= {})[n] = Math.round(time * 1000) / 1000; this.flush(); }
     return { was, best };
+  }
+
+  /** The best time in a level somebody else made. */
+  post(place) { return this.data.posts[place] ?? null; }
+  recordPost(place, time) {
+    if (this.post(place) !== null && this.post(place) <= time) return;
+    const { posts } = this.data, all = Object.keys(posts);
+    // There is no end to the levels people make. The oldest time makes room.
+    if (all.length >= 500 && !(place in posts)) delete posts[all[0]];
+    posts[place] = Math.round(time * 1000) / 1000;
+    this.flush();
   }
 
   dailyRun(day) { const r = this.data.daily.run; return r?.day === day ? r : null; }

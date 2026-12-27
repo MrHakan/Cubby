@@ -451,6 +451,24 @@ select { border: 0; border-radius: 0.4em; padding: 0.4em 0.6em; background: #fff
 .bin { display: flex; align-items: center; gap: 0.5em; min-height: 2.2em; border: 0; border-radius: 0.5em; padding: 0.3em 0.6em; background: rgb(255 255 255 / 0.12); color: #fff; font-weight: 700; font-size: 0.88em; cursor: pointer; }
 .bin[data-sure] { background: var(--grace); }
 
+/* Levels people sent in. The picture plays it, the key in its corner calls a friend. */
+.sheet header .aside { margin-left: auto; }
+#hung { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(16em, 100%), 1fr)); gap: 1.4em 1.2em; padding-bottom: 2em; }
+#hung[aria-busy="true"] { opacity: 0.6; }
+.hung { position: relative; display: grid; min-width: 0; }
+.hung .card { min-width: 0; align-content: start; }
+.hung .card b { padding-right: 4em; overflow-wrap: anywhere; }
+.hung .card small { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2em 0.8em; padding: 0.15em 4.6em 0.7em 1.08em; min-height: 2.4em; }
+.hung .card span { display: flex; align-items: center; gap: 0.35em; }
+.hung .key { position: absolute; right: 0.7em; bottom: 0.8em; --f: #ece7f5; }
+.bare { grid-column: 1 / -1; display: grid; justify-items: center; gap: 1.6em; padding: 1.5em 0; text-align: center; font-weight: 700; font-size: 1.1em; }
+.bare p { max-width: 22em; }
+.bare .frames { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.9em; width: min(26em, 100%); }
+.bare .frames i { display: grid; place-items: center; aspect-ratio: 1.5; border-radius: 0.6em; border: 0.2em dashed rgb(255 255 255 / 0.28); color: rgb(255 255 255 / 0.28); }
+.bare .frames i:nth-child(2) { border: 0.3em solid #fff; background: var(--note); color: var(--ink); rotate: -3deg; }
+.bare .frames .glyph { width: 2em; height: 2em; }
+#submit-picture { width: min(20em, 100%); height: auto; border: 0.3em solid #fff; border-radius: 0.6em; }
+
 #s-editor { background: var(--ink); color: #fff; padding: 0; display: flex; flex-direction: column; }
 #s-editor header { display: flex; flex-wrap: wrap; gap: 0.6em; align-items: center; padding: max(0.7em, env(safe-area-inset-top)) max(1em, env(safe-area-inset-right)) 0.8em max(1em, env(safe-area-inset-left)); }
 #s-editor header > input { flex: 1; min-width: 8em; }
@@ -463,6 +481,8 @@ select { border: 0; border-radius: 0.4em; padding: 0.4em 0.6em; background: #fff
 #grid:focus-visible { outline: 3px solid var(--note); outline-offset: -3px; }
 #ed-rope[aria-pressed="true"] { --f: var(--note); --l: var(--note-lip); }
 @media (max-width: 760px) { #s-editor header { gap: 0.5em 0.28em; } #s-editor header .tools { gap: 0.28em; } #s-editor header > input { min-width: 6em; } #s-editor select { max-width: 7em; } }
+/* Nine keys in a row, however narrow. */
+@media (max-width: 460px) { #s-editor header .key.small:not([data-do="workshop"]) { width: min(2.8em, (100vw - 4.4em) / 9); } }
 #ed-say { padding: 0.45em max(1em, env(safe-area-inset-left)) 0; min-height: 1.9em; font-size: 0.92em; }
 #ed-sign { display: flex; gap: 0.8em; align-items: center; padding: 0.4em max(1em, env(safe-area-inset-left)); font-weight: 700; }
 #ed-sign input { flex: 1; }
