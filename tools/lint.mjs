@@ -52,7 +52,7 @@ for (const [L, l] of LEVELS.flatMap((L, i) => [1, 2, 3, 4].map((n) => [n > 1 ? {
   const words = new Set([
     ...LEVELS.map((l) => l.title), ...NAMES.flat(), ...STICKERS.flatMap((s) => [s.name, s.how]), ...PIECES.flatMap(([d, list]) => [d, ...list.map(([, name]) => name)]),
     'Rub out', 'Move along', 'Drums', 'Bass', 'Chords', 'Sparkle', 'Melody', 'Last song', 'Next song', 'Song', 'World',
-    ...[...read('src/levels/workshop.js').matchAll(/return '([^']+ [^']+)';/g)].map((m) => m[1]), ...LEVELS.flatMap((l) => partyOf(getLevel(l.index), 2).signs.map((s) => s.text)), 'Solo', 'Duet', 'Trio', 'Quartet',
+    ...[...read('src/levels/workshop.js').matchAll(/return '([^']+ [^']+)';/g)].map((m) => m[1]), ...LEVELS.flatMap((l) => [1, 2, 3].flatMap((n) => partyOf(getLevel(l.index), n).signs.map((s) => s.text))), 'Solo', 'Duet', 'Trio', 'Quartet',
     ...WORLDS.flatMap((w) => [w.name, w.note]), ...COATS.map((c) => c.name),
     ...FRIENDS.flatMap((f) => [f.name, ...f.lines]), ...Object.values(FREED), 'jump', 'size', 'stick',
     ...[...main.matchAll(/\bt\(([^;]*?)\)/g)].flatMap((m) => [...m[1].matchAll(/'((?:[^'\\]|\\.)+)'/g)].map((k) => k[1].replace(/\\'/g, "'"))),

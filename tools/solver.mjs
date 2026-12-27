@@ -78,7 +78,7 @@ function flood(level, tx, ty, doors, on) {
   return dist;
 }
 
-export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace = false, from = null, setup = null, goal = null, onProgress } = {}) {
+export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace = false, from = null, setup = null, goal = null, post = null, referee = null, onProgress } = {}) {
   const world = new World(level);
   if (from) world.load(from);
   setup?.(world);                       // who else is there, and what is open
@@ -107,6 +107,11 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
   // In a fight there is no map to follow. Survive until it rests, be near it
   // when it does, and pick up what it drops.
   const fight = (s) => {
+    if (post) {
+      // Holding, not hitting: be on the plate by the time it needs to be held.
+      const wait = untilRest(world), d = Math.abs(post.x - s.x) + Math.abs(post.y - (s.y - (s.big ? BIG.hh : SMALL.hh)));
+      return (s.boss.mode === 'sleep' ? 250 : 12 + wait * 11) + d * (wait < 1.6 ? 2.5 : 0.3) + (level.boss.hits - s.boss.hits) * 140;
+    }
     let left = 0, best = Infinity;
     for (let i = 0; i < N; i++) {
       if (s.notes & (1 << i)) continue;
@@ -191,7 +196,9 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
     while (masks.length < hold) masks.push(rest);
     for (let i = 0; i < masks.length; i++) {
       world.step(masks[i]);
+      referee?.(world);
       if (world.s.dead > 0) return null;
+      if (post && world.s.boss.mode === 'free') { masks.length = i + 1; arrived = true; break; }
       if (goal && there()) { masks.length = i + 1; arrived = true; break; }
       if (world.s.won) {
         if (gr.length && world.s.graces !== (1 << gr.length) - 1) return null;     // left without it
@@ -211,7 +218,7 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
   function brawl() {
     const WIDTH = budget >= 100000 ? 260 : 110;
     let layer = [{ snap: world.save(), parent: null, seg: null }], expanded = 0;
-    for (let depth = 0; depth < (150 * 120) / hold && layer.length; depth++) {
+    for (let depth = 0; depth < (75 * 120) / hold && layer.length; depth++) {
       const born = new Map();
       for (const node of layer) {
         for (const c of choices(node.snap.s)) {
@@ -223,7 +230,7 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
             const rest = solve(level, { budget, hold, greed, wantGrace, from: world.save() });
             return { ...rest, expanded: expanded + rest.expanded, inputs: rest.ok ? [...trace({ parent: node, seg }), ...rest.inputs] : null };
           }
-          if (world.s.won) return { ok: true, expanded, inputs: trace({ parent: node, seg }), time: world.tick * DT };
+          if (world.s.won || arrived) return { ok: true, expanded, inputs: trace({ parent: node, seg }), time: world.tick * DT };
           const k = key(world.s, 0), h = hfun(world.s), was = born.get(k);
           if (!was || h < was.h) born.set(k, { snap: world.save(), parent: node, seg, h });
         }

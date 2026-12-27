@@ -14,6 +14,11 @@
  *
  * Everything is announced before it happens, and nothing is random. Like the
  * rest of the simulation this only does arithmetic, so the solver can fight it.
+ *
+ * In company there is one boss for everybody. Each player's game runs its own, and
+ * they agree because they follow the same rules: it goes for a different player
+ * with every move, in an order they all work out alike. Where they drift apart,
+ * one player's is right (see `follow`).
  */
 import { DT } from './world.js';
 
@@ -44,11 +49,25 @@ function next(world, b) {
   world.emit('bossmove', { mode: b.mode, x: b.x, y: b.y });
 }
 
+/** Everybody it could go for, in an order that is the same for all of them. */
+function prey(world) {
+  const { s, crowd } = world, all = crowd.map(({ id, x }) => ({ id: String(id), x }));
+  if (s.dead <= 0 || !all.length) all.push({ id: world.id, x: s.x });
+  return all.sort((a, b) => (a.id < b.id ? -1 : 1));
+}
+
+/** Is it keeping its ink on? Only in company, until every plate is held. */
+export const guarded = (world) => { const { guard } = world.level.boss; return guard >= 0 && !world.on[guard]; };
+
 export function stepBoss(world) {
   const s = world.s, b = s.boss, spec = world.level.boss;
   if (b.mode === 'free') return;
   const pace = 1 + 0.12 * b.hits, floor = spec.y;
-  const lo = world.level.entry.len + 1.5 + spec.hw, hi = world.w - 0.6 - spec.hw;
+  // From wall to wall, unless the arena has corners it is kept out of.
+  const lo = (spec.range ? spec.range[0] : world.level.entry.len + 1.5) + spec.hw, hi = (spec.range ? spec.range[1] : world.w - 0.6) - spec.hw;
+  // Alone, that is you. Otherwise everybody has a turn.
+  let goal = s.x;
+  if (world.crowd.length) { const all = prey(world); goal = all[(b.hits + Math.max(0, b.i)) % all.length].x; }
   b.t += DT;
 
   if (b.reel > 0) {
@@ -60,7 +79,7 @@ export function stepBoss(world) {
     return;
   }
 
-  const look = () => { b.face = s.x < b.x ? -1 : 1; };
+  const look = () => { b.face = goal < b.x ? -1 : 1; };
   const tell = (TELL[b.mode] || 0) / pace;
   const land = () => {
     b.y = floor;
@@ -70,14 +89,14 @@ export function stepBoss(world) {
 
   switch (b.mode) {
     case 'sleep':
-      if (Math.abs(s.x - b.x) < 11) { b.mode = 'roar'; b.t = 0; look(); world.emit('roar', { x: b.x, y: b.y }); }
+      if (Math.abs(s.x - b.x) < 11 || world.crowd.some((c) => Math.abs(c.x - b.x) < 11)) { b.mode = 'roar'; b.t = 0; look(); world.emit('roar', { x: b.x, y: b.y }); }
       break;
     case 'roar':
       if (b.t > TAKES.roar) next(world, b);
       break;
     case 'leap': {
       if (b.t < tell) { look(); break; }
-      if (b.stage === 0) { b.stage = 1; b.from = b.x; b.to = clamp(clamp(s.x, b.x - 9, b.x + 9), lo, hi); world.emit('bossjump', { x: b.x, y: b.y }); }
+      if (b.stage === 0) { b.stage = 1; b.from = b.x; b.to = clamp(clamp(goal, b.x - 9, b.x + 9), lo, hi); world.emit('bossjump', { x: b.x, y: b.y }); }
       const u = Math.min(1, (b.t - tell) / (0.85 / pace));
       b.x = b.from + (b.to - b.from) * u;
       b.y = floor + 4 * 4.4 * u * (1 - u);
@@ -102,7 +121,7 @@ export function stepBoss(world) {
       if (b.t < tell) { look(); break; }
       if (b.stage === 0) {
         b.stage = 1;
-        const aim = clamp((s.x - b.x) / 1.05, -9, 9);
+        const aim = clamp((goal - b.x) / 1.05, -9, 9);
         for (let k = 0; k < b.arg; k++) world.lob(b.x + b.face * spec.hw * 0.6, b.y + spec.h * 0.75, aim + (k - (b.arg - 1) / 2) * 2.7, 10.5 + (k & 1) * 1.6);
         world.emit('spit', { x: b.x + b.face * spec.hw * 0.6, y: b.y + spec.h * 0.75 });
       }
@@ -111,7 +130,7 @@ export function stepBoss(world) {
     case 'rain':
       if (b.stage === 0 && b.t >= tell) {
         b.stage = 1;
-        for (let k = 0; k < b.arg; k++) world.lob(clamp(s.x + (k - (b.arg - 1) / 2) * 3.2, lo - spec.hw, hi + spec.hw), floor + 11 + (k & 1) * 1.8, 0, -1, 7);
+        for (let k = 0; k < b.arg; k++) world.lob(clamp(goal + (k - (b.arg - 1) / 2) * 3.2, lo - spec.hw, hi + spec.hw), floor + 11 + (k & 1) * 1.8, 0, -1, 7);
         world.emit('rain', { x: b.x, y: b.y + spec.h });
       }
       if (b.t > tell + 0.55) next(world, b);
@@ -125,7 +144,7 @@ export function stepBoss(world) {
     }
     case 'hunt': {
       look();
-      const step = 6.2 * pace * DT, d = clamp(s.x, lo, hi) - b.x;
+      const step = 6.2 * pace * DT, d = clamp(goal, lo, hi) - b.x;
       b.x += Math.abs(d) < step ? d : Math.sign(d) * step;
       if (b.t > b.arg / pace) next(world, b);
       break;
@@ -162,6 +181,44 @@ export function catchUp(world, hits) {
   hurt(world);
 }
 
+const MODES = ['sleep', 'roar', 'leap', 'dash', 'spit', 'rain', 'rise', 'hunt', 'plunge', 'wait', 'rest', 'free'];
+const Q = 50;
+
+/** The whole of a boss in a few small numbers, for the others to go by. */
+export function bossView(b) {
+  const q = (v) => Math.round(v * Q);
+  return [MODES.indexOf(b.mode), b.i, Math.round(b.t * 1000), b.stage, q(b.x), q(b.y), b.face, q(b.from), q(b.to), Math.round(b.reel * 1000), b.hits];
+}
+
+/** Has it been woken, over there? */
+export const awake = (v) => v[0] > 0 && v[0] < MODES.length - 1;
+
+/**
+ * Go by somebody else's boss, `ahead` seconds after they saw it like that. If ours
+ * is as good as there already it is left alone, or it would twitch.
+ */
+export function follow(world, v, ahead) {
+  const s = world.s, b = s.boss, spec = world.level.boss;
+  if (!b || b.mode === 'free' || s.won || !awake(v) || v[10] !== b.hits) return false;
+  const [mode, i, t, stage, x, y, face, from, to, reel] = v, list = moves(spec, b), name = MODES[mode];
+  // It comes from a stranger: only a move it has, somewhere it could be.
+  if (!Number.isInteger(i) || i < -1 || i >= list.length || (name !== 'roar' && list[i]?.[0] !== name)) return false;
+  const within = (n, lo, hi) => clamp(n, lo, hi), left = world.level.entry.len, right = world.w;
+  const mine = { ...b }, { shots, dead } = s, { silent } = world;
+  Object.assign(b, { mode: name, arg: name === 'roar' ? 0 : list[i][1] ?? 1, i, t: within(t / 1000, 0, 12), stage: within(stage, 0, 2), face: face < 0 ? -1 : 1, open: name === 'rest' && reel <= 0,
+    x: within(x / Q, left, right), y: within(y / Q, spec.y, spec.y + 12), reel: within(reel / 1000, 0, 1.25),
+    // For a dash these are how many lengths are left, and which way. Otherwise they are places.
+    from: name === 'dash' ? within(from / Q, 0, 5) : name === 'rise' ? within(from / Q, spec.y, spec.y + 12) : within(from / Q, left, right),
+    to: name === 'dash' ? (to < 0 ? -1 : 1) : within(to / Q, left, right) });
+  // Whatever it did in the meantime has been done; it is not thrown at us twice.
+  s.shots = []; world.silent = true;
+  for (let k = Math.round(ahead / DT); k > 0; k--) stepBoss(world);
+  s.shots = shots; s.dead = dead; world.silent = silent;
+  const near = mine.mode === b.mode && mine.i === b.i && (mine.reel > 0) === (b.reel > 0) && Math.abs(mine.t - b.t) < 0.2 && Math.abs(mine.x - b.x) < 1.2;
+  if (near) Object.assign(b, mine);
+  return !near;
+}
+
 /** Is Cubby touching the boss, and who comes off worse? True means Cubby. */
 export function touchBoss(world, body) {
   const s = world.s, b = s.boss, spec = world.level.boss;
@@ -171,7 +228,7 @@ export function touchBoss(world, body) {
   if (feet > top || s.y + body.hh < b.y + 0.1) return false;
 
   if (s.vy * s.g < 0 && feet > top - 1) {
-    if (b.open && s.big) {
+    if (b.open && s.big && !guarded(world)) {
       hurt(world);
       s.vy = 17 * s.g;
     } else {

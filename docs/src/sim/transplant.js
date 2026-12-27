@@ -72,6 +72,8 @@ export function transplant(old, level) {
   // A duet for three is not laid out like a duet for two. If there is something
   // where he was, he starts it again.
   const b = s.big ? BIG : SMALL, piece = pieceAt(level, s.x);
+  // An arena keeps its floor and changes everything above it: up, until there is room.
+  if (level.boss && s.dead <= 0) for (let k = 0; k < 40 && !world.free(s.x, s.y, b.hw, b.hh - 0.02); k++) { s.y += 0.5; s.ground = false; }
   if (piece.key[0] === 'd' && s.dead <= 0 && !world.free(s.x, s.y, b.hw, b.hh - 0.02)) {
     const d = level.duets.find((k) => `d${k.slot}` === piece.key);
     Object.assign(s, { x: d.x0 + 2.5, y: d.y + b.hh + 0.01, vx: 0, vy: 0, g: 1, slam: false, ground: false, wall: 0, mover: -1 });

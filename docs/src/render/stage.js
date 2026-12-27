@@ -1188,10 +1188,18 @@ export class Stage {
       B.box(h.x, floor + 0.13 - d * 0.08, -0.25, 0.6, 0.08, 0.5, col, { bevel: 0.05, gloss: 0.7, glow: 0.3 + d * 0.9 + (1 - d) * call * 0.4 });
       if (d < 0.5) for (const [q, w] of [[0, 0.17], [0.13, 0.1], [0.24, 0.04]]) B.box(h.x, floor + 0.95 - q - call * 0.12, 0.1, w, 0.05, 0.04, col, { glow: 0.9, bevel: 0.01 });
       this._light(h.x, floor + 0.6, 0.8, 3, scalec(col, 0.35 + d * 0.7));
+      // What holds a boss is a line of light, straight to it.
+      if (L.boss && i === L.boss.guard && pressed && s.boss.mode !== 'free' && s.boss.mode !== 'sleep') {
+        const bx = s.boss.x, by = s.boss.y + L.boss.h * 0.55, n = Math.max(3, Math.round(Math.hypot(bx - h.x, by - floor) / 0.55)), a = Math.atan2(by - floor - 0.4, bx - h.x);
+        for (let q = 0; q < n; q++) {
+          const u = ((q + t * 5) % n) / n;
+          B.box(lerp(h.x, bx, u), lerp(floor + 0.4, by, u) + Math.sin(u * 9 - t * 8) * 0.08, -0.95, 0.15, 0.05, 0.05, col, { rot: a, glow: 1.2, bevel: 0.02 });
+        }
+      }
       // A thread from the plate to whatever it works.
       const to = p.cells.held.find((c) => L.chan[c.i] - 1 === i);
       if (to) {
-        const duet = L.duets.find((q) => q.slot === L.channels[i].slot), y = duet.y - 0.55 - (i % 3) * 0.16, x1 = to.x + 0.5, n = Math.max(1, Math.round(Math.abs(x1 - h.x) / 0.8));
+        const duet = L.duets.find((q) => q.slot === L.channels[i].slot), y = (duet || L.boss).y - 0.55 - (i % 3) * 0.16, x1 = to.x + 0.5, n = Math.max(1, Math.round(Math.abs(x1 - h.x) / 0.8));
         for (let q = 0; q < n; q++) {
           const u = (q + 0.5) / n, run = Math.max(0, 1 - Math.abs(((t * 1.6) % 1.4) - u) * 7);
           B.box(lerp(h.x, x1, u), y, 0.53, 0.22, 0.045, 0.02, col, { glow: d > 0.5 ? 1.1 : 0.12 + run * 0.7, bevel: 0.01 });

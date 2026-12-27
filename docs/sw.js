@@ -1,6 +1,6 @@
 // Written by tools/offline.mjs. Keeps one whole copy of the game for when there
 // is no connection. With one, everything comes fresh from the network.
-const VERSION = 'cubby-436bb395cc3e';
+const VERSION = 'cubby-92cd0e60818e';
 const FILES = [
   './',
   'assets/favicon.svg',
@@ -19,6 +19,7 @@ const FILES = [
   'src/core/stickers.js',
   'src/game.js',
   'src/lang/tr.js',
+  'src/levels/arenas.js',
   'src/levels/bars.js',
   'src/levels/daily.js',
   'src/levels/duets.js',

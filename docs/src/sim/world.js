@@ -87,7 +87,8 @@ export class World {
     this.help = null;
     this.safeAt = null;
     /** Company: where the others stand, what is being held, and what is settled for good. */
-    this.crowd = [];                                  // { x, y, big, ground }
+    this.crowd = [];                                  // { id, x, y, big, ground }
+    this.id = '';                                     // who we are, among them
     this.on = new Uint8Array(level.channels.length);
     this.latched = 0; this.solved = 0;                // channels, and duets, that stay open
     this.shield = 0;                                  // seconds in which nothing can hurt: the map is changing
@@ -365,7 +366,7 @@ export class World {
     }
     L.channels.forEach((c, i) => {
       if (c.latch && held[i] >= c.need) this.latched |= 1 << i;
-      const on = this.solved & (1 << c.slot) || this.latched & (1 << i) || (c.need > 0 && held[i] >= c.need) ? 1 : 0;
+      const on = s.boss?.mode === 'free' || this.solved & (1 << c.slot) || this.latched & (1 << i) || (c.need > 0 && held[i] >= c.need) ? 1 : 0;
       if (on === this.on[i]) return;
       this.on[i] = on;
       this.emit('hold', { channel: i, on: !!on, x: s.x, y: s.y });
@@ -404,7 +405,19 @@ export class World {
     const s = this.s, L = this.level;
     // Notes are numbered as they are in the level for one, whatever it looks like just now.
     if (L.noteIds) notes = L.noteIds.reduce((m, id, i) => (notes & (1 << id) ? m | (1 << i) : m), 0);
-    if (L.boss || s.dead > 0 || s.won) return;
+    if (s.dead > 0 || s.won) return;
+    if (L.boss) {
+      // Its notes are numbered by the hit that shook them loose, for everybody alike.
+      for (let i = 0; i < L.notes.length; i++) {
+        const n = s.loose[i];
+        if (!(notes & (1 << i)) || s.notes & (1 << i) || !n || this.tick < n.at) continue;
+        s.notes |= 1 << i;
+        this.emit('note', { x: n.x, y: n.y, index: i, count: this.notesTaken, total: L.notes.length });
+        if (this.open) this.emit('open', { x: L.exit.x, y: L.exit.y });
+        this._keepProgress();
+      }
+      return;
+    }
     for (let i = 0; i < L.notes.length; i++) {
       if (!(notes & (1 << i)) || s.notes & (1 << i)) continue;
       s.notes |= 1 << i;
