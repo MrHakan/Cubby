@@ -5,6 +5,7 @@
  * four times over: the ghost of your best run, the friend you can race, the
  * maker's run inside a shared level, and every try at once.
  */
+import { Tempo } from './core/tempo.js';
 import { World, DT, BIG, SMALL } from './sim/world.js';
 import { Recorder, decodeInputs } from './sim/replay.js';
 import { parseLevel } from './sim/level.js';
@@ -68,7 +69,7 @@ export class Game {
     this.tether = new Tether();     // who we are tied to, in a level for people on a rope
     this.first = null;              // where the road out of the title goes
     this._last = 0;
-    this._slow = 0; this._fast = 0;
+    this.tempo = new Tempo(save?.settings?.look);
     this.frames = [];               // how long each of the last few hundred took, for whoever reports a problem
     this._frame = this._frame.bind(this);
   }
@@ -590,12 +591,16 @@ export class Game {
 
   _frame(now) {
     requestAnimationFrame(this._frame);
+    const { settings } = this.save, gap = (now - (this._seen ?? now)) / 1000;
+    this._seen = now;
+    // On a phone sixty are enough. And behind a menu, with nobody else about, half of that.
+    if (!this.tempo.due(gap, { quick: settings.high === true || (this.input.device !== 'touch' && !settings.light), idle: this.still })) return;
     const raw = (now - this._last) / 1000;
     this._last = now;
     const dt = Math.min(MAX_FRAME, Math.max(0, raw));
     this.input.poll();
     if (this.world) this.advance(dt);
-    this._adapt(raw);
+    if (!this.still) this._adapt(raw);
   }
 
   /** One displayed frame. Split out so tests can drive it by hand. */
@@ -846,16 +851,22 @@ export class Game {
     else this.open(last.meta, last.level, last.kind);
   }
 
-  /** Trade resolution for smoothness when a device can't keep up. */
+  /** Trade resolution for smoothness when a device can't keep up, and back. */
   _adapt(raw) {
     if (document.hidden || raw > 0.4 || raw <= 0) return;
     if (this.mode === 'play') { this.frames.push(raw); if (this.frames.length > 600) this.frames.splice(0, 200); }
-    if (raw > 1 / 45) { this._slow += raw; this._fast = 0; } else { this._slow = Math.max(0, this._slow - raw * 2); this._fast += raw; }
-    const r = this.renderer;
-    if (this._slow > 0.9 && r.scale > 0.5) {
-      this._slow = 0;
-      r.scale = Math.max(0.5, r.scale - 0.15);
-      if (r.scale <= 0.7 && r.quality && this.save.settings.high !== true) r.quality = 0;
-    } else if (this._fast > 14 && r.scale < 1 && raw < 1 / 75) { this._fast = 0; r.scale = Math.min(1, r.scale + 0.1); }
+    if (this.save.settings.high === true || !this.tempo.took(raw, this.on.slow)) return;
+    this.look();
+    // For the next visit. Not at once: it may still be finding out.
+    clearTimeout(this._noted);
+    this._noted = setTimeout(() => this.save.set('look', this.tempo.step), 5000);
+  }
+
+  /** As much picture as was found to be right, or whatever has been asked for. */
+  look() {
+    const { settings } = this.save, r = this.renderer, { tempo } = this;
+    tempo.limit(settings.light ? 2 : 4);
+    r.scale = settings.high === true ? 1 : tempo.scale;
+    r.quality = settings.high === true || tempo.fine ? 1 : 0;
   }
 }

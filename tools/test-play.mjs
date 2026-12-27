@@ -257,6 +257,26 @@ check('drawings were built', built > 20, `only ${built}`);
   }
 }
 
+// --- as much picture as a device can take
+{
+  const { Tempo } = await import('../docs/src/core/tempo.js');
+  /** A device: how long a frame takes it at each size, on a screen of so many a second. */
+  const live = (t, cost, hz, seconds, how = {}) => { let now = 0, last = 0, drawn = 0, log = []; for (const end = seconds; now < end;) { now += 1 / hz; if (!t.due(1 / hz, how)) continue; const took = Math.max(1 / hz, cost(t.scale, t.fine)); const wait = Math.ceil(took * hz - 1e-6) / hz; now += wait - 1 / hz; drawn++; const was = t.step; if (t.took(now - last, how.relief)) log.push([now, was, t.step]); last = now; } return { fps: drawn / seconds, log }; };
+  const area = (ms) => (k, fine) => (ms * k * k * (fine ? 1 : 0.72) + 2) / 1000;
+  let t = new Tempo(), r = live(t, area(6), 60, 60); check('a quick phone keeps all of it', t.step === 4 && !r.log.length && r.fps > 59, JSON.stringify(r.log));
+  t = new Tempo(); r = live(t, area(30), 60, 120); check('a slower one settles where it is smooth', t.scale < 1 && t.scale >= 0.6 && !t.half && r.fps > 50, `${t.scale} ${r.fps.toFixed(1)}`); check('and is not for ever trying', r.log.filter(([at]) => at > 60).length <= 4, JSON.stringify(r.log));
+  const found = t.step; r = live(t = new Tempo(found), area(30), 60, 10); check('the next time it begins there', !r.log.length && r.fps > 59, `${r.fps}`);
+  // One bad spell is not the end of it: that is how it used to be.
+  t = new Tempo(); for (let i = 0; i < 40; i++) t.took(0.08); const low = t.step; live(t, area(6), 60, 90); check('after a bad spell it comes back', low < 4 && t.step === 4, `${low} ${t.step}`);
+  t = new Tempo(); r = live(t, area(90), 60, 60); check('one that can never do it goes evenly', t.step === 0 && t.half, `${t.step} ${t.half}`); live(t, area(90), 60, 600); check('and stops asking', t.half && t.wait === Infinity, `${t.half} ${t.wait}`); t = new Tempo(); live(t, area(90), 60, 20); live(t, area(6), 60, 200); check('but not if it was only warm', !t.half && t.step === 4, `${t.half} ${t.step}`);
+  t = new Tempo(); r = live(t, area(3), 120, 20); check('sixty a second are enough on a phone', r.fps > 58 && r.fps < 66, `${r.fps}`); t = new Tempo(); r = live(t, area(3), 120, 20, { quick: true }); check('unless more is wanted', r.fps > 110, `${r.fps}`);
+  t = new Tempo(); r = live(t, area(3), 90, 20); check('a screen of ninety is left alone', r.fps > 85, `${r.fps}`);
+  t = new Tempo(); r = live(t, area(3), 60, 20, { idle: true }); check('behind a menu half will do', r.fps > 28 && r.fps < 33, `${r.fps}`);
+  let gone = 0; t = new Tempo(); live(t, area(30), 60, 30, { relief: () => gone++ < 1 }); check('something else goes before the picture does, once', gone >= 1);
+  for (const odd of [null, undefined, -1, 9, 'x', 2.5, NaN]) check(`nonsense from last time: ${odd}`, new Tempo(odd).step === 4);
+  t = new Tempo(); t.limit(2); live(t, area(1), 60, 60); check('no more than was asked for', t.step === 2 && t.scale === 0.72 && !t.fine);
+}
+
 // --- saying what is wrong
 {
   const { FORMS, HOUSE, address, facts, formFor, listen, mishaps, pace, titleFor } = await import('../docs/src/ui/report.js');

@@ -56,7 +56,7 @@ export function facts({ game, renderer, device, lang, version, browser, screen: 
   if (w.ropes?.length) out.push(`rope: ${w.ropes.map((r) => `${f(Math.hypot(r.x - s.x, r.y - s.y))} away, pull ${f(r.strain || 0)}`).join('; ')}`);
   const { speed, shells, safe } = game.save.settings;
   if (speed < 1 || shells || safe) out.push(`helping hands: ${[speed < 1 && `${Math.round(speed * 100)}%`, shells && 'shells', safe && 'nothing hurts'].filter(Boolean).join(', ')}`);
-  if (p) out.push(`${p.fps} frames a second, one in twenty takes ${p.slow} ms, the longest ${p.worst} ms; drawn at ${Math.round(renderer.scale * 100)}%, ${renderer.quality ? 'full' : 'less'} detail`);
+  if (p) out.push(`${p.fps} frames a second, one in twenty takes ${p.slow} ms, the longest ${p.worst} ms; drawn at ${Math.round(renderer.scale * 100)}%, ${renderer.quality ? 'full' : 'less'} detail${game.tempo?.rate ? `, a screen of ${Math.round(1 / game.tempo.rate)} a second` : ''}${game.tempo?.half ? ', every other frame' : ''}`);
   out.push(`${size}, ${device}`, browser);
   for (const m of mishaps) out.push(`error${m.n > 1 ? ` x${m.n}` : ''}: ${m.text}${m.at ? ` (${m.at})` : ''}`);
   // A level nobody else has can only be looked at if it comes along.

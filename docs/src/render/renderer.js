@@ -79,6 +79,8 @@ export class Renderer {
     this.quality = 1;             // 0 low, 1 high
     this.scale = 1;               // dynamic resolution
     this.w = 0; this.h = 0;
+    // How big it is on the page. Asked once a frame: every question makes the browser lay the page out again.
+    this.cw = canvas.clientWidth || 1; this.ch = canvas.clientHeight || 1;
     this.vp = new Float32Array(16);
     this.proj = new Float32Array(16);
     this.view = new Float32Array(16);
@@ -181,8 +183,9 @@ export class Renderer {
   resize() {
     const gl = this.gl;
     const dpr = Math.min(window.devicePixelRatio || 1, this.quality ? 2 : 1.5);
-    const w = Math.max(2, Math.round(this.canvas.clientWidth * dpr));
-    const h = Math.max(2, Math.round(this.canvas.clientHeight * dpr));
+    this.cw = this.canvas.clientWidth || 1; this.ch = this.canvas.clientHeight || 1;
+    const w = Math.max(2, Math.round(this.cw * dpr));
+    const h = Math.max(2, Math.round(this.ch * dpr));
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     // Past about 2.4 megapixels the extra detail is invisible under the blur.
     const cap = Math.min(1, Math.sqrt(2.4e6 / (w * h)));
@@ -193,7 +196,8 @@ export class Renderer {
     for (const t of this.targets || []) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); }
     if (this.msaa) { gl.deleteRenderbuffer(this.msaa.color); gl.deleteRenderbuffer(this.msaa.depth); gl.deleteFramebuffer(this.msaa.fb); }
 
-    const samples = Math.min(this.quality ? 4 : 2, gl.getParameter(gl.MAX_SAMPLES));
+    // At the very least there are no soft edges. The picture is so small then that they would be softened anyway.
+    const samples = Math.min(this.quality ? 4 : this.scale > 0.5 ? 2 : 0, gl.getParameter(gl.MAX_SAMPLES));
     const color = gl.createRenderbuffer(), depth = gl.createRenderbuffer(), fb = gl.createFramebuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, color);
     gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, this.float ? gl.RGBA16F : gl.RGBA8, rw, rh);
@@ -212,7 +216,7 @@ export class Renderer {
     this.targets = [this.scene, this.softA, this.softB, ...this.bloom];
   }
 
-  get aspect() { return this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight); }
+  get aspect() { return this.cw / this.ch; }
 
   // ------------------------------------------------------------- layers
 
@@ -352,7 +356,8 @@ export class Renderer {
     // --- scene
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.msaa.fb);
     gl.viewport(0, 0, this.w, this.h);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
+    // The colours too, though all of them are painted over: or a phone fetches the last picture from memory first.
+    gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
 
     P = this.programs.block;
     gl.useProgram(P.p);
@@ -378,9 +383,11 @@ export class Renderer {
     this._sky(u, v);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.uniform1i(u.u_shadow, 0);
     gl.activeTexture(gl.TEXTURE1); gl.uniform1i(u.u_occ, 1);
-    // What is far away fills more of the frame than its width suggests.
+    // What is far away fills more of the frame than its width suggests. It goes last: most of it is behind
+    // something, and what is known to be hidden need not be painted.
     const far = halfW * 2.4 + 12;
-    for (const g of this.groups) {
+    for (const wide of [false, true]) for (const g of this.groups) {
+      if (wide && !Object.values(g.layers).some((L) => L.wide)) continue;
       gl.uniform2f(u.u_off, g.x, g.y);
       gl.uniform4fv(u.u_morph, g.morph);
       gl.uniform3fv(u.u_paint, g.paint);
@@ -390,7 +397,7 @@ export class Renderer {
       gl.bindTexture(gl.TEXTURE_2D, g.occ);
       for (const k in g.layers) {
         const L = g.layers[k], more = L.wide ? far : 6;
-        this._drawLayer(L, x0 - more - g.x, x1 + more - g.x);
+        if (L.wide === wide) this._drawLayer(L, x0 - more - g.x, x1 + more - g.x);
       }
     }
 
@@ -414,6 +421,8 @@ export class Renderer {
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.msaa.fb);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.scene.fb);
     gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    // And nobody needs these any more, so it need not write them back either.
+    gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
 
     // --- post
     gl.disable(gl.DEPTH_TEST);
@@ -434,7 +443,7 @@ export class Renderer {
     gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = this.bloom.length - 1; i > 0; i--) {
       const a = this.bloom[i], b = this.bloom[i - 1];
-      this._pass('up', a, b, (q) => gl.uniform2f(q.u_texel, 1 / a.w, 1 / a.h));
+      this._pass('up', a, b, (q) => gl.uniform2f(q.u_texel, 1 / a.w, 1 / a.h), true);
     }
     gl.disable(gl.BLEND);
 
@@ -463,9 +472,10 @@ export class Renderer {
     gl.uniform3fv(u.u_glowCol, t.glowCol);
   }
 
-  _pass(name, src, dst, set) {
+  _pass(name, src, dst, set, adds = false) {
     const gl = this.gl, P = this.programs[name];
     gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fb);
+    if (!adds) gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
     gl.viewport(0, 0, dst.w, dst.h);
     gl.useProgram(P.p);
     gl.activeTexture(gl.TEXTURE0);
@@ -485,8 +495,8 @@ export class Renderer {
     const m = this.vp;
     const w = m[3] * x + m[7] * y + m[11] * z + m[15];
     return [
-      ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w * 0.5 + 0.5) * this.canvas.clientWidth,
-      (0.5 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w * 0.5) * this.canvas.clientHeight,
+      ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w * 0.5 + 0.5) * this.cw,
+      (0.5 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w * 0.5) * this.ch,
     ];
   }
 }

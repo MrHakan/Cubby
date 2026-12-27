@@ -2,14 +2,14 @@
  * The last few seconds, kept in case somebody wants them.
  *
  * A small copy of the picture, with the sound, goes to a recorder all the while.
- * A recording can only be cut at its end, so there are always two under way, one
- * begun after the other: the older one is never shorter than SHORT seconds nor
- * longer than twice that, and it is the one you get. Nothing leaves the device
- * until you send it.
+ * A recording can only be cut at its end, so a second one is begun before the first
+ * is dropped: what you get is never shorter than `short` seconds nor longer than
+ * `long`. Nothing leaves the device until you send it.
+ *
+ * Recording is work, and on a phone it is heat. There the picture is smaller, there
+ * are fewer of them, and for most of the time only one recording is under way.
  */
-const SHORT = 8;                        // seconds
-const RATE = 30;                        // pictures a second
-const LONG_SIDE = [960, 1280];          // on a phone, and on anything else
+const PHONE = { short: 4, long: 12, rate: 24, side: 768, bits: 2.2e6 }, DESK = { short: 8, long: 16, rate: 30, side: 1280, bits: 3.6e6 };
 
 /** What can be made here, the most widely understood first. Messengers want the first kind. */
 const KINDS = [
@@ -31,6 +31,7 @@ export class Clips {
     this.tapes = [];                    // { rec, parts, age }, the oldest first
     this.copy = null;
     this.due = 0;
+    this.how = matchMedia('(pointer: coarse)').matches ? PHONE : DESK;
     this.on = true;                     // the setting
     this.tired = false;                 // this device has enough to do
     this.busy = false;
@@ -50,27 +51,28 @@ export class Clips {
     for (const t of this.tapes) { if (t.rec.state === 'paused') t.rec.resume(); t.age += dt; }
     this.due -= dt;
     if (this.due <= 0) {
-      this.due = Math.max(-1 / RATE, this.due + 1 / RATE);
+      this.due = Math.max(-1 / this.how.rate, this.due + 1 / this.how.rate);
       const { ctx } = this;
       ctx.drawImage(this.canvas, 0, 0, this.copy.width, this.copy.height);
       this.stamp(ctx, this.copy.width, this.copy.height);
     }
-    if (this.tapes[1]?.age >= SHORT) this._drop(this.tapes.shift());
-    if (!this.tapes.length || (this.tapes.length === 1 && this.tapes[0].age >= SHORT)) this._tape();
+    const { short, long } = this.how;
+    if (this.tapes[1]?.age >= short) this._drop(this.tapes.shift());
+    if (!this.tapes.length || (this.tapes.length === 1 && this.tapes[0].age >= long - short)) this._tape();
   }
 
   _begin(w, h, track) {
     this.stop();
-    const long = LONG_SIDE[matchMedia('(pointer: coarse)').matches ? 0 : 1], k = Math.min(1, long / Math.max(w, h)), even = (v) => Math.max(2, Math.round((v * k) / 2) * 2);
+    const k = Math.min(1, this.how.side / Math.max(w, h)), even = (v) => Math.max(2, Math.round((v * k) / 2) * 2);
     this.copy = Object.assign(document.createElement('canvas'), { width: even(w), height: even(h) });
     this.ctx = this.copy.getContext('2d', { alpha: false });
-    this.stream = this.copy.captureStream(RATE);
+    this.stream = this.copy.captureStream(this.how.rate);
     if (track) this.stream.addTrack(track);
   }
 
   _tape() {
     try {
-      const rec = new MediaRecorder(this.stream, { mimeType: this.kind, videoBitsPerSecond: 3.6e6, audioBitsPerSecond: 128e3 }), t = { rec, parts: [], age: 0 };
+      const rec = new MediaRecorder(this.stream, { mimeType: this.kind, videoBitsPerSecond: this.how.bits, audioBitsPerSecond: 128e3 }), t = { rec, parts: [], age: 0 };
       rec.ondataavailable = (e) => { if (e.data.size) t.parts.push(e.data); };
       rec.onerror = () => { this.tired = true; };
       rec.start();

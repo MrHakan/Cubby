@@ -209,6 +209,20 @@ level along in the link. It still has to have been finished by its maker, alone.
 company a duet is added at the end, as in the campaign, unless the maker ties everybody
 together: then the level stays exactly as it was drawn, and the rope is the company.
 
+### On a phone
+
+None of us has measured it on many phones, so this goes by what can be known without one.
+
+- **The processor has hardly anything to do** (a third of a millisecond a frame on a
+  computer). It is all in the picture, and that goes by how many points it has.
+- **As much picture as the device can take** is tried out, kept for the next visit, and
+  tried again after a while. One bad moment used to leave it blurred for good.
+- **What is near is drawn first**, so that what is behind it need not be painted: a sixth
+  less work for the same picture, to the last point.
+- **Sixty frames a second are enough** on a phone whose screen could show 120, and half of
+  that behind a menu. The clips kept ready are smaller there, and are the first to go.
+- A reported problem says how the frames went, which is how we get to know the rest.
+
 ### Taking it along
 
 Progress lives in one browser, and there is no account to keep it anywhere else. So the

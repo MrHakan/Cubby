@@ -158,13 +158,17 @@ void main() {
   float paint = 1.0, edge = 0.0;
   if (group > 0) {
     vec3 w = u_paint[group - 1];
-    float wob = noise(v_lp.xy * 0.55 + v_lp.z * 0.3) * 3.0 + noise(v_lp.xy * 2.3) * 0.7;
-    float d = length(v_lp.xy - w.xy) + wob + v_misc.w;
-    paint = smoothstep(w.z, w.z - 0.7, d);
-    edge = smoothstep(w.z + 0.25, w.z - 0.3, d) * smoothstep(w.z - 2.6, w.z - 0.5, d);
-    float carried = u_carry.z * (1.0 - smoothstep(u_carry.x, u_carry.y, v_lp.x + wob * 1.6 + v_misc.w * 0.8));
-    edge *= 1.0 - carried;
-    paint = max(max(paint, carried), v_flare);
+    // The front of the wave is ragged, and only there does it take working out. Well behind it all is painted.
+    float near = length(v_lp.xy - w.xy) + v_misc.w;
+    if (near + 3.7 > w.z - 2.6) {
+      float wob = noise(v_lp.xy * 0.55 + v_lp.z * 0.3) * 3.0 + noise(v_lp.xy * 2.3) * 0.7;
+      float d = near + wob;
+      paint = smoothstep(w.z, w.z - 0.7, d);
+      edge = smoothstep(w.z + 0.25, w.z - 0.3, d) * smoothstep(w.z - 2.6, w.z - 0.5, d);
+      float carried = u_carry.z * (1.0 - smoothstep(u_carry.x, u_carry.y, v_lp.x + wob * 1.6 + v_misc.w * 0.8));
+      edge *= 1.0 - carried;
+      paint = max(max(paint, carried), v_flare);
+    }
   }
   vec3 base = v_col;
   float lum = dot(v_col, vec3(0.3, 0.59, 0.11));
@@ -191,7 +195,8 @@ void main() {
   for (int i = 0; i < u_lightN; i++) {
     vec3 d = u_light[i].xyz - v_pos;
     float r2 = dot(d, d), R = u_light[i].w;
-    float f = clamp(1.0 - r2 / (R * R), 0.0, 1.0);
+    if (r2 >= R * R) continue;
+    float f = 1.0 - r2 / (R * R);
     lit += u_lightCol[i] * f * f * (0.35 + 0.65 * max(dot(n, d) / sqrt(r2 + 0.01), 0.0));
   }
   vec3 col = base * lit;
@@ -206,7 +211,7 @@ void main() {
   col = mix(col, vec3(0.010, 0.007, 0.018) + vec3(0.42, 0.18, 0.95) * (pow(1.0 - max(dot(n, v), 0.0), 1.7) * 0.7 + 0.04 * max(n.y, 0.0)), ink);
 
   col += base * v_ge.y * mix(0.15, 1.0, paint);
-  col += u_edgeCol * edge * (0.55 + 0.7 * noise(v_lp.xy * 5.0));
+  if (edge > 0.0) col += u_edgeCol * edge * (0.55 + 0.7 * noise(v_lp.xy * 5.0));
 
   // --- the front of the Hush eats colour before it arrives
   if (u_hush.y > 0.5) {
@@ -220,14 +225,17 @@ void main() {
   }
 
   // --- air
+  float f = 1.0 - exp(-max(dist - u_fog.x, 0.0) * u_fog.y);
+  float deep = v_lp.y + (u_pit.w > 0.0 ? u_pit.z * (1.0 - smoothstep(0.0, u_pit.w, v_lp.x)) : 0.0);
+  float pit = smoothstep(u_pit.x, u_pit.y, deep) * step(-20.0, v_pos.z), thick = clamp(max(f, pit * 0.92), 0.0, 1.0);
+  // Up close there is none, and no need to know what colour it would have been.
+  if (thick > 0.0) {
   vec3 dir = -v;
   float skyP = max(u_skyBack.w * smoothstep(u_skyBack.z, u_skyBack.z - 6.0, length(v_pos.xy - u_skyBack.xy)),
     smoothstep(u_skyPaint.z, u_skyPaint.z - 6.0, length(v_pos.xy - u_skyPaint.xy)));
   vec3 haze = skyAt(vec3(dir.x, max(dir.y, -0.02) * 0.35, dir.z), skyP);
-  float f = 1.0 - exp(-max(dist - u_fog.x, 0.0) * u_fog.y);
-  float deep = v_lp.y + (u_pit.w > 0.0 ? u_pit.z * (1.0 - smoothstep(0.0, u_pit.w, v_lp.x)) : 0.0);
-  float pit = smoothstep(u_pit.x, u_pit.y, deep) * step(-20.0, v_pos.z);
-  col = mix(col, haze, clamp(max(f, pit * 0.92), 0.0, 1.0));
+  col = mix(col, haze, thick);
+  }
 
   o = vec4(col, clamp((dist - u_focus.x) * u_focus.y, 0.0, 1.0));
 }`;

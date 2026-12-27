@@ -596,6 +596,9 @@ export const TR = {
   'Everybody at once, as far as it goes': 'Herkes aynı anda, ip yettiğince',
   'You know all of it now': 'Artık hepsini biliyorsunuz',
 
+  // --- pil
+  'Go easy on the battery: less detail, and no clips': 'Pil tasarrufu: daha az ayrıntı, klip yok',
+
   // --- sorun bildir, nasıl gidiyor
   'Report a problem': 'Sorun bildir',
   'Something wrong?': 'Bir sorun mu var?',
