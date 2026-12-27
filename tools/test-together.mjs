@@ -120,8 +120,9 @@ let races = 0, back = 0, slowest = 0;
         for (const p of team) {
           if (p.wipe?.open && clock >= p.wipe.at) { p.wipe.open(); p.wipe.open = null; }
           if (p.wipe && !p.wipe.open && clock >= p.wipe.at + 34) p.wipe = null;
-          p.g.world.step(0);
-          p.net.tick(p.g._me());
+          if (p.drive === 'frames') p.g.advance(1 / 60);
+          else if (p.drive === 'hidden') { if (clock - (p.beat || 0) >= 1000) { p.g.behindYou(); p.beat = clock; } }
+          else { p.g.world.step(0); p.net.tick(p.g._me()); }
           if (p.net.going && p.net.place === p.net.going.place) p.desk._back();
         }
       }
@@ -180,6 +181,40 @@ let races = 0, back = 0, slowest = 0;
     else check(`${where}: no time`, times.every((x) => x === undefined), times.join());
   }
 
+  // One of them opens a menu, or looks at something else. For the other nothing stops, and nothing happens to whoever is away.
+  const live = (p) => { Object.assign(p.g, { acc: 0, ghosts: [], camera: null, jam: null, synced: 0, rested: 0, unseen: false, coming: null, input: { take: () => 0, release() {} }, save: { settings: { speed: 1 } }, sets: new Map() }); Object.assign(p.g.stage, { draw() {}, handle() {}, _repaint() {} }); Object.assign(p.g.audio, { events() {}, frame() {}, hush() {} }); p.g._muster = () => {}; p.g._ready = () => {}; p.drive = 'frames'; };
+  for (const how of ['menu', 'hidden']) for (const lag of [30, 200]) for (const index of [5, 28, 7]) {
+    const { team, run } = crew({ start: [index, index], lag, ids: ['aa', 'bb'] }), [away, stays] = team, l = partyOf(getLevel(index), 2), where = `${LEVELS[index].id} ${how} ${lag} ms`;
+    for (const p of team) { live(p); p.g.world = new World(l); }
+    run(1500);
+    for (const p of team) { const { s } = p.g.world; Object.assign(s, { started: true, x: l.boss ? l.boss.x - 6 : l.chase ? 70 : 40, y: l.entry.y + BIG.hh + 0.01 }); p.g.world.tick = 500; p.g.world.solved = 7; if (s.chase) s.chase = { on: true, x: 50 }; }
+    const keep = () => { for (const p of team) p.g.world.shield = 2; };
+    run(1500, keep);
+    away.g.pause(); if (how === 'hidden') away.drive = 'hidden';
+    run(400, keep);
+    const was = { tick: stays.g.world.tick, hush: stays.g.world.s.chase?.x }, trail = [];
+    // Whoever stays keeps ahead of it.
+    run(5000, () => { const w = stays.g.world; w.shield = 2; if (w.s.chase) { w.s.x = Math.max(w.s.x, w.s.chase.x + 9); w.s.y = 9; w.s.vy = 0; } trail.push(w.s.boss ? w.s.boss.x + w.s.boss.y : 0); });
+    const a = away.g.world, b = stays.g.world;
+    check(`${where}: the world goes on`, Math.abs(b.tick - was.tick - 600) < 30, `${b.tick - was.tick}`);
+    if (l.boss) check(`${where}: so does the boss`, trail.slice(1).reduce((m, x, i) => m + Math.abs(x - trail[i]), 0) > 8, trail.slice(1).reduce((m, x, i) => m + Math.abs(x - trail[i]), 0).toFixed(1));
+    if (l.chase) check(`${where}: and the Hush`, b.s.chase.x > was.hush + 15, `${was.hush} to ${b.s.chase.x}`);
+    check(`${where}: clocks stay together`, Math.abs(a.tick - b.tick) < (how === 'hidden' ? 200 : 60), `${a.tick} ${b.tick}`);
+    check(`${where}: they can see who is away`, [...stays.net.friends.values()][0].resting && ![...away.net.friends.values()][0].resting);
+    check(`${where}: and nothing happens to them`, a.s.deaths === 0 && a.s.dead <= 0 && !a.s.won, `${a.s.deaths}`);
+    away.drive = 'frames'; away.g.resume(); run(600);
+    check(`${where}: nor on coming back`, away.g.world.s.deaths === 0 && ![...stays.net.friends.values()][0].resting, `${away.g.world.s.deaths}`);
+    check(`${where}: and then the clocks are right`, Math.abs(away.g.world.tick - stays.g.world.tick) < 60, `${away.g.world.tick} ${stays.g.world.tick}`);
+    if (index === 7) {
+      // Gone for good, as far as the others can tell. And back.
+      away.g.pause(); if (how === 'hidden') away.drive = 'hidden';
+      run(60000); check(`${where}: a minute is not long`, stays.net.friends.size === 1);
+      run(45000); check(`${where}: two are`, stays.net.friends.size === 0);
+      away.drive = 'frames'; away.g.resume(); run(1500);
+      check(`${where}: and back again`, stays.net.friends.size === 1 && stays.net.here().length === 1);
+    }
+  }
+
   // Three in three levels: at least two of them meet.
   for (let k = 0; k < 24; k++) {
     const ids = ['aa', 'bb', 'cc'].sort(() => r() - 0.5), { team } = race({ start: [1, 9, 17], lag: [30, 150, 500][k % 3], press: [r() * 300, r() * 300, r() * 300], ids }), n = new Set(team.map((p) => p.net.place)).size;
@@ -196,7 +231,6 @@ let races = 0, back = 0, slowest = 0;
   check('our own address leads back', desk.read(`#back=${id}.7.${(now - 5).toString(36)}`)?.again === true);
   check('but not the next day', desk.read(`#back=${id}.7.${(now - 1440).toString(36)}`) === null && desk.read(`#back=${id}.7`) === null);
   for (const bad of ['', '#join=', `#join=${id}`, `#join=${id}.`, `#join=${id}.-1`, `#join=${id.slice(1)}.7`, `#join=${id}.7<b>`, `#join=${id}.123456`, '#back=x.1.1']) check(`nonsense is not: ${bad}`, desk.read(bad) === null);
-  clearInterval(desk.heart);
 }
 
 console.log(`everybody at once ${races} times, ${back} had to turn back, settled ${(slowest / 1000).toFixed(1)} s after the last press at the slowest`);

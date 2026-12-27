@@ -163,6 +163,35 @@ for (const L of LEVELS.filter((l) => l.boss)) for (const n of [2, 3, 4]) {
   check('it creeps up on a duet, and then runs', slow > 0.2 && slow < 1 && w.s.chase.x - a - slow > 4, `${slow.toFixed(2)} then ${(w.s.chase.x - a - slow).toFixed(2)}`);
 }
 
+// Wherever a boss catches its breath, it can be got at: not only in the open, but
+// under a ledge and beside a tower too. Many ways of going for it, and how many land.
+{
+  let worst = [1, ''];
+  for (const [i, L] of LEVELS.entries()) if (L.boss) for (const n of [1, 2, 4]) {
+    const l = partyOf(getLevel(i), n), spec = l.boss, w = new World(l), base = w.save(), rest = spec.phases[0].findIndex((m) => m[0] === 'rest');
+    const plates = l.holds.map((h, k) => ({ id: String(k), x: h.x, y: h.y - 0.5 + BIG.hh, big: true, ground: true }));
+    const lo = (spec.range ? spec.range[0] : l.entry.len + 1.5) + spec.hw, hi = (spec.range ? spec.range[1] : l.w - 0.6) - spec.hw;
+    w.silent = true; w.id = '9';
+    for (let x = lo; x <= hi; x += 1.5) {
+      let hit = 0, all = 0;
+      for (const side of [-1, 1]) for (const d of [4, 6]) for (const hold of [20, 45]) for (const [cut, slam] of [[0, 0], [30, 75], [30, 100], [45, 85], [45, 110]]) for (const until of [35, 60, 90]) {
+        w.load(base); w.crowd = plates;
+        const s = w.s, b = s.boss;
+        Object.assign(s, { started: true, x: x + side * d, y: spec.y + BIG.hh + 0.001, big: true, ground: true, charge: true });
+        Object.assign(b, { x, mode: 'rest', arg: spec.phases[0][rest][1], i: rest, t: 0, open: true });
+        if (s.x < l.entry.len + 1 || s.x > l.w - 1 || !w.free(s.x, s.y, BIG.hw, BIG.hh - 0.02)) continue;
+        all++;
+        for (let t = 0; t < 200 && !b.hits; t++) w.step((t < until ? (side < 0 ? 2 : 1) : 0) | (t < hold ? 4 : 0) | (cut && ((t >= cut && t < cut + 4) || (t >= slam && t < slam + 4)) ? 8 : 0));
+        if (b.hits) hit++;
+      }
+      const k = hit / all;
+      if (k < worst[0]) worst = [k, `${L.id} for ${n} at ${x.toFixed(1)}`];
+      check(`${L.id} for ${n} can be hit at ${x.toFixed(1)}`, k > 0.25, `${hit} of ${all}`);
+    }
+  }
+  console.log(`a boss at rest can be hit anywhere, ${(worst[0] * 100).toFixed(0)}% of tries at the worst (${worst[1]})`);
+}
+
 // A plate that works the same gate from the other side still asks for feet, until all of it is settled.
 {
   const l = partyOf(getLevel(LEVELS.findIndex((k) => k.id === '1-2')), 2), w = new World(l), [near, far] = l.holds.filter((h) => l.channels[h.ch].name === '0a').sort((a, b) => a.x - b.x);

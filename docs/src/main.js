@@ -270,6 +270,7 @@ function fillPause() {
   $('#pause-watch').hidden = !(kind === 'song' && game.last?.tries.length && game.last.index === game.index - 1 && !game.world.s.started && !game.run);
   $('#pause-levels').hidden = kind !== 'song';
   $('#pause-workshop').hidden = kind !== 'made';
+  $('#pause-line').hidden = !game.resting;
   $('#pause-part').hidden = !portals.tied;
   $('#pause-invite').hidden = !portals.canInvite;
 }
@@ -685,7 +686,7 @@ input.onDevice = (d) => {
   $('#portal-key').textContent = input.names.portal;
 };
 
-document.addEventListener('visibilitychange', () => { if (document.hidden && screen === null) ACTIONS.pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (screen === null) ACTIONS.pause(); } else game.seen(); });
 
 // ---------------------------------------------------------------- start up
 

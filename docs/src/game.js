@@ -27,6 +27,7 @@ const MEMORY = 120;
 export const friendTime = (id) => (PARS[id] ? PARS[id].time / PACE : null);
 export const friendOf = (meta) => FRIENDS[meta.world];
 
+const AWAY = 90000;                    // ms with a menu open before the others stop waiting for us
 const PATIENCE = 10000;                 // ms at the way out before we are asked whether to go on alone
 const WAY_OUT = 7;                      // how near the end counts as being there, in tiles
 
@@ -52,6 +53,10 @@ export class Game {
     this.alone = null;              // since when nobody else has been in this level
     this.short = null;              // and since when the team has not been whole
     this.round = 0;                 // how often this level has been started over with company
+    this.unseen = false;            // nobody is looking at the page
+    this.rested = 0;                // since when a menu has been open
+    this.synced = 0;                // when we last put our clock right
+    this.lived = 0;                 // and when the world last moved on
     this.team = 0;                  // how many have been in this run from the start line on, if it is more than one
     this.mates = [];                // and the others
     this.finish = null;             // a team time that still needs everybody's word
@@ -396,7 +401,7 @@ export class Game {
 
   /** One boss for everybody: of those who have woken it, the first by name is right. */
   _oneBoss(w) {
-    const mine = w.s.boss.mode !== 'sleep' && w.s.dead <= 0 ? w.id : '~';
+    const mine = w.s.boss.mode !== 'sleep' && w.s.dead <= 0 && this.mode !== 'paused' ? w.id : '~';
     let lead = null;
     for (const f of this.net.here()) if (f.view && awake(f.view) && f.id < (lead?.id ?? mine)) lead = f;
     if (!lead?.news) return;
@@ -465,20 +470,56 @@ export class Game {
     this.on.note?.(this);
   }
 
+  /** A menu stops the world only if it is ours alone. */
+  get still() { return this.mode === 'paused' && !this.net?.here().length; }
+  get resting() { return this.mode === 'paused' && !this.still; }
+
+  /** Whether we have been away for so long that the others should go on as if we had left. */
+  get lost() { return this.mode === 'paused' && this.net.friends.size > 0 && this.net.now() - Math.max(this.rested, this.net.met) > AWAY; }
+
+  /** Our clock may have fallen behind: a slow phone, or a page nobody looked at. Not while we ride on something. */
+  _sync() {
+    const w = this.world, now = this.net.now(), theirs = w.s.started && !w.s.won && w.s.mover < 0 && now - this.synced > 4000 ? this.net.clock() : null;
+    if (theirs === null || theirs - w.tick < 60 || theirs > 2e6) return;
+    this.synced = now;
+    w.join(theirs);
+  }
+
+  /** The page is hidden, so there are no frames, but the others are still playing. Called about once a second. */
+  behindYou() {
+    if (!this.net?.room || !this.world || !['play', 'paused'].includes(this.mode)) return;
+    if (this.resting) {
+      this.unseen = true;
+      this._crowd();
+      const now = this.net.now();
+      for (let n = Math.round(Math.min(2, (now - this.lived) / 1000) / DT); n > 0; n--) this.step();
+      this.lived = now;
+      this._sync(); this._wait(); this._team();
+      this.unseen = false;
+    }
+    this.net.tick(this.lost ? null : this._me());
+  }
+
+  /** Somebody looks again: what happened meanwhile was not drawn. */
+  seen() { if (this.net && this.world) { this.stage._repaint(this.world); this.on.note?.(this); } }
+
   /** Our own Cubby, for the others to draw. */
   _me() {
     const w = this.world, s = w.s, m = s.mover >= 0 ? w.movers[s.mover] : null;
     return {
       x: s.x, y: s.y, big: s.big, ground: s.ground || s.rail >= 0, slam: s.slam, dead: s.dead > 0, g: s.g, face: s.face, hidden: s.horn >= 0, started: s.started && !s.won,
       ride: m ? s.mover : -1, rx: m ? m.x : 0, ry: m ? m.y : 0, tick: w.tick, notes: w.found, doors: s.doors,
-      where: this.where, party: w.level.party, solved: w.solved, latched: w.latched & 65535, boss: s.boss ? s.boss.hits : 0, view: s.boss && s.dead <= 0 ? bossView(s.boss) : null,
-      hush: s.chase?.on && s.dead <= 0 ? s.chase.x : null,
+      where: this.where, party: w.level.party, solved: w.solved, latched: w.latched & 65535, boss: s.boss ? s.boss.hits : 0, resting: this.mode === 'paused',
+      // Whoever is away has no say in where the boss is, or the Hush.
+      view: s.boss && s.dead <= 0 && this.mode !== 'paused' ? bossView(s.boss) : null,
+      hush: s.chase?.on && s.dead <= 0 && this.mode !== 'paused' ? s.chase.x : null,
     };
   }
 
   pause() {
     if (this.mode !== 'play') return false;
     this.mode = 'paused';
+    this.rested = this.net?.now() ?? 0;
     this.input.release();
     this.audio.hush(true);
     return true;
@@ -486,9 +527,18 @@ export class Game {
 
   resume() {
     if (this.mode !== 'paused') return;
+    const { s } = this.world;
+    if (this.world.resting) {
+      this.world.resting = false;
+      if (this.world.released) this.world.waiting = false;
+      this.world.shield = Math.max(this.world.shield, 1.5);
+      // The Hush has gone by. It turns round for whoever is last.
+      if (s.chase?.on) s.chase.x = Math.min(s.chase.x, s.x - (this.world.level.chase.lead ?? 9));
+    }
     this.mode = 'play';
     this.input.release();
     this.audio.hush(false);
+    this.on.note?.(this);             // somebody may have found one
   }
 
   _frame(now) {
@@ -503,10 +553,12 @@ export class Game {
 
   /** One displayed frame. Split out so tests can drive it by hand. */
   advance(dt) {
-    const running = this.mode !== 'idle' && this.mode !== 'paused' && !this.jam;
-    const speed = this.mode === 'play' ? this.save.settings.speed : 1;
-    if (this.net && this.mode === 'play') { this._muster(dt); this._crowd(); this._wait(); }
-    if (this.net && this.mode !== 'paused') this._team();
+    if (this.net) this.lived = this.net.now();
+    const { still } = this, here = this.mode === 'play' || (this.mode === 'paused' && !still);
+    const running = this.mode !== 'idle' && !still && !this.jam;
+    const speed = here ? this.save.settings.speed : 1;
+    if (this.net && here) { if (this.mode === 'play') this._muster(dt); this._crowd(); this._sync(); this._wait(); }
+    if (this.net && !still) this._team();
     if (speed < 1) this.assisted = this.slowed = true;
     if (running) {
       this.acc += dt * speed;
@@ -516,13 +568,12 @@ export class Game {
         if (!this.world) return;
       }
     }
-    const paused = this.mode === 'paused';
-    this.stage.draw(paused ? 0 : dt * speed, this.world, this.acc / DT, this.prev, {
+    this.stage.draw(still ? 0 : dt * speed, this.world, this.acc / DT, this.prev, {
       ghosts: this.mode === 'replay' ? this.ghosts : this.mode === 'play' && this.ghost ? [this.ghost] : [],
       camera: this.camera || (this.mode === 'title' ? this._titleCamera() : null),
       company: this.net, fit: (p, l) => this.fit(p, l), doors: this.mode === 'play' || this.mode === 'paused' || this.mode === 'won' ? this.doors?.() : null,
     });
-    this.net?.tick(this.mode === 'play' || this.mode === 'paused' || this.mode === 'won' ? this._me() : null);
+    this.net?.tick(this.mode === 'play' || this.mode === 'paused' || this.mode === 'won' ? (this.net.friends.size && this.lost ? null : this._me()) : null);
     if (this.jam) { this.jam.time += dt; this.jam.beat = (this.jam.time * this.jam.bpm) / 60; this.audio.frame(this.jam, 1); }
     else this.audio.frame(this.world, running ? speed : 0);
     this.on.frame?.(this);
@@ -556,9 +607,17 @@ export class Game {
       else if (this.demo) mask = this.demo[this.demoAt++] || 0;
     }
     this.prev.x = w.s.x; this.prev.y = w.s.y;
+    // The others play on. Whoever has a menu open can't look out for himself.
+    w.resting = this.mode === 'paused';
+    if (w.resting) {
+      w.shield = Math.max(w.shield, 0.5);
+      // Nor walk on into the next level with the menu open.
+      if (w.s.x < w.w - 1) w.waiting = true; else w.s.vx = 0;
+    }
     w.step(mask);
     if (this.ghost && this.recorder) this._follow(this.ghost);
-    if (this.net && this.mode === 'play') this._share(w);
+    if (this.net && (this.mode === 'play' || w.resting)) this._share(w);
+    if (this.unseen) return;
     this.behind?.step(0);             // lifts in the last level carry on until they are out of sight
 
     if (!w.events.length) return;

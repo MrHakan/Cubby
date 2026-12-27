@@ -33,7 +33,7 @@ function floorOf(room, also = '') {
 const ARENAS = {
   // It leaps, and the floor shakes: towers to stand on, out of the way of the waves.
   hare(room, n) {
-    const s = floorOf(room).range(11, 35).tower(8, 10, 3).put(9, 7, 'α').row(14, 17, 6, '=').row(29, 32, 6, '=').tower(35, 37, 3);
+    const s = floorOf(room).range(11, 35).tower(8, 10, 3).put(9, 7, 'α').row(14, 17, 5, '=').row(29, 32, 5, '=').tower(35, 37, 3);
     if (n > 2) s.put(36, 7, 'α');
     s.row(20, 26, 9, '=');
     if (n > 3) s.put(20, 10, 'α');
