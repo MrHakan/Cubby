@@ -16,6 +16,7 @@ import { Scrapbook } from './core/stickers.js';
 import { $, el, hand, home, ICON } from './ui/dom.js';
 import { bars, cubs, glyph, outline, sign } from './ui/icons.js';
 import { Clips, handFile } from './core/clip.js';
+import { file as asFile, merge, readFile, readLink, wrap } from './core/carry.js';
 import { packDare, unpackDare } from './levels/dare.js';
 import { SKIES } from './ui/draw.js';
 import { Workshop } from './ui/workshop.js';
@@ -45,10 +46,10 @@ const workshop = new Workshop({ save, show, ui: (k) => audio.ui(k), play: (data,
 
 // ------------------------------------------------------------------ screens
 
-const SCREENS = ['title', 'levels', 'rope', 'pause', 'invite', 'dare', 'clip', 'end', 'done', 'post', 'extras', 'outfits', 'scrapbook', 'band', 'workshop', 'editor', 'photo', 'settings'];
+const SCREENS = ['title', 'levels', 'rope', 'pause', 'invite', 'carry', 'dare', 'clip', 'end', 'done', 'post', 'extras', 'outfits', 'scrapbook', 'band', 'workshop', 'editor', 'photo', 'settings'];
 /** What each screen needs doing as it opens, and as it closes. */
 const OPEN = {
-  title: fillTitle, levels: fillLevels, rope: fillRope, outfits: fillOutfits, settings() { disarm(); fillSettings(); }, pause: fillPause,
+  title: fillTitle, levels: fillLevels, rope: fillRope, outfits: fillOutfits, settings() { disarm(); fillSettings(); pocket(); }, pause: fillPause, carry: fillCarry,
   extras() { $('#sticker-count').textContent = stickerCount(save); }, scrapbook() { fillScrapbook(save); },
   band() { band.enter(); }, photo() { camera.enter(); }, workshop() { workshop.shelf(); },
   clip() { const v = $('#clip-video'); v.src = clip.url; v.currentTime = 0; v.play().catch(() => {}); }, end() { $('#end-dare').hidden = !boast(); },
@@ -625,6 +626,58 @@ function fillEnd() {
   $('#end-more').textContent = left > 0 ? t(left === 1 ? '{n} grace note is still out there.' : '{n} grace notes are still out there.', { n: left }) : t('You found every grace note, too.');
 }
 
+// ------------------------------------------------------- taking it all along
+
+/** The save as a link, made ready while somebody looks at the settings: sharing has to follow a press at once. */
+let pocketed = null, bag = null, before = null;
+function pocket() {
+  pocketed = null;
+  wrap(save.data).then((k) => { pocketed = { url: `${home()}#save=${k.code}`, left: k.left }; }, () => {});
+}
+async function carry() {
+  if (!pocketed) return;
+  const { url, left } = pocketed, how = await hand(t('My progress in Cubby. Open this on the device it should go to'), url);
+  if (how === 'no') { toast(t('This browser won’t let me copy it.')); return; }
+  if (how === 'copied') toast(t('Link copied. Open it on your other device'));
+  const short = left === 'made';
+  if (left) setTimeout(() => toast(t(short ? 'Your own levels don’t fit in a link. A file takes them too' : 'Your ghosts don’t fit in a link. A file takes them too'), 5200), how === 'copied' ? 3800 : 300);
+}
+async function toFile() {
+  const f = new File([asFile(save.data)], `cubby-${new Date().toISOString().slice(0, 10)}.txt`, { type: 'text/plain' });
+  if (await handFile(f) === 'saved') toast(t('Saved to your device'));
+}
+/** Somebody's progress has arrived, by link or as a file. Say what is in it, and ask. */
+async function unpacked(read) {
+  bag = before = null;
+  try { bag = await read(); } catch (err) { console.warn('No progress in this:', err.message); }
+  const tell = () => { if (game.mode !== 'title') game.title(save.cleared > 0); show('carry'); trail.splice(0, trail.length, 'title'); };
+  if (game.mode !== 'title') wipe(tell); else tell();
+}
+function fillCarry() {
+  const n = { levels: Object.keys(bag?.levels || {}).length + Object.keys(bag?.ropes || {}).length, graces: Object.values(bag?.levels || {}).filter((l) => l.grace).length, stickers: Object.keys(bag?.stickers || {}).length, made: bag?.made.length || 0 };
+  const said = [['levels', 'levels', t(n.levels === 1 ? '{n} level finished' : '{n} levels finished', { n: n.levels })], ['graces', 'star', t(n.graces === 1 ? '{n} grace note' : '{n} grace notes', { n: n.graces })], ['stickers', 'scrapbook', t(n.stickers === 1 ? '{n} sticker' : '{n} stickers', { n: n.stickers })], ['made', 'workshop', t(n.made === 1 ? '{n} level of your own' : '{n} levels of your own', { n: n.made })]];
+  $('#carry-name').textContent = t(!bag ? 'There is nothing in it' : before ? 'It is all here' : 'Your progress from another device');
+  $('#carry-marks').replaceChildren(...(bag ? said.filter(([k]) => n[k]).map(([k, icon, text]) => bit(icon, String(n[k]), text)) : []));
+  $('#carry-line').textContent = before ? before.said : t(!bag ? 'It may have been cut short on the way. Make a new one on the other device.' : 'It is added to what is already on this device. Nothing here is lost, and of two times the better one stays.');
+  $('#carry-go').hidden = !bag || !!before; $('#carry-play').hidden = $('#carry-undo').hidden = !before;
+}
+function unwrap() {
+  const { data, news } = merge(save.data, bag, COATS.map((c) => c.id)), any = Object.values(news).some(Boolean);
+  before = { data: save.data, said: t(news.full ? 'Your workshop was too full for some of the levels. Throw a few away and open it again.' : any ? 'The game carries on from here.' : 'There was nothing in it that this device didn’t have.') };
+  keepAll(data);
+}
+/** Put one save in the place of another, on the screen too. */
+function keepAll(data) {
+  save.data = data;
+  save.flush();
+  stage.setCoat(save.coat);
+  applySettings();
+  portals.wake();
+  game.title(save.cleared > 0);
+  show('carry');
+}
+$('#carry-file').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) unpacked(async () => readFile(await f.text())); });
+
 // ----------------------------------------------------------------- the last few seconds
 
 /** In the corner of every clip: whose game it is, and where to find it. */
@@ -722,6 +775,11 @@ const ACTIONS = {
   openclip() { hideCard(); if (clip && game.pause()) show('clip'); },
   async sendclip() { if (await handFile(clip.file, { text: `${t('Come and play Cubby with me')} ${home()}` }) === 'saved') toast(t('Saved to your device')); },
   async saveclip() { await handFile(clip.file, { save: true }); toast(t('Saved to your device')); },
+  carry,
+  tofile: toFile,
+  fromfile() { $('#carry-file').click(); },
+  unwrap,
+  putback() { const { data } = before; before = null; keepAll(data); },
   dare() { if (daring === 'again') ACTIONS.rematch(); else sendDare(); },
   rematch() { const { dare } = game; enter(() => { game.run = null; game.dare = dare; game.load(dare.index); }); },
   race() { if (dared) enter(() => { game.run = null; game.dare = dared; game.load(dared.index); }); },
@@ -931,7 +989,7 @@ async function answer(code) {
   if (game.mode !== 'title') wipe(tell); else tell();
 }
 
-/** #daily opens today's song. #level=… opens somebody's level. #join=… goes to somebody. */
+/** #save=… brings our progress from somewhere else. #daily opens today's song. #level=… opens somebody's level. #join=… goes to somebody. */
 let post = null;
 async function follow() {
   const link = location.hash;
@@ -940,6 +998,7 @@ async function follow() {
   if (link === '#daily') { ACTIONS.today(); return; }
   if (/^#(join|back)=/.test(link)) { ring(portals.read(link)); return; }
   if (link.startsWith('#dare=')) { answer(link.slice(6)); return; }
+  if (link.startsWith('#save=')) { unpacked(() => readLink(link.slice(6))); return; }
   if (!link.startsWith('#level=')) return;
   const code = link.slice(7);
   post = null;

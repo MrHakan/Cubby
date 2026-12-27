@@ -190,3 +190,12 @@ It borrows its plumbing from the netplay on
 [mrhakan.github.io](https://mrhakan.github.io/): signed messages through public
 relays, and no server of our own. It leaves out the direct connections, because
 those would show strangers your network address.
+
+### Taking it along
+
+Progress lives in one browser, and there is no account to keep it anywhere else. So the
+whole save goes into a link: times, notes, stickers, outfits, your own levels, and the
+ghosts too while there is room (6000 characters). A file takes everything. Merging only
+ever adds: of two times the quicker one stays, two versions of a level both do, and what
+was there before can be put back. A run that comes along is played through first, so a
+time is what its run says it is.

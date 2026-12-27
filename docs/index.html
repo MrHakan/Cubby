@@ -150,6 +150,19 @@
   <p class="cap" aria-hidden="true"></p>
 </section>
 
+<section id="s-carry" class="screen side" hidden>
+  <h2 id="carry-name"></h2>
+  <div id="carry-marks" class="result"></div>
+  <p id="carry-line"></p>
+  <nav class="cubes">
+    <button class="key go" data-do="unwrap" data-icon="keep" aria-label="Add it to this device" id="carry-go"></button>
+    <button class="key go" data-do="play" data-icon="play" aria-label="Play" id="carry-play"></button>
+    <button class="key" data-do="putback" data-icon="undo" aria-label="Undo" id="carry-undo"></button>
+    <button class="key" data-do="title" data-icon="home" aria-label="Quit to title"></button>
+  </nav>
+  <p class="cap" aria-hidden="true"></p>
+</section>
+
 <section id="s-dare" class="screen side" hidden>
   <h2 id="dare-name"></h2>
   <p id="dare-line"></p>
@@ -259,6 +272,14 @@
       <label class="tick"><input type="checkbox" name="shake">Camera shake</label>
       <label class="tick"><input type="checkbox" name="calm">Calmer motion</label>
       <label class="tick"><input type="checkbox" name="high">Full detail, even if it runs slower</label>
+      <h3 data-icon="keep">Your progress</h3>
+      <p class="hint">It is kept in this browser and nowhere else. Take it along to another phone or computer, or keep a copy.</p>
+      <p class="carry">
+        <button type="button" class="block small go" data-do="carry" data-icon="link">Take it along</button>
+        <button type="button" class="block small" data-do="tofile" data-icon="keep">Save a file</button>
+        <button type="button" class="block small" data-do="fromfile" data-icon="file">Open a file</button>
+        <input type="file" id="carry-file" accept=".txt,.json,text/plain,application/json" hidden>
+      </p>
       <button type="button" class="block small quiet" data-do="wipe">Erase progress</button>
     </form>
     <div>
