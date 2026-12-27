@@ -79,10 +79,10 @@ function back() {
   show(to, { back: true });
 }
 
-/** Close on Cubby, change the scene, open on Cubby. */
+/** Close on Cubby, change the scene, open on Cubby. False if that is already going on. */
 let wiping = false;
 function wipe(change) {
-  if (wiping) return;
+  if (wiping) return false;
   wiping = true;
   const w = $('#wipe');
   const aim = () => {
@@ -99,12 +99,13 @@ function wipe(change) {
       wiping = false;
     }));
   }, 250);
+  return true;
 }
 
 function goTitle() { wipe(() => { game.title(save.cleared > 0); show('title'); }); }
 
 /** Into a level, whichever kind it is. */
-function enter(open) { wipe(() => { walkedIn = false; open(); show(null); }); }
+function enter(open) { return wipe(() => { walkedIn = false; open(); show(null); }); }
 function play(index) { enter(() => { game.run = null; game.load(index); }); }
 
 let hush = 0;

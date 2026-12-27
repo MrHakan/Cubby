@@ -147,7 +147,7 @@ and no list of rooms: the level you are in is the room.
 - **You stay together.** The way out stays shut until everybody is there, and then
   you walk on into the next level. Whoever picks another one from the map can be
   followed with one key, to wherever in it they stand, until somebody goes their
-  own way.
+  own way. If two set off for each other at once, one of them stays put.
 - **Shared runs set no times**, like any run with help.
 
 It borrows its plumbing from the netplay on

@@ -475,6 +475,8 @@ export const TR = {
   'Go to your friend, in another level': 'Başka bölümdeki arkadaşının yanına git',
   'Waiting for your friend': 'Arkadaşın bekleniyor',
   'Waiting for the others': 'Ötekiler bekleniyor',
+  'Your friend is on the way to you': 'Arkadaşın yanına geliyor',
+  'Somebody is on the way to you': 'Biri yanına geliyor',
   'They are waiting for you at the end': 'Bölüm sonunda seni bekliyorlar',
   'They went their own way': 'Kendi yoluna gitti',
   'You are not alone': 'Yalnız değilsin',

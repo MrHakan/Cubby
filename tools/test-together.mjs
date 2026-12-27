@@ -16,7 +16,7 @@ const check = (name, ok, detail = '') => { if (!ok) { failed++; console.log(`  F
 /** As much of a game as this needs. */
 function game(level, friends = []) {
   const g = Object.create(Game.prototype);
-  return Object.assign(g, { world: new World(level), prev: {}, tries: [], stage: { land() {}, handle() {} }, audio: { events() {} }, net: { here: () => friends, now: () => 0, clock: () => null } });
+  return Object.assign(g, { world: new World(level), prev: {}, tries: [], stage: { land() {}, rewind() {}, handle() {} }, audio: { events() {} }, net: { here: () => friends, now: () => 0, clock: () => null } });
 }
 
 const levels = [...LEVELS.map((L, i) => [L.id, getLevel(i), decodeInputs(PARS[L.id].demo)]), [`day ${dayOf()}`, getDaily(dayOf())[1], null]];
@@ -89,5 +89,79 @@ for (const [id, level, demo] of levels) {
   far.land([{ x: 699, y: 119, party: 4 }, { x: 0, y: 0, party: 2 }]);
   check('nonsense ends at the start', Number.isFinite(far.world.s.x) && far.world.firm(far.world.s.x, far.world.s.y - BIG.hh - 0.02), `${far.world.s.x},${far.world.s.y}`);
 }
+// Everybody presses the button at once. Nobody may pass anybody on the way.
+// The desk belongs to a page. This is as much of one as it asks for.
+globalThis.NodeFilter = {};
+globalThis.document = { documentElement: { lang: 'en' }, body: null, title: '', createTreeWalker: () => ({ nextNode: () => null }), querySelector: () => ({ blur() {} }), querySelectorAll: () => [], createElement: () => ({}) };
+const { PortalDesk } = await import('../docs/src/ui/portal.js');
+const { Portals, hash } = await import('../docs/src/net/portals.js');
+let races = 0, back = 0, slowest = 0;
+{
+  let seed = 7;
+  const r = () => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) / 16777216; };
+  const race = ({ start, lag, press, ids }) => {
+    let clock = 1000;
+    const board = [], room = hash('room'), team = [];
+    ids.forEach((id, k) => {
+      const net = new Portals({ coats: 9, now: () => clock, random: r, office: { me: id, listen() {}, say: (word, what) => { for (const o of team) if (o.id !== id) board.push({ at: clock + lag * (0.7 + 0.6 * r()), to: o, word, from: id, what: JSON.parse(JSON.stringify(what)) }); } } });
+      const g = game(getLevel(start[k]));
+      const p = { id, net, g, moves: 0, wipe: null };
+      Object.assign(g, { net, kind: 'song', mode: 'play', index: start[k], holding: null, load(i) { g.index = i; g.world = new World(getLevel(i)); net.at(g.world.level.place); p.moves++; } });
+      p.desk = new PortalDesk({ game: g, save: { settings: { portals: true } }, audio: { portal() {} }, enter: (open) => { if (p.wipe) return false; p.wipe = { open, at: clock + 250 }; return true; } });
+      p.desk.office = { up: true }; p.desk.sign = () => {};
+      net.place = g.world.level.place; net._enter(room);
+      team.push(p);
+    });
+    const run = (ms, each) => {
+      for (const end = clock + ms; clock < end;) {
+        clock += 1000 / 60;
+        each?.();
+        for (let i = 0; i < board.length;) { const m = board[i]; if (m.at <= clock) { board.splice(i, 1); m.to.net.hear(m.word, m.from, m.what); } else i++; }
+        for (const p of team) {
+          if (p.wipe?.open && clock >= p.wipe.at) { p.wipe.open(); p.wipe.open = null; }
+          if (p.wipe && !p.wipe.open && clock >= p.wipe.at + 34) p.wipe = null;
+          p.g.world.step(0);
+          p.net.tick(p.g._me());
+          if (p.net.going && p.net.place === p.net.going.place) p.desk._back();
+        }
+      }
+    };
+    // Something to lose, and somewhere to come back to.
+    run(4000);
+    for (const p of team) { const { s } = p.g.world; s.notes = 1; if (s.boss) s.boss.hits = 1; p.was = p.g.world; }
+    const offered = team.map((p) => p.desk.offer), t0 = clock, pressed = team.map(() => false);
+    let last = t0;
+    const at = () => team.map((p) => p.net.place).join();
+    let before = at();
+    run(6000, () => { team.forEach((p, k) => { if (!pressed[k] && clock - t0 >= press[k]) { pressed[k] = true; if (p.desk.offer === 'follow') p.desk.press(); } }); if (at() !== before) { before = at(); last = clock; } });
+    races++; slowest = Math.max(slowest, last - t0 - Math.max(...press));
+    return { team, offered };
+  };
+  for (let k = 0; k < 160; k++) {
+    const lag = [15, 90, 180, 300, 600, 1100][k % 6], start = [Math.floor(r() * 12), 12 + Math.floor(r() * 12)], gap = k % 2 ? 0 : r() * 900, ids = r() < 0.5 ? ['aa', 'bb'] : ['bb', 'aa'];
+    const { team: [a, b], offered } = race({ start, lag, press: r() < 0.5 ? [0, gap] : [gap, 0], ids }), where = `${start} ${lag} ms, ${gap.toFixed(0)} apart, ${ids}`;
+    check(`${where}: both could go`, offered.every((o) => o === 'follow'), offered.join());
+    check(`${where}: together`, a.net.place === b.net.place, `${a.g.index} and ${b.g.index}`);
+    check(`${where}: in a level one of them was in`, start.includes(a.g.index));
+    check(`${where}: side by side`, Math.abs(a.g.world.s.x - b.g.world.s.x) < 4, `${a.g.world.s.x} and ${b.g.world.s.x}`);
+    check(`${where}: nobody to and fro`, a.moves + b.moves <= 3 && Math.min(a.moves, b.moves) <= 1, `${a.moves} and ${b.moves}`);
+    if (lag * 1.3 + Math.abs(gap) < 230) check(`${where}: only one moves`, a.moves + b.moves === 1, `${a.moves} and ${b.moves}`);
+    const stayed = [a, b].find((p) => p.moves !== 1);
+    if (stayed.moves === 2) back++;
+    check(`${where}: whoever stays loses nothing`, stayed.moves ? stayed.g.world.s.notes === 1 && (stayed.g.world.s.boss?.hits ?? 1) === 1 : stayed.g.world === stayed.was, `${stayed.moves} ${stayed.g.world.s.notes}`);
+  }
+  // Two in one level, one in another: the one goes to the two, whatever they are called.
+  for (const ids of [['aa', 'bb', 'cc'], ['cc', 'bb', 'aa'], ['bb', 'cc', 'aa']]) for (const lag of [40, 500]) {
+    const { team } = race({ start: [2, 2, 14], lag, press: [0, 0, 0], ids });
+    check(`three, ${ids} at ${lag} ms`, team.every((p) => p.g.index === 2), team.map((p) => p.g.index).join());
+  }
+  // Three in three levels: at least two of them meet.
+  for (let k = 0; k < 24; k++) {
+    const ids = ['aa', 'bb', 'cc'].sort(() => r() - 0.5), { team } = race({ start: [1, 9, 17], lag: [30, 150, 500][k % 3], press: [r() * 300, r() * 300, r() * 300], ids }), n = new Set(team.map((p) => p.net.place)).size;
+    check(`three apart, ${ids}`, n < 3, team.map((p) => p.g.index).join());
+  }
+}
+
+console.log(`everybody at once ${races} times, ${back} had to turn back, settled ${(slowest / 1000).toFixed(1)} s after the last press at the slowest`);
 console.log(failed ? `${failed} failures` : `all good: came out ${landings} times in ${levels.length} levels, ${((exact / landings) * 100).toFixed(0)}% at the very height, and left them all together`);
 process.exit(failed ? 1 : 0);
