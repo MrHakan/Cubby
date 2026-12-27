@@ -18,6 +18,7 @@ import { across, locate, partyOf } from './levels/party.js';
 import { transplant } from './sim/transplant.js';
 import { Pair, SWAP } from './sim/pair.js';
 import { ROPES, ROPE_AT, getRope } from './levels/ropes.js';
+import { KNOT_AT, getKnot } from './levels/knot.js';
 import { MADE_AT } from './levels/workshop.js';
 import { Tether } from './net/tether.js';
 import { awake, bossView, catchUp, fallen, follow } from './sim/boss.js';
@@ -99,6 +100,9 @@ export class Game {
 
   /** A level for people tied together. */
   loadRope(i, round = 0) { this.open(ROPES[i], getRope(i), 'rope', round); }
+
+  /** The one of the day. */
+  loadKnot(day, round = 0) { this.open(...getKnot(day), 'rope', round); }
 
   /** Whether this is one of those, and whether there is a rope at all: in levels people have made there may be one, too. */
   get roped() { return this.kind === 'rope'; }
@@ -238,7 +242,8 @@ export class Game {
   /** Which level the road out of this one leads to. */
   _after() {
     if (this.meta === TITLE) return this.first?.() ?? 0;
-    if (this.roped) return this.meta.nthRope + 1 < ROPES.length ? this.meta.nthRope + 1 : -1;
+    // The rope of the day leads nowhere. There is another one tomorrow.
+    if (this.roped) return !this.meta.day && this.meta.nthRope + 1 < ROPES.length ? this.meta.nthRope + 1 : -1;
     if (this.kind !== 'song') return -1;
     return this.index + 1 < LEVELS.length ? this.index + 1 : -1;
   }
@@ -311,8 +316,8 @@ export class Game {
   get canOpen() { return this.mode === 'play' && this.kind !== 'made' && !this.run && !this.world.s.won; }
   get spot() { return { ...this.world.footing, party: this.world.level.party }; }
 
-  /** Which level this is, as a number others can look up: the campaign's, 1000 and a day, one of those with a rope, or any that somebody made. */
-  get where() { return this.kind === 'post' && this.meta.code ? MADE_AT : this.roped ? ROPE_AT + this.meta.nthRope : this.kind === 'song' ? this.index : this.kind === 'daily' ? 1000 + this.meta.day : -1; }
+  /** Which level this is, as a number others can look up: the campaign's, 1000 and a day, one of those with a rope, the rope of a day, or any that somebody made. */
+  get where() { return this.kind === 'post' && this.meta.code ? MADE_AT : this.roped ? (this.meta.day ? KNOT_AT + this.meta.day : ROPE_AT + this.meta.nthRope) : this.kind === 'song' ? this.index : this.kind === 'daily' ? 1000 + this.meta.day : -1; }
 
   /** Through a portal, to where it was opened. */
   through(door) {
@@ -520,7 +525,7 @@ export class Game {
     if (this.sets.has(n)) return;
     const { sets } = this;
     sets.set(n, null);
-    requestScenery(this.kind === 'song' ? { index: this.index, party: n } : this.roped ? { rope: this.meta.nthRope, party: n } : { data: this.meta.plain || this.meta, party: n }).then((s) => sets.set(n, s));
+    requestScenery(this.kind === 'song' ? { index: this.index, party: n } : this.roped ? { ...(this.meta.day ? { knot: this.meta.day } : { rope: this.meta.nthRope }), party: n } : { data: this.meta.plain || this.meta, party: n }).then((s) => sets.set(n, s));
   }
 
   /** The great rearranging. */

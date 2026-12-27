@@ -83,6 +83,9 @@ button, select, input { font: inherit; color: inherit; }
 .key small { max-width: 92%; font-weight: 700; font-size: 0.86em; line-height: 1.15; text-align: center; overflow: hidden; text-overflow: ellipsis; }
 .key small:empty { display: none; }
 .key.go { --f: var(--note); --l: var(--note-lip); }
+.key.call { --f: var(--gate); --l: #12804a; color: #fff; animation: calling 1.3s ease-in-out infinite alternate; }
+.key[hidden] { display: none; }
+@keyframes calling { to { translate: 0 -0.22em; } }
 .key.small { width: 2.8em; height: 2.8em; border-radius: 0.65em; --t: 0.26em; flex: none; }
 .key.small .glyph { width: 1.25em; height: 1.25em; }
 .key:not(:disabled):active { transform: translateY(var(--t)); box-shadow: inset 0 0.16em 0 rgb(255 255 255 / 0.55), 0 0 0 var(--l); }
@@ -192,7 +195,7 @@ kbd {
 #portal-icon b { font-weight: 900; }
 /* Words for the first few times. After that the picture is enough. */
 #portal-text { display: block; overflow: hidden; white-space: nowrap; max-width: 60vw; margin-left: -0.1em; transition: max-width 420ms cubic-bezier(.4, 0, .2, 1), opacity 240ms, margin 420ms; }
-@media (max-width: 420px) { #portal-text { max-width: 46vw; } #portal:not(.fold) #portal-text { white-space: normal; line-height: 1.15; } }
+@media (max-width: 420px) { #portal-text { max-width: 38vw; } #portal:not(.fold) #portal-text { white-space: normal; line-height: 1.15; } }
 #portal.fold #portal-text { max-width: 0; opacity: 0; margin-left: -0.7em; }
 .dots { display: flex; gap: 0.2em; }
 .dots i { width: 0.32em; height: 0.32em; border-radius: 0.08em; background: currentColor; animation: dots 1.2s infinite; }
@@ -373,6 +376,22 @@ h3 { font-weight: 700; font-size: 1.05em; margin-bottom: 0.7em; }
 /* They are tied together, too. */
 #rope-tiles .tile:not(:nth-child(4n)):not(.boss) .wrap::after { content: ''; position: absolute; left: 100%; top: 48%; width: calc(var(--gap) + 0.4em); height: 1em; border-bottom: 0.3em dashed #fff4dc; border-radius: 0 0 50% 50%; filter: drop-shadow(0 0.12em 0 rgb(26 20 48 / 0.3)); z-index: 1; pointer-events: none; }
 #rope-tiles .tile[aria-pressed="true"] .cube { outline: 0.22em solid var(--note); outline-offset: 0.16em; }
+#rope-all { display: grid; justify-items: center; align-content: center; gap: 0.4em; z-index: 1; padding: 1.2em 0 0; min-width: 0; }
+/* The rope of the day: a leaf off the calendar, and a week of beads on a cord. */
+#rope-today {
+  position: relative; display: flex; align-items: center; gap: 0.75em; width: min(25em, 100%); min-height: 4.1em; padding: 0.6em 1.2em; border: 0; border-radius: 0.95em;
+  background: var(--note); color: var(--ink); font-weight: 800; font-size: 1em; text-align: left; cursor: pointer;
+  box-shadow: inset 0 0.16em 0 rgb(255 255 255 / 0.55), 0 0.36em 0 var(--note-lip), 0 0.8em 1em rgb(26 20 48 / 0.22); transition: transform 110ms, box-shadow 110ms;
+}
+#rope-today .glyph { width: 1.9em; height: 1.9em; }
+#rope-today b { flex: 1; font-weight: 900; font-size: 1.25em; white-space: nowrap; }
+#rope-today .week { position: relative; display: flex; gap: 0.5em; }
+#rope-today .week::before { content: ''; position: absolute; inset: 0 -0.5em; margin: auto 0; height: 0; border-top: 0.2em dashed rgb(26 20 48 / 0.45); }
+#rope-today .week i { position: relative; width: 0.95em; height: 0.95em; border-radius: 0.26em; background: #e2a800; box-shadow: inset 0 0 0 0.16em rgb(26 20 48 / 0.32); }
+#rope-today .week i.on { background: var(--ink); box-shadow: none; }
+#rope-today .week i.now:not(.on) { background: #fff; box-shadow: inset 0 0 0 0.18em var(--ink); }
+#rope-today[aria-pressed="true"] { outline: 0.22em solid #fff; outline-offset: 0.16em; }
+#rope-today:active { transform: translateY(0.36em); box-shadow: inset 0 0.16em 0 rgb(255 255 255 / 0.55), 0 0 0 var(--note-lip); }
 .band.all { background: var(--ink); min-height: 5.5em; grid-template-columns: 1fr; justify-items: center; align-items: center; }
 .band.all::after { display: none; }
 .band.all .runit { margin: 0; font-size: 1em; background: var(--note); }
@@ -502,6 +521,8 @@ body.touch #card { bottom: calc(max(1.3em, env(safe-area-inset-bottom)) + clamp(
   .band > div:first-child { padding: 0; }
   .tiles { gap: 0.4em; }
   #rope-band .band { grid-template-columns: 1fr; align-content: space-evenly; }
+  #rope-all { padding: 0; gap: 1.4em; }
+  #rope-today { min-height: 3.6em; }
   #rope-tiles { --gap: 1.1em; grid-template-columns: repeat(4, 4.4em); padding-top: 0; }
   #rope-tiles .cube { width: 4em; height: 4em; }
   #rope-tiles .tile.boss { grid-column: 1 / -1; grid-row: 3; justify-self: center; }
@@ -533,4 +554,4 @@ body.touch #card { bottom: calc(max(1.3em, env(safe-area-inset-bottom)) + clamp(
   .side .stack { grid-template-columns: 1fr 1fr; width: min(38em, 100%); }
   .side { background: linear-gradient(90deg, rgb(26 20 48 / 0.92), rgb(26 20 48 / 0.8) 40em, transparent 66em); }
 }
-@media (prefers-reduced-motion: reduce) { .side, #slots i.got, .strip .cubling, .dots i { animation: none; } .key .glyph, #portal-text { transition: none; } #wipe::before { display: none; } }
+@media (prefers-reduced-motion: reduce) { .key.call, .side, #slots i.got, .strip .cubling, .dots i { animation: none; } .key .glyph, #portal-text { transition: none; } #wipe::before { display: none; } }

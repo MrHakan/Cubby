@@ -617,6 +617,26 @@ export const TR = {
   'It takes two': 'İki kişilik bölüm',
   'It takes two. Finish it as both of them, by turns, and you can share it.': 'İki kişilik bölüm. İki küpü sırayla oynatıp bitir, sonra paylaş.',
 
+  // --- günün ipi
+  'The rope of the day': 'Günün ipi',
+  'There is a new rope tomorrow.': 'Yarın yeni bir ip var.',
+  'Knot': 'Düğüm',
+  'Bowline': 'İzbarço',
+  'Hitch': 'Kazık Bağı',
+  'Tangle': 'Dolaşık',
+  'Loop': 'İlmek',
+  'Braid': 'Örgü',
+  'Lasso': 'Kement',
+  'Bow': 'Fiyonk',
+  'Thread': 'İplik',
+  'Swing': 'Salıncak',
+  'Hammock': 'Hamak',
+  'Pulley': 'Makara',
+  'Ladder': 'Merdiven',
+  'Kite': 'Uçurtma',
+  'Shoelace': 'Bağcık',
+  'Garland': 'Çelenk',
+
   // --- pil
   'Go easy on the battery: less detail, and no clips': 'Pil tasarrufu: daha az ayrıntı, klip yok',
 

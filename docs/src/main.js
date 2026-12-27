@@ -10,6 +10,7 @@ import { Game, friendOf, friendTime } from './game.js';
 import { LEVELS, WORLDS } from './levels/index.js';
 import { PARS } from './levels/pars.js';
 import { ROPES, ROPE_AT } from './levels/ropes.js';
+import { KNOT_AT, getKnot } from './levels/knot.js';
 import { dateOf, dayOf, getDaily } from './levels/daily.js';
 import { MADE_AT, posted, unpack } from './levels/workshop.js';
 import { Scrapbook } from './core/stickers.js';
@@ -151,6 +152,9 @@ function fillTitle() {
   $('#play').setAttribute('aria-label', t(fresh || all ? 'Play' : 'Continue'));
   $('#play-note').textContent = fresh || all ? '' : `${LEVELS[i].id} ${t(LEVELS[i].title)}`;
   const day = dayOf(), done = save.data.daily.log[day], n = save.streak(day);
+  // Whoever has been on a rope before hears that there is a new one.
+  const k = save.knots(day), knot = save.knot(day), best = knot && TEAMS.map((n) => knot[n]).find(Boolean);
+  $('#knot-note').textContent = best ? clock(best) : k > 1 ? t('{n} days in a row', { n: k }) : save.rope(ROPES[0].id) && !knot ? dateText(day) : '';
   $('#daily-note').textContent = done?.best != null ? clock(done.best) : n > 1 ? t('{n} days in a row', { n }) : dateText(day);
 }
 
@@ -249,24 +253,38 @@ function fillLevels(still = false) {
 
 // ------------------------------------------------------------ tied together
 
-/** The level picked, and whether there is anybody to go there with. */
+/** The level picked, -1 for the one of the day, and whether there is anybody to go there with. */
 let ropeAt = null;
 const company = () => !!game.net?.friends.size;
 const nextRope = () => { const i = ROPES.findIndex((L, k) => !save.rope(L.id) && save.ropeOpen(k, ROPES)); return i < 0 ? 0 : i; };
 
+/** The one of the day is for whoever has learnt the ropes, and has not been there today. */
+const firstRope = () => (save.rope(ROPES[2].id) && !save.knot(dayOf()) ? -1 : nextRope());
+
+/** Today's: the date, and the last seven days, those finished lit. */
+function fillKnot() {
+  const day = dayOf(), b = $('#rope-today'), n = save.knots(day);
+  b.replaceChildren(el('i', { innerHTML: glyph('today') }), el('b', { textContent: dateText(day) }),
+    el('span', { className: 'week' }, ...Array.from({ length: 7 }, (_, i) => el('i', { className: `${save.knot(day - 6 + i) ? 'on' : ''}${i === 6 ? ' now' : ''}` }))));
+  b.setAttribute('aria-label', [t('The rope of the day'), dateText(day), n > 1 && t('{n} days in a row', { n })].filter(Boolean).join(', '));
+  b.onclick = () => chooseRope(-1);
+}
+function chooseRope(i) {
+  ropeAt = i;
+  // With somebody to go with, there is nothing left to ask.
+  if (company()) { ACTIONS.tieup(); return; }
+  audio.ui('move'); pickRope(); $('#rope-go').focus();
+}
+
 function fillRope() {
-  ropeAt = game.roped && game.mode !== 'title' ? game.meta.nthRope : ropeAt ?? nextRope();
+  ropeAt = game.roped && game.mode !== 'title' ? game.meta.nthRope : ropeAt ?? firstRope();
+  fillKnot();
   $('#rope-tiles').replaceChildren(...ROPES.map((L, i) => {
     const can = save.ropeOpen(i, ROPES), rec = save.rope(L.id), b = BANDS[L.world];
     const tile = el('button', { className: `tile${can ? ' open' : ''}${rec ? ' done' : ''}${L.boss ? ' boss' : ''}`, disabled: !can }, el('span', { className: 'name', textContent: can ? t(L.title) : '' }), el('span', { className: 'wrap' }, el('span', { className: 'cube' }, L.boss ? el('span', { className: 'eyes' }) : el('b', { textContent: i + 1 }))));
     tile.style.setProperty('--top', b.top); tile.style.setProperty('--earth', b.earth);
     tile.setAttribute('aria-label', can ? `${i + 1} ${t(L.title)}` : t('{level}, locked', { level: i + 1 }));
-    tile.onclick = () => {
-      ropeAt = i;
-      // With somebody to go with, there is nothing left to ask.
-      if (company()) { ACTIONS.tieup(); return; }
-      audio.ui('move'); pickRope(); $('#rope-go').focus();
-    };
+    tile.onclick = () => chooseRope(i);
     return tile;
   }));
   const band = $('#rope-band .band');
@@ -276,9 +294,10 @@ function fillRope() {
 }
 
 function pickRope() {
-  const L = ROPES[ropeAt], go = $('#rope-go'), alone = !company();
+  const L = ropeAt < 0 ? getKnot(dayOf())[0] : ROPES[ropeAt], go = $('#rope-go'), alone = !company();
+  $('#rope-today').setAttribute('aria-pressed', String(ropeAt < 0));
   [...$('#rope-tiles').children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === ropeAt)));
-  $('#rope-name').textContent = `${ropeAt + 1} ${t(L.title)}`;
+  $('#rope-name').textContent = ropeAt < 0 ? nameOf(L) : `${ropeAt + 1} ${t(L.title)}`;
   $('#rope-line').textContent = t(alone ? 'A rope needs somebody at the other end. Ask a friend along: two to four of you fit' : 'Everybody is here. Off you go');
   $('#rope-times').innerHTML = TEAMS.filter((n) => save.team(L.id, n) !== null).map((n) => `<span>${cubs(n)}${clock(save.team(L.id, n))}</span>`).join('');
   go.innerHTML = glyph(alone ? 'invite' : 'play');
@@ -479,6 +498,8 @@ game.on.frame = () => {
   const at = performance.now(), dt = Math.min(0.1, (at - seenAt) / 1000);
   seenAt = at;
   portals.frame(dt);
+  // Somebody has gone on while we were still looking at how it went.
+  if (screen === 'done') $('#done-follow').hidden = !portals.gone;
   clips.frame(dt, screen === null && ['play', 'won', 'replay'].includes(game.mode));
   if ($('#clip').hidden === clips.can) $('#clip').hidden = !clips.can;
   offerDare();
@@ -588,21 +609,22 @@ function results(r) {
 
 /** The end of a daily song, a level of your own, or one from a link. */
 function fillDone() {
-  const r = done, day = r.meta.day, n = day ? save.streak(day) : 0, first = day && save.data.daily.log[day].first;
+  const r = done, knot = r.kind === 'rope' && r.meta.day, day = !knot && r.meta.day, n = knot ? save.knots(knot) : day ? save.streak(day) : 0, first = day && save.data.daily.log[day].first;
   $('#done-name').textContent = nameOf(r.meta);
   const marks = el('div', { className: 'result' }, marksFor(r), ...(r.together && r.kind !== 'made' ? [teamResult(day ? `d${day}` : r.meta.id)] : []));
   $('#done-marks').replaceChildren(marks);
   $('#done-line').textContent = {
     daily: () => [first != null && t('Your first finish today was {time}.', { time: clock(first) }), n > 1 && t('{n} days in a row.', { n }), t('There is a new song tomorrow.')].filter(Boolean).join(' '),
     made: () => t(r.helped ? 'Finish it without helping hands to share it.' : 'You finished it, so it’s fair. Now you can share it.'),
-    rope: () => t('That was the last of the rope. Now you know each other.'),
+    rope: () => knot ? [n > 1 && t('{n} days in a row.', { n }), t('There is a new rope tomorrow.')].filter(Boolean).join(' ') : t('That was the last of the rope. Now you know each other.'),
     post: () => r.together ? t('You made it to the end together.') : r.meta.mine ? t('This is how it looks to whoever gets it from you.') : t(r.time < r.meta.theirs ? 'You beat its maker’s {time}.' : 'Its maker took {time}.', { time: clock(r.meta.theirs) }),
   }[r.kind]();
-  $('#done-share').hidden = r.kind === 'rope' || (r.kind === 'made' && !workshop.draft?.proof);
+  $('#done-share').hidden = (r.kind === 'rope' && !knot) || (r.kind === 'made' && !workshop.draft?.proof);
   $('#done-watch').hidden = !game.last.tries.length;
   $('#done-keep').hidden = r.kind !== 'post' || r.meta.mine;
   $('#done-workshop').hidden = r.kind !== 'made' && !r.meta.mine;
   $('#done-rope').hidden = r.kind !== 'rope';
+  $('#done-follow').hidden = !portals.gone;
 }
 
 /** Words first, so that it reads as well as it looks. */
@@ -616,8 +638,16 @@ function dailyText() {
   return lines.join('\n');
 }
 
+/** The same for a rope: how long it took however many of us there were. */
+function knotText() {
+  const { meta } = done, n = save.knots(meta.day), lines = [t('Cubby, {date}: {name}', { date: dateText(meta.day), name: nameOf(meta) })];
+  for (const k of TEAMS) if (save.team(meta.id, k) !== null) lines.push(t(['Time for two: {time}', 'Time for three: {time}', 'Time for four: {time}'][k - 2], { time: clock(save.team(meta.id, k)) }));
+  if (n > 1) lines.push(t('{n} days in a row', { n }));
+  return lines.join('\n');
+}
+
 async function share() {
-  const how = done.kind === 'daily' ? await hand(dailyText(), `${home()}#daily`)
+  const how = done.kind === 'rope' ? await hand(knotText(), `${home()}#knot`) : done.kind === 'daily' ? await hand(dailyText(), `${home()}#daily`)
     : done.kind === 'made' ? await workshop.send()
       : await hand(t('I finished {name} in Cubby in {time}.', { name: nameOf(done.meta), time: clock(done.time) }), `${home()}#level=${done.meta.code}`);
   if (how === 'copied') toast(t('Copied. Paste it anywhere.'));
@@ -837,7 +867,7 @@ const ACTIONS = {
   /** Into a level on the rope. Alone, that means calling somebody, and waiting for them where they will turn up. */
   tieup() {
     const alone = !company(), i = ropeAt;
-    enter(() => { game.loadRope(i); if (alone) portals.invite(language()); });
+    enter(() => { if (i < 0) game.loadKnot(dayOf()); else game.loadRope(i); if (alone) portals.invite(language()); });
   },
   outfits() { show('outfits'); },
   settings() { show('settings'); },
@@ -862,6 +892,7 @@ const ACTIONS = {
   race() { if (dared) enter(() => { game.run = null; game.dare = dared; game.load(dared.index); }); },
   accept() { if (call) portals.accept(call); },
   emotes() { portals.tray(); },
+  follow() { if (portals.gone) portals.follow(); },
   part() { portals.part(); show(null); game.resume(); },
   photo() { show('photo'); },
   report() { report(); },
@@ -879,7 +910,7 @@ const ACTIONS = {
   async snap() { if (await camera.snap()) { book.give('photo'); toast(t('Picture saved')); } },
   watch,
   share,
-  again() { const { meta, level, kind } = game.last; enter(() => (kind === 'rope' ? game.loadRope(meta.nthRope) : game.open(meta, level, kind))); },
+  again() { const { meta, level, kind } = game.last; enter(() => (kind === 'rope' ? (meta.day ? game.loadKnot(meta.day) : game.loadRope(meta.nthRope)) : game.open(meta, level, kind))); },
   openpost() { if (post) enter(() => portals.know(post).go(0)); },
   /** The same with somebody: call them, and wait where they will turn up. */
   openwith() { if (post) callInto(post); },
@@ -1058,7 +1089,7 @@ async function ring(k) {
     $('#invite-name').textContent = t(!call ? 'That link didn’t work' : k.again ? 'Back to your friends?' : 'A friend is calling you');
     $('#invite-line').textContent = !call ? t('It leads to a level this game does not have. Ask for it again.')
       : k.where === MADE_AT ? t(k.rope ? 'They are holding a rope in {level}, and the other end is yours.' : 'They are in {level}.', { level: `“${k.name}”` })
-      : k.where >= ROPE_AT ? t('They are holding a rope in {level}, and the other end is yours.', { level: t(ROPES[k.where - ROPE_AT].title) })
+      : k.where >= ROPE_AT ? t('They are holding a rope in {level}, and the other end is yours.', { level: k.where >= KNOT_AT ? nameOf(getKnot(k.where - KNOT_AT)[0]) : t(ROPES[k.where - ROPE_AT].title) })
       : k.where < LEVELS.length ? t('They are in {level}.', { level: `${LEVELS[k.where].id} ${t(LEVELS[k.where].title)}` }) : t('They are playing today’s song.');
     $('#invite-go').setAttribute('aria-label', t(k.again ? 'Go back' : 'Go to them'));
     $('#invite-go').hidden = !call;
@@ -1092,13 +1123,15 @@ async function openLevel(code) {
   } catch (err) { console.warn('This link holds no level:', err.message); return null; }
 }
 
-/** #save=… brings our progress from somewhere else. #daily opens today's song. #level=… opens somebody's level. #join=… goes to somebody. */
+/** #save=… brings our progress from somewhere else. #daily opens today's song. #knot shows the rope of the day. #level=… opens somebody's level. #join=… goes to somebody. */
 let post = null;
 async function follow() {
   const link = location.hash;
   if (!link) return;
-  try { history.replaceState(null, '', home()); } catch { /* some frames won't allow it */ }
+  // What was after the question mark stays: it may say which relay to use, and an invitation has to pass that on.
+  try { history.replaceState(null, '', home() + location.search); } catch { /* some frames won't allow it */ }
   if (link === '#daily') { ACTIONS.today(); return; }
+  if (link === '#knot') { const tell = () => { if (game.mode !== 'title') game.title(save.cleared > 0); ropeAt = -1; show('rope'); }; if (game.mode !== 'title') wipe(tell); else tell(); return; }
   if (/^#(join|back)=/.test(link)) { ring(portals.read(link)); return; }
   if (link.startsWith('#dare=')) { answer(link.slice(6)); return; }
   if (link.startsWith('#save=')) { unpacked(() => readLink(link.slice(6))); return; }

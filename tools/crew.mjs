@@ -9,6 +9,7 @@ const { Game } = await import('../docs/src/game.js');
 const { World } = await import('../docs/src/sim/world.js');
 const { partyOf } = await import('../docs/src/levels/party.js');
 const { getRope } = await import('../docs/src/levels/ropes.js');
+const { getKnot } = await import('../docs/src/levels/knot.js');
 
 const quiet = () => new Proxy({}, { get: (_, k) => (k === 'then' ? undefined : () => {}) });
 export const dice = (seed) => { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
@@ -17,7 +18,7 @@ export const dice = (seed) => { let s = seed >>> 0 || 1; return () => { s ^= s <
  * @param {number} o.lag ms from one to another @param {number} o.jitter up to how much more, for each message alone, so they overtake
  * @param {number} o.loss how many never arrive @param {number} o.fps frames a second
  */
-export function crew({ n = 2, rope = 0, lag = 100, jitter = 60, loss = 0, seed = 1, fps = 60, ids = null, level = null, post = null }) {
+export function crew({ n = 2, rope = 0, knot = 0, lag = 100, jitter = 60, loss = 0, seed = 1, fps = 60, ids = null, level = null, post = null }) {
   const r = dice(seed), board = [], team = [], room = hash('room');
   const c = { team, clock: 1000, lag, jitter, loss, stats: { sent: 0, lost: 0 } };
   for (let k = 0; k < n; k++) c.add = add, add(ids?.[k] ?? `${'abcd'[k]}`.repeat(8));
@@ -30,11 +31,11 @@ export function crew({ n = 2, rope = 0, lag = 100, jitter = 60, loss = 0, seed =
     const net = new Portals({ coats: 9, now: () => c.clock, random: r, office });
     // Everybody's clock says something else.
     const p = { id, net, mask: 0, bot: null, cut: false, frames: true, log: [] };
-    const g = p.g = new Game({ stage: quiet(), renderer: { aspect: 1.7 }, audio: quiet(), save: { level: () => null, record: () => ({}), settings: { speed: 1, ghost: 'off' }, recordRope: () => ({}), recordTeam: () => ({}) }, input: { poll() {}, release() {}, take: () => (p.bot ? p.bot(p) | 0 : p.mask) } });
+    const g = p.g = new Game({ stage: quiet(), renderer: { aspect: 1.7 }, audio: quiet(), save: { level: () => null, record: () => ({}), settings: { speed: 1, ghost: 'off' }, recordRope: () => ({}), recordKnot: () => ({}), recordTeam: () => ({}) }, input: { poll() {}, release() {}, take: () => (p.bot ? p.bot(p) | 0 : p.mask) } });
     g._ready = (k) => { const base = g.world.level.base || g.world.level; if (g.setsOf !== base) { g.setsOf = base; g.sets = new Map(); } if (!g.sets.get(k)) g.sets.set(k, {}); };
     g._prepare = () => { const i = g._after(); if (i < 0) { g.ahead = null; return; } const l = partyOf(getRope(i), g.world.level.party); g.ahead = { index: i, level: l, world: new World(l), up: true, put() {} }; };
     g.net = net;
-    if (post) g.open(post.meta, post.level, 'post'); else if (level) { g.open({ id: 'test', title: 'test', nthRope: 0, rope: true }, level, 'rope'); g.kind = 'rope'; } else g.loadRope(rope);
+    if (post) g.open(post.meta, post.level, 'post'); else if (knot) g.open(...(knot.length ? knot : getKnot(knot)), 'rope'); else if (level) { g.open({ id: 'test', title: 'test', nthRope: 0, rope: true }, level, 'rope'); g.kind = 'rope'; } else g.loadRope(rope);
     net._enter(room);
     team.push(p);
     return p;

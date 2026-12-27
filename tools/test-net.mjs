@@ -10,6 +10,7 @@ import { MOST, Portals, hash, quality } from '../docs/src/net/portals.js';
 import { World } from '../docs/src/sim/world.js';
 import { LEVELS, getLevel } from '../docs/src/levels/index.js';
 import { getDaily } from '../docs/src/levels/daily.js';
+import { getKnot } from '../docs/src/levels/knot.js';
 import { relay } from './relay.mjs';
 
 let failed = 0, checks = 0;
@@ -283,7 +284,7 @@ const here = (p) => p.net.here().length, SPOT = { x: 33.5, y: 4, party: 1 };
 // --- the same level is the same place, and no two levels are
 {
   const places = LEVELS.map((l) => getLevel(l.index).place);
-  for (let d = 1; d <= 60; d++) places.push(getDaily(d)[1].place);
+  for (let d = 1; d <= 60; d++) places.push(getDaily(d)[1].place, getKnot(d)[1].place);
   check('every level has a word of its own', new Set(places).size === places.length && places.every((p) => /^[0-9a-f]{16}$/.test(p)));
 }
 
