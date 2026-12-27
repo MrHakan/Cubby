@@ -106,6 +106,7 @@ export class World {
     this.latched = 0; this.solved = 0;                // channels, and duets, that stay open
     /** Ropes, to whoever is tied to us: { id, x, y, ax, ay, len }. And where to come back to: beside one of them. */
     this.ropes = [];
+    this.row = [];                                    // everybody on it, by name, in the order they are tied in
     this.refuge = null;
     this._slack = 99;                                 // steps since one was last tight
     this.shield = 0;                                  // seconds in which nothing can hurt: the map is changing

@@ -61,4 +61,5 @@ export const FREED = {
   tortoise: 'I was going so fast. It was horrible.',
   owl: 'You sang. I\u2019d forgotten which part was mine.',
   cub: 'It was so quiet. I thought nobody was coming.',
+  stork: 'Thank you. You see further from down here.',
 };

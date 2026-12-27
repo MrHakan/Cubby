@@ -144,6 +144,10 @@ export const ROOMS = {
   },
 };
 
+/** Where the stork lives: flat, and wide enough for it to fall over either way. */
+const NEST = 48;
+const nest = () => sheet(NEST).bell().put(26, F, 'W').fill(3, F + 5, 6, F + 5, '=').fill(41, F + 5, 44, F + 5, '=').done();
+
 const end = () => sheet(8).put(7, F, 'G').done();
 
 /** Each room remembers what it is called, for whoever has to prove it. */
@@ -173,6 +177,14 @@ const DRAWN = [
   { title: 'All of You', world: 5, bpm: 126, rooms: [
     yard('You know all of it now'),
     R.ridge(), R.door(), R.swing(), R.crane([[26, 29]])] },
+  { title: 'Long Legs', world: 1, bpm: 132, rooms: [
+    yard('Its beak gets stuck. Stretch the rope across its legs'),
+    nest],
+  boss: { kind: 'stork', legs: true, hw: 1.2, h: 6.4, low: 1.6, hits: 3, phases: [
+    [['stalk', 4], ['peck', 3.6]],
+    [['stalk', 4], ['peck', 0.35], ['stalk', 3], ['peck', 3.4]],
+    [['peck', 0.35], ['stalk', 3], ['spit', 3], ['stalk', 4], ['peck', 3.2]],
+  ] } },
 ];
 
 /** Put one level together for `n`. Letters are dealt out again, so that no two rooms share one. */
@@ -193,17 +205,20 @@ function draw(k, n) {
   return { rooms, legend, channels };
 }
 
-export const ROPES = DRAWN.map((k, i) => ({ title: k.title, world: k.world, bpm: k.bpm, id: `r${i + 1}`, rope: true, nth: -1, seed: 300 + i, nthRope: i, last: i === DRAWN.length - 1 }));
+export const ROPES = DRAWN.map((k, i) => ({ title: k.title, world: k.world, bpm: k.bpm, id: `r${i + 1}`, rope: true, nth: -1, seed: 300 + i, nthRope: i, last: i === DRAWN.length - 1, ...(k.boss ? { boss: k.boss } : {}) }));
 const dataOf = (i, n) => ({ ...ROPES[i], ...draw(DRAWN[i], n) });
 
 const parsed = [];
+/** How far the stork walks: never so far that its head comes down in a wall. */
+function roam(level) { if (level.boss) level.boss.range = [level.boss.x - 26.5 + 8, level.boss.x - 26.5 + NEST - 8]; return level; }
+
 /** A level for whoever is alone in it so far: the same, but with the yard shut. */
 export function getRope(i) {
   if (!parsed[i]) {
     // They are all drawn on ground of one height, so any other leads here.
-    parsed[i] = stand(dataOf(i, 1), i > 0 ? dataOf(i - 1, 1) : null);
+    parsed[i] = roam(stand(dataOf(i, 1), i > 0 ? dataOf(i - 1, 1) : null));
     parsed[i].tied = (n) => tiedFor(i, parsed[i], n);
-    parsed[i].plan = DRAWN[i].rooms.slice(1).map((r) => r.plan);
+    parsed[i].plan = DRAWN[i].boss ? null : DRAWN[i].rooms.slice(1).map((r) => r.plan);
   }
   return parsed[i];
 }
@@ -213,7 +228,9 @@ function tiedFor(i, base, n) {
   const { rooms, legend, channels } = draw(DRAWN[i], n), out = parseLevel({ ...base.data, rooms: [base.data.rooms[0], ...rooms], legend, channels, party: n });
   let x = 0;
   out.pieces = out.data.rooms.map((r, k) => { const w = joinRooms([r])[0].length, p = { key: `r${k}`, x, w }; x += w; return p; });
-  Object.assign(out, { base, place: base.place, redrawn: true });
+  Object.assign(roam(out), { base, place: base.place, redrawn: true });
+  // What a boss gives up is numbered by the hit that shook it loose.
+  if (out.boss) { out.noteIds = null; return out; }
   // The same notes in the same order, whoever is there.
   out.noteIds = out.notes.map((k) => {
     const p = out.pieces.findLast((q) => k.x >= q.x), nth = out.notes.filter((o) => o.x >= p.x && o.x < p.x + p.w).indexOf(k);

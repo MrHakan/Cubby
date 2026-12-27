@@ -524,6 +524,11 @@ export class Audio {
         case 'bossland': this._kick(t, 1, this.sfxGain); this._sweep(t, 0.35, 700, 50, 0.5, 'lowpass'); break;
         case 'bossdash': this._sweep(t, 0.5, 260, 1300, 0.26); break;
         case 'bossbump': this._kick(t, 0.9, this.sfxGain); this._wood(t, 140, 0.5, this.sfxGain); this._sweep(t, 0.25, 1500, 90, 0.36, 'lowpass'); break;
+        case 'bossstep': this._kick(t, 0.45, this.sfxGain); this._wood(t, 190, 0.2, this.sfxGain); break;
+        case 'peck': this._wood(t, 620, 0.5, this.sfxGain); this._kick(t, 0.9, this.sfxGain); this._sweep(t, 0.2, 1900, 120, 0.3, 'lowpass'); break;
+        case 'windup': this._wood(t, 260 + e.n * 90, 0.24, this.sfxGain); this._blip(t, 150 + e.n * 45, 230 + e.n * 70, 0.16, 0.14, 'triangle'); break;
+        case 'topple': this._blip(t, 760, 90, 0.7, 0.2, 'triangle', 0.3); this._sweep(t, 0.7, 1800, 90, 0.26, 'lowpass'); break;
+        case 'unstuck': this._blip(t, 210, 520, 0.09, 0.2, 'sine'); this._wood(t, 480, 0.25, this.sfxGain); break;
         case 'clank': this._chime(t, 93, 0.1, 0.12); this._wood(t, 520, 0.4, this.sfxGain); break;
         case 'bosshit':
           this._kick(t, 1, this.sfxGain); this._sweep(t, 0.4, 5200, 200, 0.42);

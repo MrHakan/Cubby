@@ -18,7 +18,7 @@ import { transplant } from './sim/transplant.js';
 import { ROPES, ROPE_AT, getRope } from './levels/ropes.js';
 import { MADE_AT } from './levels/workshop.js';
 import { Tether } from './net/tether.js';
-import { awake, bossView, catchUp, follow } from './sim/boss.js';
+import { awake, bossView, catchUp, fallen, follow } from './sim/boss.js';
 
 const MAX_FRAME = 0.1;
 /** Friends know the way by heart, but they stop to look at things. */
@@ -419,8 +419,8 @@ export class Game {
       w.gift(notes, doors);
       w.settle(f.solved, f.party === w.level.party ? f.latched : 0);
       if (w.s.boss && f.boss > w.s.boss.hits) catchUp(w, f.boss);
-      // There are no bosses on a rope, so that number says which bell they have reached.
-      if (this.tied) w.hearBell(f.boss - 1);
+      // On a rope, where there is no boss, that number says which bell they have reached.
+      if (this.tied && !w.s.boss) w.hearBell(f.boss - 1);
       // Said in their layout, meant for ours.
       if (w.s.chase && f.hush !== null && f.news) {
         f.news = false;
@@ -431,8 +431,9 @@ export class Game {
     if (w.s.boss) this._oneBoss(w);
   }
 
-  /** One boss for everybody: of those who have woken it, the first by name is right. */
+  /** One boss for everybody: of those who have woken it, the first by name is right. But if anybody saw it fall, it fell. */
   _oneBoss(w) {
+    if (w.level.boss.legs && w.s.boss.mode !== 'down') for (const f of this.net.here()) if (f.news && f.view && fallen(f.view)) { f.news = false; if (follow(w, f.view, 0.12)) return; }
     const mine = w.s.boss.mode !== 'sleep' && w.s.dead <= 0 && this.mode !== 'paused' ? w.id : '~';
     let lead = null;
     for (const f of this.net.here()) if (f.view && awake(f.view) && f.id < (lead?.id ?? mine)) lead = f;

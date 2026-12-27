@@ -351,12 +351,16 @@ h3 { font-weight: 700; font-size: 1.05em; margin-bottom: 0.7em; }
 #rope-times:empty { display: none; }
 #rope-times span { display: flex; align-items: center; gap: 0.2em; white-space: nowrap; }
 #rope-times .cubling { margin-right: 0.1em; }
-#rope-tiles { --gap: clamp(1.1em, 4.2vw, 3.4em); grid-template-columns: repeat(4, 5em); gap: 2.6em var(--gap); justify-content: center; align-self: center; padding: 1.5em 0 3em; }
+#rope-tiles { --gap: clamp(1.1em, 3.4vw, 3em); grid-template-columns: repeat(4, 5em) 7em; gap: 2.6em var(--gap); justify-content: center; align-self: center; padding: 1.5em 0 3em; }
 #rope-tiles .tile { font-size: 1em; }
 #rope-tiles .name { min-height: 2.3em; display: grid; align-items: end; font-size: 0.92em; }
 #rope-tiles .cube { width: 4.6em; height: 4.6em; border-radius: 0.95em; }
+/* What waits at the end of it is twice as tall. */
+#rope-tiles .tile.boss { grid-column: 5; grid-row: 1 / span 2; align-self: center; }
+#rope-tiles .tile.boss .cube { width: 6.8em; height: 6.8em; border-radius: 1.3em; }
+#rope-tiles .tile.boss .eyes { font-size: 1.5em; }
 /* They are tied together, too. */
-#rope-tiles .tile:not(:nth-child(4n)) .wrap::after { content: ''; position: absolute; left: 100%; top: 48%; width: calc(var(--gap) + 0.4em); height: 1em; border-bottom: 0.3em dashed #fff4dc; border-radius: 0 0 50% 50%; filter: drop-shadow(0 0.12em 0 rgb(26 20 48 / 0.3)); z-index: 1; pointer-events: none; }
+#rope-tiles .tile:not(:nth-child(4n)):not(.boss) .wrap::after { content: ''; position: absolute; left: 100%; top: 48%; width: calc(var(--gap) + 0.4em); height: 1em; border-bottom: 0.3em dashed #fff4dc; border-radius: 0 0 50% 50%; filter: drop-shadow(0 0.12em 0 rgb(26 20 48 / 0.3)); z-index: 1; pointer-events: none; }
 #rope-tiles .tile[aria-pressed="true"] .cube { outline: 0.22em solid var(--note); outline-offset: 0.16em; }
 .band.all { background: var(--ink); min-height: 5.5em; grid-template-columns: 1fr; justify-items: center; align-items: center; }
 .band.all::after { display: none; }
@@ -489,6 +493,9 @@ body.touch #card { bottom: calc(max(1.3em, env(safe-area-inset-bottom)) + clamp(
   #rope-band .band { grid-template-columns: 1fr; align-content: space-evenly; }
   #rope-tiles { --gap: 1.1em; grid-template-columns: repeat(4, 4.4em); padding-top: 0; }
   #rope-tiles .cube { width: 4em; height: 4em; }
+  #rope-tiles .tile.boss { grid-column: 1 / -1; grid-row: 3; justify-self: center; }
+  #rope-tiles .tile.boss .cube { width: 5.4em; height: 5.4em; }
+  #rope-tiles { row-gap: 1.6em; }
   .tile { font-size: clamp(0.6em, 2.55vw, 0.7em); }
   #bands { grid-template-rows: repeat(6, auto); }
   .map header p { font-size: 0.8em; }

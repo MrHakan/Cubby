@@ -334,7 +334,7 @@ if (part) some.push(-1);
 
 const LINES = [{ lag: 30, jitter: 20 }, { lag: 180, jitter: 120, loss: 0.02 }, { lag: 380, jitter: 250, loss: 0.03 }];
 for (let i = 0; i < ROPES.length; i++) {
-  if (some.length && !some.includes(i + 1)) continue;
+  if ((some.length && !some.includes(i + 1)) || ROPES[i].boss) continue;      // the stork has tests of its own
   for (const n of [2, 3, 4]) for (const line of only && !args.includes('--all') ? LINES.slice(1, 2) : LINES) {
     const t0 = Date.now(), r = playLevel(i, n, { ...line, seed: i * 10 + n }, only ? (s) => console.log(`       ${s}`) : null);
     check(`${ROPES[i].id} ${ROPES[i].title} for ${n} at ${line.lag} ms`, r.ok, r.why);

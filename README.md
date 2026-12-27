@@ -123,6 +123,9 @@ be switched in Settings.
 - **It works offline** after the first visit, and installs to a home screen.
 - **Play the levels you make together.** Finish one, press invite, and the link takes the
   level and your friend straight to you. If you like, everybody in it is on a rope.
+- **Something with long legs waits at the end of the rope.** Its beak gets stuck when it
+  stabs at you. Get on either side of it, pull the rope tight across its legs, and over
+  it goes.
 - **Take it along.** Your whole progress fits in one link, or in a file. Opened on another
   device it is added to what is there: the better time stays, and nothing is lost.
 - **The 2021 game**, all 59 levels of it, at
@@ -188,6 +191,7 @@ node tools/test-talisman.mjs    # two hands on one talisman, lost lines, people 
 node tools/test-together.mjs    # come out of portals everywhere, and leave no level alone
 node tools/test-net.mjs         # signatures, relays, portals, and strangers who send rubbish
 node tools/test-made.mjs       # levels people made, with company, on a rope and off it
+node tools/test-stork.mjs      # the boss at the end of the rope, fought on a bad line
 node tools/test-rope.mjs        # the rope on a slow line, people coming and going, every level on it
 node tools/lint.mjs             # no floating thorns, no missing translations
 node tools/offline.mjs          # list the files for offline play; run after any change
