@@ -4,7 +4,7 @@
  */
 import { t } from '../core/i18n.js';
 import { $, el, hand, home } from './dom.js';
-import { EMOTES, icon } from '../render/emotes.js';
+import { EMOTES, PICTURES, SIGHTS, icon } from '../render/emotes.js';
 import { bars, glyph } from './icons.js';
 import { Office } from '../net/office.js';
 import { Portals } from '../net/portals.js';
@@ -60,7 +60,7 @@ export class PortalDesk {
       appear: () => this.audio.portal('open'),
       join: () => { this.rang = null; this.audio.portal('join'); },
       full: () => { this.called = null; this.audio.portal('part'); this.toast(t('It is full in there. Four is the most')); },
-      emote: (f, k) => { const what = EMOTES[k]; if (what && this.net.beside(f)) { this.stage.emote(f.id, what); this.audio.emote(what); } },
+      emote: (f, k) => { const what = PICTURES[k]; if (what && this.net.beside(f)) { this.stage.emote(f.id, what, f.wear?.eye); this.audio.emote(what); } },
       part: () => { this.audio.portal('part'); this.toast(t('They went their own way')); },
       change: () => this.sign(),
     };
@@ -273,20 +273,23 @@ export class PortalDesk {
 
   /** Show the others a picture. */
   emote(k) {
-    const { net, game } = this, what = EMOTES[k];
+    const { net, game } = this, code = this.mute ? EMOTES.length + k : k, what = PICTURES[code];
     if (!what || !net?.here().length || game.mode !== 'play' || game.world.s.dead > 0) return;
     if (!this.mute) this.tray(false);
     if (net.now() - (this.said_ || -Infinity) < 400) return;
     this.said_ = net.now();
-    net.emote(k);
-    this.stage.emote(null, what);
+    net.emote(code);
+    this.stage.emote(null, what, Math.max(0, game.world.wear));
     this.audio.emote(what);
   }
 
-  /** The pictures to choose from. */
+  /** The pictures to choose from. Whoever wears a talisman has others, for what only they can see. */
   tray(open = $('#emotes-all').hidden) {
     const all = $('#emotes-all');
-    if (!all.childElementCount) all.append(...EMOTES.map((id, k) => { const b = el('button', { innerHTML: `${icon(id)}<kbd translate="no">${k + 1}</kbd>` }); b.dataset.emote = k; b.setAttribute('aria-label', String(k + 1)); return b; }));
+    if (all.dataset.of !== String(this.mute)) {
+      all.dataset.of = String(this.mute);
+      all.replaceChildren(...(this.mute ? SIGHTS : EMOTES).map((id, k) => { const b = el('button', { innerHTML: `${icon(id)}<kbd translate="no">${k + 1}</kbd>` }); b.dataset.emote = k; b.setAttribute('aria-label', String(k + 1)); return b; }));
+    }
     all.hidden = !open;
     clearTimeout(this.shutting);
     if (open && !this.mute) this.shutting = setTimeout(() => this.tray(false), 6000);

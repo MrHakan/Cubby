@@ -133,7 +133,9 @@ and no list of rooms: the level you are in is the room.
   the spell at the far end. The blocks are the same in everybody's game and only the
   drawing differs. With more people there are more talismans, each showing a part, or
   a gate to hold for one another. Falling costs nothing, and holding the size button
-  takes a talisman off again, so nobody is stuck in one.
+  takes a talisman off again, so nobody is stuck in one. Its wearer has eight pictures
+  of their own: a tiny cub acting out the next jump, near or far, up, level or down,
+  and a stop and a yes. They tell what the jump is like, never which block it is.
 - **Notes and doors are shared**, so you can split up, and a hit on a boss counts
   for everybody.
 - **The level is rebuilt for however many there are.** Rooms made for
