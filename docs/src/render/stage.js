@@ -11,7 +11,7 @@
  */
 import { T } from '../sim/level.js';
 import { BIG, SMALL, DT } from '../sim/world.js';
-import { LASTS, drawEmote } from './emotes.js';
+import { LASTS, drawEmote, framed } from './emotes.js';
 import { Batch } from './batch.js';
 import { CubbyView, COATS, SPARE, frame } from './cubby.js';
 import { t } from '../core/i18n.js';
@@ -730,7 +730,7 @@ export class Stage {
       this.homing = null;
       if (!on.length) return (this.watched = null);
       // The one furthest along, and the others with them as far as they fit.
-      const first = on.reduce((a, b) => (b.x > a.x ? b : a)), last = on.reduce((a, b) => (b.x < a.x ? b : a)), room = this.view.viewH * this.r.aspect * 0.3;
+      const first = on.reduce((a, b) => (b.x > a.x ? b : a)), last = on.reduce((a, b) => (b.x < a.x ? b : a)), room = this.view.viewH * this.r.aspect * 0.12;
       return (this.watched = { x: Math.max((first.x + last.x) / 2, first.x - room) + 1.6, y: (first.y + last.y) / 2 + (first.y - last.y) * 0.2 });
     }
     if (this.homing) {
@@ -1188,8 +1188,8 @@ export class Stage {
   }
 
   /** Somebody has something to say. @param {string|null} id whose, or null for us */
-  emote(id, what) {
-    this.saying.set(id, { what, t: 0 });
+  emote(id, what, eye = 0) {
+    this.saying.set(id, { what, t: 0, eye });
     const v = id === null ? this.cubby : this.company.get(id)?.view;
     if (v) { v.kick({ cry: -7, here: -6, laugh: 7 }[what] ?? 5); if (what === 'love' || what === 'yes' || what === 'wave') v.cheer = 0.9; }
   }
@@ -1198,7 +1198,7 @@ export class Stage {
   _emotes(X, dt, px, py) {
     const halfH = this.view.viewH / 2, halfW = halfH * this.r.aspect, { x: cx, y: cy } = this.cam;
     // Clear of the buttons, which are as big as they are on any screen.
-    const px1 = this.view.viewH / this.r.canvas.clientHeight, side = 0.9 + 12 * px1, top = 0.9 + 132 * px1, foot = 0.9 + 96 * px1;
+    const px1 = this.view.viewH / this.r.canvas.clientHeight, edge = 0.9 + 12 * px1, above = 0.9 + 132 * px1, foot = 0.9 + 96 * px1;
     // Signs and speech make way for them.
     this.host.classList.toggle('aside', this.saying.size > 0);
     for (const [id, e] of this.saying) {
@@ -1207,15 +1207,17 @@ export class Stage {
       if (e.t >= LASTS || (id !== null && !v)) { this.saying.delete(id); continue; }
       if (v && !v.was) continue;
       const far = !v && Math.abs(px - cx) > halfW - 1;             // ours, while we look somewhere else
-      const x = v ? v.x : px, y = v ? v.y : py, face = v ? v.was.face : this.cubby.face || 1;
+      // Whoever is awestruck floats. What they say has a frame about it, and is big for whoever has to read it.
+      const frame = framed(e.what) ? (v ? 1.9 : 1.2) : 0, wide = frame && frame * 1.05 - 0.75, side = edge + wide, top = above + wide;
+      const x = v ? v.x : px, y = (v ? v.y : py) + (v ? v.view : this.cubby).awe * 0.6, face = v ? v.was.face : this.cubby.face || 1;
       const ax = v || far ? clamp(x, cx - halfW + side, cx + halfW - side) : x, ay = v || far ? clamp(y + 1.62, cy - halfH + foot, cy + halfH - top) : y + 1.62;
       const out = Math.abs(ax - x) > 0.6 || Math.abs(ay - y - 1.62) > 1.6;
       if (out) {
         // Theirs, and that way.
         const a = Math.atan2(y - ay, x - ax), col = (v ? v.view : this.cubby).coat.body, k = Math.min(1, e.t * 6) * (0.92 + Math.sin(this.time * 7) * 0.08);
-        for (const [d, w] of [[0.78, 0.2], [0.88, 0.13], [0.97, 0.06]]) X.box(ax + Math.cos(a) * d * k, ay + Math.sin(a) * d * k, 1.15, 0.06, w, 0.05, col, { rot: a, glow: 0.7, bevel: 0 });
+        for (const [d, w] of [[0.78, 0.2], [0.88, 0.13], [0.97, 0.06]]) X.box(ax + Math.cos(a) * (d + wide) * k, ay + Math.sin(a) * (d + wide) * k, 1.15, 0.06, w, 0.05, col, { rot: a, glow: 0.7, bevel: 0 });
       }
-      drawEmote(X, e.what, ax, ay, e.t, { face, size: out ? 1.05 : 1.4, calm: this.calm });
+      drawEmote(X, e.what, ax, ay, e.t, { face, size: frame || (out ? 1.05 : 1.4), calm: this.calm, col: KEY.sight[e.eye] });
       if (v && e.what === 'laugh' && Math.floor(e.t * 4) !== Math.floor((e.t - dt) * 4)) v.view.kick(4);
     }
   }

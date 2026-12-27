@@ -425,7 +425,9 @@ export class Audio {
   emote(what) {
     if (!this.ctx || !this.song_) return;
     const t = this.ctx.currentTime + 0.01, b = this.song_.band, c = b.chords[0].map((k) => b.root + k + 24);
-    const [run, gap, ring] = { wave: [[1, 3, 1, 3], 0.1, 0.25], here: [[3, 1, 0], 0.09, 0.3], go: [[0, 1, 3], 0.07, 0.25], wait: [[2, 2], 0.24, 0.2], yes: [[1, 3], 0.09, 0.4], love: [[0, 2, 3, 2], 0.13, 0.6], laugh: [[3, 2, 3, 2, 3], 0.08, 0.12], cry: [[2, 1, 0], 0.22, 0.6] }[what];
+    const [run, gap, ring] = { wave: [[1, 3, 1, 3], 0.1, 0.25], here: [[3, 1, 0], 0.09, 0.3], go: [[0, 1, 3], 0.07, 0.25], wait: [[2, 2], 0.24, 0.2], yes: [[1, 3], 0.09, 0.4], love: [[0, 2, 3, 2], 0.13, 0.6], laugh: [[3, 2, 3, 2, 3], 0.08, 0.12], cry: [[2, 1, 0], 0.22, 0.6],
+      // Up is up and down is down, and far takes longer.
+      upnear: [[0, 3], 0.11, 0.3], upfar: [[0, 3], 0.34, 0.4], near: [[1, 1], 0.11, 0.3], far: [[1, 1], 0.34, 0.4], downnear: [[3, 0], 0.11, 0.3], downfar: [[3, 0], 0.34, 0.4], halt: [[0, 0, 0], 0.09, 0.12] }[what];
     run.forEach((k, i) => this._chime(t + i * gap, c[k % c.length] - (what === 'cry' ? 12 : 0), 0.08, ring));
   }
 

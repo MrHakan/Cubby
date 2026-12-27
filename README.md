@@ -108,7 +108,8 @@ be switched in Settings.
   folds back to one, and you carry on from where you are.
 - **Three talismans.** In three levels, and only with company, there is a way across
   that nobody can see but whoever puts the talisman on. They are too amazed by it to
-  move, so they point while the others walk. Come down on what holds the spell, and
+  move, so they act out the next jump in pictures of their own, near or far, up or
+  down, while the others walk. Come down on what holds the spell, and
   it cracks: the way appears for everybody. Three and four players get talismans that
   show a part each, or gates to hold for one another.
 - **A scrapbook** of things worth trying once, **a band room** where you decide

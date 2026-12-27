@@ -226,6 +226,22 @@ let races = 0, back = 0, slowest = 0;
   }
 }
 
+// The pictures: the same eight as ever, and eight others for whoever wears a talisman, and for nobody else.
+{
+  const { EMOTES, PICTURES, SIGHTS, LASTS, drawEmote, icon } = await import('../docs/src/render/emotes.js'), sent = [], drawn = [];
+  const g = { mode: 'play', world: { wear: -1, s: { dead: 0 } }, net: { here: () => [1], now: () => (g.clock += 1000), emote: (k) => sent.push(k) }, clock: 0 };
+  const desk = new PortalDesk({ game: g, save: {}, stage: { emote: (id, what, eye) => drawn.push(`${what}${eye}`) }, audio: { emote() {} }, toast() {}, enter() {} });
+  desk.tray = () => {};
+  check('old copies still know the first eight', EMOTES.length === 8 && SIGHTS.length === 8 && PICTURES.slice(0, 8).join() === 'wave,here,go,wait,yes,love,laugh,cry' && PICTURES.length <= 32);
+  desk.emote(2); desk.mute = true; g.world.wear = 1; for (let k = 0; k < 8; k++) desk.emote(k);
+  check('whoever wears one has others', sent.join() === '2,8,9,10,11,12,13,14,15' && drawn[0] === 'go0' && drawn[1] === 'upnear1', `${sent} ${drawn}`);
+  for (const id of PICTURES) {
+    let boxes = 0, odd = 0; const out = { box: (...a) => { boxes++; if (!a.slice(0, 6).every(Number.isFinite) || a[3] < 0 || a[4] < 0) odd++; } };
+    for (let t = 0; t < LASTS; t += 0.05) for (const calm of [false, true]) drawEmote(out, id, 3, 4, t, { calm, face: -1 });
+    check(`${id} is drawn, and has a button`, boxes > 500 && !odd && icon(id).startsWith('<svg') && !/NaN|undefined/.test(icon(id)), `${boxes} ${odd}`);
+  }
+}
+
 // What an address may say about a room.
 {
   const desk = new PortalDesk({ game: {}, save: {}, stage: {}, audio: {}, toast() {}, enter() {} }), id = '0123456789abcdef', now = Math.floor(Date.now() / 6e4);

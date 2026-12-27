@@ -128,9 +128,17 @@ and no list of rooms: the level you are in is the room.
 
 - **You see each other**, a quarter of a second behind. Company in your own outfit
   is drawn in another colour, since there is no name to tell you apart.
+- **Three talismans**, in 2-4, 4-3 and 6-3 and nowhere else. Whoever puts one on sees
+  a course the others can't, and is too amazed to move; the others walk it, and break
+  the spell at the far end. The blocks are the same in everybody's game and only the
+  drawing differs. With more people there are more talismans, each showing a part, or
+  a gate to hold for one another. Falling costs nothing, and holding the size button
+  takes a talisman off again, so nobody is stuck in one. Its wearer has eight pictures
+  of their own: a tiny cub acting out the next jump, near or far, up, level or down,
+  and a stop and a yes. They tell what the jump is like, never which block it is.
 - **Notes and doors are shared**, so you can split up, and a hit on a boss counts
   for everybody.
-- **The level is rebuilt for however many there are.** Two of seven rooms made for
+- **The level is rebuilt for however many there are.** Rooms made for
   company go in between its own, drawn for two, three or four.
 - **The tower in 3-5 is drawn again** instead, being one room: a floor somebody
   holds open, two shafts that open the way for each other, and a floor that takes
@@ -153,9 +161,6 @@ and no list of rooms: the level you are in is the room.
 - **A link brings a friend straight to you**, into a room with no portal, so nobody
   else can see it. The page it opens has a picture of its own for whatever app you
   send it in, and the room's name comes after the `#`, where only the game reads it.
-- **Three talismans in the whole game**, in 2-4, 4-3 and 6-3. Whoever puts one on sees
-  a way across that nobody else can, and can do nothing but stare and point. The
-  blocks are solid for everybody; only the drawing differs, so all games agree.
 - **Eight pictures**, never words. The level's rooms need "wait" and "go", in any
   language.
 - **A menu stops nobody else.** The world goes on behind it, nothing can hurt whoever
