@@ -30,8 +30,8 @@
 </div>
 <div id="card" aria-live="polite" hidden><span class="num"></span><span class="name"></span></div>
 <div id="company">
-  <button id="portal" data-do="portal" hidden><span id="portal-who" aria-hidden="true"></span><span id="portal-text"></span><kbd id="portal-key" translate="no">T</kbd></button>
-  <button id="invite" data-do="invite" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1a3.2 3.2 0 1 1 0 6.4A3.2 3.2 0 0 1 6 1zM0.5 15c0-3.6 2.4-6 5.5-6s5.5 2.4 5.5 6zM12 3h2v2h2v2h-2v2h-2V7h-2V5h2z"/></svg><span>Invite</span></button>
+  <button id="portal" data-do="portal" hidden><span id="portal-who" aria-hidden="true"></span><span id="portal-icon" aria-hidden="true"></span><span id="portal-text"></span><kbd id="portal-key" translate="no">T</kbd></button>
+  <button id="invite" data-do="invite" data-icon="invite" aria-label="Invite a friend" hidden></button>
 </div>
 <div id="emotes" hidden>
   <button id="emotes-open" data-do="emotes" aria-label="Pictures for your friends"></button>
@@ -43,130 +43,135 @@
 
 <section id="s-title" class="screen" hidden>
   <h1 class="sr">Cubby</h1>
-  <nav class="stack">
-    <button class="block go" data-do="play"><span id="play-label">Play</span><small id="play-note"></small></button>
-    <button class="block" data-do="today"><span>Today's song</span><small id="daily-note"></small></button>
-    <div class="row four">
-      <button class="block" data-do="levels">Levels</button>
-      <button class="block" data-do="workshop">Workshop</button>
-      <button class="block" data-do="extras">Extras</button>
-      <button class="block" data-do="settings">Settings</button>
-    </div>
+  <nav class="cubes title">
+    <button class="key go" data-do="play" data-icon="play" id="play" aria-label="Play"><small id="play-note"></small></button>
+    <button class="key wide" data-do="today" data-icon="today" id="today" aria-label="Today's song"><small id="daily-note"></small></button>
+    <button class="key" data-do="levels" data-icon="levels" aria-label="Levels"></button>
+    <button class="key" data-do="workshop" data-icon="workshop" aria-label="Workshop"></button>
+    <button class="key" data-do="extras" data-icon="extras" aria-label="Extras"></button>
+    <button class="key" data-do="settings" data-icon="settings" aria-label="Settings"></button>
   </nav>
-  <p class="foot"><a href="classic/index.html">Play the 2021 original</a><a href="https://github.com/MrHakan/Cubby">Source</a></p>
+  <p class="cap" aria-hidden="true"></p>
+  <p class="foot"><a href="classic/index.html" aria-label="Play the 2021 original"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1.5 1.5h13v13h-13zM4.4 5.4v2.4h2V5.4zM9.6 5.4v2.4h2V5.4z"/></svg><span translate="no">2021</span></a><a href="https://github.com/MrHakan/Cubby" data-icon="source" aria-label="Source"></a></p>
 </section>
 
 <section id="s-levels" class="screen map" hidden>
-  <header><button class="block small" data-do="back">Back</button><h2>Levels</h2><div id="map-teams" role="group" aria-label="Show times" hidden></div><p id="map-note"></p></header>
+  <header><button class="key small" data-do="back" data-icon="back" aria-label="Back"></button><h2>Levels</h2><div id="map-teams" role="group" aria-label="Show times" hidden></div><p id="map-note"></p></header>
   <div id="bands"></div>
 </section>
 
 <section id="s-pause" class="screen side" hidden>
   <h2 id="pause-name">Paused</h2>
-  <p id="pause-line">The others play on. Nothing can hurt you here.</p>
-  <nav class="stack">
-    <button class="block go" data-do="resume">Resume</button>
-    <button class="block" data-do="restart">Restart level</button>
-    <button class="block" data-do="watch" id="pause-watch">Watch every try</button>
-    <button class="block" data-do="levels" id="pause-levels">Levels</button>
-    <button class="block" data-do="workshop" id="pause-workshop">Back to the workshop</button>
-    <button class="block" data-do="invite" id="pause-invite">Invite a friend</button>
-    <button class="block" data-do="part" id="pause-part">Go your own way</button>
-    <button class="block" data-do="photo">Take a picture</button>
-    <button class="block" data-do="settings">Settings</button>
-    <button class="block quiet" data-do="title">Quit to title</button>
+  <p id="pause-line" class="strip" role="img" aria-label="The others play on. Nothing can hurt you here."></p>
+  <nav class="cubes">
+    <button class="key go" data-do="resume" data-icon="play" aria-label="Resume"></button>
+    <button class="key" data-do="restart" data-icon="again" aria-label="Restart level"></button>
+    <button class="key" data-do="levels" data-icon="levels" aria-label="Levels" id="pause-levels"></button>
+    <button class="key" data-do="watch" data-icon="watch" aria-label="Watch every try" id="pause-watch"></button>
+    <button class="key" data-do="workshop" data-icon="workshop" aria-label="Back to the workshop" id="pause-workshop"></button>
+    <button class="key" data-do="invite" data-icon="invite" aria-label="Invite a friend" id="pause-invite"></button>
+    <button class="key" data-do="part" data-icon="part" aria-label="Go your own way" id="pause-part"></button>
+    <button class="key" data-do="photo" data-icon="photo" aria-label="Take a picture"></button>
+    <button class="key" data-do="settings" data-icon="settings" aria-label="Settings"></button>
+    <button class="key" data-do="title" data-icon="home" aria-label="Quit to title"></button>
   </nav>
+  <p class="cap" aria-hidden="true"></p>
 </section>
 
 <section id="s-end" class="screen side" hidden>
   <h2>Take a bow</h2>
   <p id="end-line"></p>
   <p id="end-more"></p>
-  <nav class="stack">
-    <button class="block go" data-do="title">Back to the start</button>
-    <button class="block" data-do="watch" id="end-watch">Watch every try</button>
-    <button class="block" data-do="levels">Levels</button>
+  <nav class="cubes">
+    <button class="key go" data-do="title" data-icon="home" aria-label="Back to the start"></button>
+    <button class="key" data-do="watch" data-icon="watch" aria-label="Watch every try" id="end-watch"></button>
+    <button class="key" data-do="levels" data-icon="levels" aria-label="Levels"></button>
   </nav>
+  <p class="cap" aria-hidden="true"></p>
 </section>
 
 <section id="s-done" class="screen side" hidden>
   <h2 id="done-name"></h2>
   <div id="done-marks"></div>
   <p id="done-line"></p>
-  <nav class="stack">
-    <button class="block go" data-do="share" id="done-share">Share</button>
-    <button class="block" data-do="again">Play it again</button>
-    <button class="block" data-do="watch" id="done-watch">Watch every try</button>
-    <button class="block" data-do="keep" id="done-keep">Keep a copy to change</button>
-    <button class="block" data-do="workshop" id="done-workshop">Back to the workshop</button>
-    <button class="block quiet" data-do="title">Quit to title</button>
+  <nav class="cubes">
+    <button class="key go" data-do="share" data-icon="share" aria-label="Share" id="done-share"></button>
+    <button class="key" data-do="again" data-icon="again" aria-label="Play it again"></button>
+    <button class="key" data-do="watch" data-icon="watch" aria-label="Watch every try" id="done-watch"></button>
+    <button class="key" data-do="keep" data-icon="keep" aria-label="Keep a copy to change" id="done-keep"></button>
+    <button class="key" data-do="workshop" data-icon="workshop" aria-label="Back to the workshop" id="done-workshop"></button>
+    <button class="key" data-do="title" data-icon="home" aria-label="Quit to title"></button>
   </nav>
+  <p class="cap" aria-hidden="true"></p>
 </section>
 
 <section id="s-post" class="screen side" hidden>
   <h2 id="post-name"></h2>
   <p id="post-line"></p>
-  <nav class="stack">
-    <button class="block go" data-do="openpost" id="post-play">Play</button>
-    <button class="block" data-do="keep" id="post-keep">Keep a copy to change</button>
-    <button class="block quiet" data-do="title">Quit to title</button>
+  <nav class="cubes">
+    <button class="key go" data-do="openpost" data-icon="play" aria-label="Play" id="post-play"></button>
+    <button class="key" data-do="keep" data-icon="keep" aria-label="Keep a copy to change" id="post-keep"></button>
+    <button class="key" data-do="title" data-icon="home" aria-label="Quit to title"></button>
   </nav>
+  <p class="cap" aria-hidden="true"></p>
 </section>
 
 <section id="s-invite" class="screen side" hidden>
   <h2 id="invite-name"></h2>
   <p id="invite-line"></p>
-  <nav class="stack">
-    <button class="block go" data-do="accept" id="invite-go"></button>
-    <button class="block quiet" data-do="title">Quit to title</button>
+  <nav class="cubes">
+    <button class="key go" data-do="accept" data-icon="portal" aria-label="Go to them" id="invite-go"></button>
+    <button class="key" data-do="title" data-icon="home" aria-label="Quit to title"></button>
   </nav>
+  <p class="cap" aria-hidden="true"></p>
 </section>
 
 <section id="s-extras" class="screen side" hidden>
   <h2>Extras</h2>
-  <nav class="stack">
-    <button class="block go" data-do="scrapbook"><span>Scrapbook</span><small id="sticker-count"></small></button>
-    <button class="block" data-do="outfits">Outfits</button>
-    <button class="block" data-do="band">Band room</button>
-    <button class="block quiet" data-do="back">Back</button>
+  <nav class="cubes">
+    <button class="key go" data-do="scrapbook" data-icon="scrapbook" aria-label="Scrapbook"><small id="sticker-count"></small></button>
+    <button class="key" data-do="outfits" data-icon="outfits" aria-label="Outfits"></button>
+    <button class="key" data-do="band" data-icon="band" aria-label="Band room"></button>
+    <button class="key" data-do="back" data-icon="back" aria-label="Back"></button>
   </nav>
+  <p class="cap" aria-hidden="true"></p>
 </section>
 
 <section id="s-scrapbook" class="screen sheet" hidden>
-  <header><button class="block small" data-do="back">Back</button><h2>Scrapbook</h2></header>
+  <header><button class="key small" data-do="back" data-icon="back" aria-label="Back"></button><h2>Scrapbook</h2></header>
   <ul id="stickers"></ul>
 </section>
 
 <section id="s-band" class="screen sheet" hidden>
-  <header><button class="block small" data-do="back">Back</button><h2>Band room</h2></header>
+  <header><button class="key small" data-do="back" data-icon="back" aria-label="Back"></button><h2>Band room</h2></header>
   <p class="lede">Every song you have finished. Send players home, or call them back.</p>
   <div id="songbar">
-    <button class="block small" data-do="songback" aria-label="Last song"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 2v12L3 8z"/></svg></button>
+    <button class="key small" data-do="songback" aria-label="Last song"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 2v12L3 8z"/></svg></button>
     <select id="songs" aria-label="Song"></select>
-    <button class="block small" data-do="songnext" aria-label="Next song"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2v12l8-6z"/></svg></button>
+    <button class="key small" data-do="songnext" aria-label="Next song"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2v12l8-6z"/></svg></button>
   </div>
   <div id="players"></div>
 </section>
 
 <section id="s-workshop" class="screen sheet" hidden>
-  <header><button class="block small" data-do="back">Back</button><h2>Workshop</h2></header>
+  <header><button class="key small" data-do="back" data-icon="back" aria-label="Back"></button><h2>Workshop</h2></header>
   <p class="lede">Draw a level, finish it yourself, and send it to somebody as a link.</p>
   <div id="made"></div>
 </section>
 
 <section id="s-editor" class="screen" hidden>
   <header>
-    <button class="block small" data-do="workshop">Back</button>
+    <button class="key small" data-do="workshop" data-icon="back" aria-label="Back"></button>
     <input id="ed-title" maxlength="40" placeholder="Name your level" aria-label="Name your level" autocomplete="off" spellcheck="false">
     <select id="ed-world" aria-label="World"></select>
     <span class="tools">
-      <button class="block small" data-do="undo" aria-label="Undo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2v3h2.5a4.5 4.5 0 0 1 0 9H4v-2h5.5a2.5 2.5 0 0 0 0-5H7v3L2 6z"/></svg></button>
-      <button class="block small" data-do="redo" aria-label="Redo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2v3H6.5a4.5 4.5 0 0 0 0 9H12v-2H6.5a2.5 2.5 0 0 1 0-5H9v3l5-4z"/></svg></button>
-      <button class="block small" data-do="shorter">Shorter</button>
-      <button class="block small" data-do="longer">Longer</button>
+      <button class="key small" data-do="undo" aria-label="Undo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2v3h2.5a4.5 4.5 0 0 1 0 9H4v-2h5.5a2.5 2.5 0 0 0 0-5H7v3L2 6z"/></svg></button>
+      <button class="key small" data-do="redo" aria-label="Redo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2v3H6.5a4.5 4.5 0 0 0 0 9H12v-2H6.5a2.5 2.5 0 0 1 0-5H9v3l5-4z"/></svg></button>
+      <button class="key small" data-do="shorter" data-icon="shorter" aria-label="Shorter"></button>
+      <button class="key small" data-do="longer" data-icon="longer" aria-label="Longer"></button>
     </span>
-    <button class="block small go" data-do="tryout">Play</button>
-    <button class="block small" data-do="send" id="ed-send">Share</button>
+    <button class="key small go" data-do="tryout" data-icon="play" aria-label="Play"></button>
+    <button class="key small" data-do="send" data-icon="share" aria-label="Share" id="ed-send"></button>
   </header>
   <canvas id="grid" tabindex="0" role="application" aria-label="The level. Arrow keys move, Space puts a piece down, Backspace rubs it out."></canvas>
   <p id="ed-say" role="status"></p>
@@ -176,32 +181,33 @@
 
 <section id="s-photo" class="screen" hidden>
   <p>Drag to look round. Pinch or scroll to get closer.</p>
-  <nav><button class="block go" data-do="snap">Save the picture</button><button class="block" data-do="back">Done</button></nav>
+  <nav><button class="key go" data-do="snap" data-icon="photo" aria-label="Save the picture"></button><button class="key" data-do="back" data-icon="done" aria-label="Done"></button></nav>
+  <p class="cap" aria-hidden="true"></p>
 </section>
 
 <section id="s-outfits" class="screen sheet" hidden>
-  <header><button class="block small" data-do="back">Back</button><h2>Outfits</h2></header>
+  <header><button class="key small" data-do="back" data-icon="back" aria-label="Back"></button><h2>Outfits</h2></header>
   <p class="lede" id="outfit-note"></p>
   <div id="coats"></div>
 </section>
 
 <section id="s-settings" class="screen sheet" hidden>
-  <header><button class="block small" data-do="back">Back</button><h2>Settings</h2></header>
+  <header><button class="key small" data-do="back" data-icon="back" aria-label="Back"></button><h2>Settings</h2></header>
   <div class="cols">
     <form id="options">
-      <label>Language<select name="lang" translate="no"><option value="en">English</option><option value="tr">Türkçe</option></select></label>
-      <label>Music<input type="range" name="music" min="0" max="1" step="0.05"></label>
-      <label>Sounds<input type="range" name="sfx" min="0" max="1" step="0.05"></label>
-      <label>Race against<select name="ghost"><option value="best">Your best run</option><option value="friend">The friend from that world</option><option value="off">Nobody</option></select></label>
-      <h3>Helping hands</h3>
+      <label><span data-icon="talk">Language</span><select name="lang" translate="no"><option value="en">English</option><option value="tr">Türkçe</option></select></label>
+      <label><span data-icon="music">Music</span><input type="range" name="music" min="0" max="1" step="0.05"></label>
+      <label><span data-icon="sounds">Sounds</span><input type="range" name="sfx" min="0" max="1" step="0.05"></label>
+      <label><span data-icon="ghost">Race against</span><select name="ghost"><option value="best">Your best run</option><option value="friend">The friend from that world</option><option value="off">Nobody</option></select></label>
+      <h3 data-icon="hands">Helping hands</h3>
       <label>Game speed<select name="speed"><option value="1">Full</option><option value="0.85">85%</option><option value="0.7">70%</option><option value="0.55">55%</option></select></label>
       <label class="tick"><input type="checkbox" name="shells">Endless shells: change size in the air as often as you like</label>
       <label class="tick"><input type="checkbox" name="safe">Nothing hurts</label>
       <p class="hint">Play it your way. Everything still opens; only best times are set without help.</p>
-      <h3>Company</h3>
+      <h3 data-icon="cub">Company</h3>
       <label class="tick"><input type="checkbox" name="portals">Portals to other players in the same level</label>
       <p class="hint">No names and no codes. While you play, public message relays pass on which level you are in, your outfit and where your Cubby is. They see your network address; other players don’t.</p>
-      <h3>Comfort</h3>
+      <h3 data-icon="comfort">Comfort</h3>
       <label class="tick"><input type="checkbox" name="rumble">Rumble</label>
       <label class="tick"><input type="checkbox" name="shake">Camera shake</label>
       <label class="tick"><input type="checkbox" name="calm">Calmer motion</label>
@@ -209,7 +215,7 @@
       <button type="button" class="block small quiet" data-do="wipe">Erase progress</button>
     </form>
     <div>
-      <h3>Controls</h3>
+      <h3 data-icon="pad">Controls</h3>
       <dl class="keys">
         <dt><kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd></dt><dd>Walk</dd>
         <dt><kbd>Space</kbd> <kbd>Z</kbd> <kbd>W</kbd> <kbd>↑</kbd></dt><dd>Jump. Hold to go higher</dd>

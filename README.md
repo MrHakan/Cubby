@@ -83,6 +83,9 @@ be switched in Settings.
 - **Pictures instead of words.** Eight of them, built out of blocks: a wave, here,
   go, wait, yes, a heart, laughing and crying. Keys `1` to `8`, a button on a phone,
   or the right stick. From far away they wait at the edge of the screen.
+- **Buttons are cubes.** Pictures of their own instead of words, with the name of the
+  one you are on said once, underneath. Signs in the game say it in words the first
+  few times, and then the picture is enough. Screen readers get all of it.
 - **Times together.** Cross the start line together and leave together, and the
   level keeps your best time as two, three or four. `R` starts over, and asks the
   others along.

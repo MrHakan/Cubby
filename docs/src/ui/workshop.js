@@ -1,5 +1,6 @@
 /** The workshop's screens: the shelf of levels you have made, and the board. */
 import { t } from '../core/i18n.js';
+import { glyph } from './icons.js';
 import { $, el, hand, home } from './dom.js';
 import { Editor } from './editor.js';
 import { drawLevel } from './draw.js';
@@ -38,13 +39,15 @@ export class Workshop {
       const open = el('button', { className: 'card' }, pic, el('b', { textContent: this.name(d) }),
         el('small', { textContent: d.proof ? t('Finished in {time}', { time: clock(d.time) }) : t('Not finished yet') }));
       open.onclick = () => { this.ui('go'); this.edit(d); };
-      const bin = el('button', { className: 'block small bin', textContent: t('Throw away') });
+      const bin = el('button', { className: 'bin', innerHTML: glyph('bin') });
+      bin.setAttribute('aria-label', t('Throw away'));
       bin.onclick = () => {
         // Two presses, close together. There is no getting it back.
         if (bin.dataset.sure) { this.made.splice(this.made.indexOf(d), 1); this.save.flush(); this.shelf(); $('#made button')?.focus(); return; }
         bin.dataset.sure = '1';
-        bin.textContent = t('Press again to throw it away');
-        setTimeout(() => { delete bin.dataset.sure; bin.textContent = t('Throw away'); }, 4000);
+        // This one is worth a few words.
+        bin.append(t('Press again to throw it away'));
+        setTimeout(() => { delete bin.dataset.sure; bin.innerHTML = glyph('bin'); }, 4000);
       };
       return el('div', { className: 'made' }, open, bin);
     }));
@@ -69,6 +72,7 @@ export class Workshop {
     this.draft = draft;
     this.show('editor');
     $('#ed-title').value = draft.title;
+    $('#ed-title').placeholder = t('Name your level');
     $('#ed-world').replaceChildren(...WORLDS.map((w, i) => el('option', { value: i, textContent: t(w.name) })));
     $('#ed-world').value = draft.world;
     $('#ed-sign').hidden = true;

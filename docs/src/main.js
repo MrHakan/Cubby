@@ -13,6 +13,7 @@ import { dateOf, dayOf, getDaily } from './levels/daily.js';
 import { unpack } from './levels/workshop.js';
 import { Scrapbook } from './core/stickers.js';
 import { $, el, hand, home, ICON } from './ui/dom.js';
+import { cubs, glyph, sign } from './ui/icons.js';
 import { SKIES } from './ui/draw.js';
 import { Workshop } from './ui/workshop.js';
 import { PortalDesk } from './ui/portal.js';
@@ -70,8 +71,16 @@ function show(name, { back = false } = {}) {
   input.release();
   document.activeElement?.blur?.();
   OPEN[name]?.();
+  if (name) caption($(`#s-${name} .cubes .go:not([hidden]), #s-${name} .cubes .key:not([hidden]), #s-${name} nav .key`));
   if (name && name !== 'title' && name !== 'editor') $(`#s-${name} .go, #s-${name} button:not(:disabled)`)?.focus({ focusVisible: false });
 }
+
+/** Cubes have no words on them. The name of the one you are on is said once, underneath. */
+function caption(node) {
+  const key = node?.closest?.('.key'), cap = key?.closest('.screen')?.querySelector('.cap');
+  if (cap) cap.textContent = key.getAttribute('aria-label');
+}
+for (const kind of ['pointerover', 'pointerdown', 'focusin']) document.addEventListener(kind, (e) => caption(e.target));
 
 function back() {
   const to = trail.pop() || 'title';
@@ -132,7 +141,7 @@ const nextIndex = () => {
 
 function fillTitle() {
   const i = nextIndex(), fresh = save.cleared === 0, all = save.cleared >= LEVELS.length;
-  $('#play-label').textContent = t(fresh || all ? 'Play' : 'Continue');
+  $('#play').setAttribute('aria-label', t(fresh || all ? 'Play' : 'Continue'));
   $('#play-note').textContent = fresh || all ? '' : `${LEVELS[i].id} ${t(LEVELS[i].title)}`;
   const day = dayOf(), done = save.data.daily.log[day], n = save.streak(day);
   $('#daily-note').textContent = done?.best != null ? clock(done.best) : n > 1 ? t('{n} days in a row', { n }) : dateText(day);
@@ -163,7 +172,7 @@ function marksOf(level) {
 /** Several levels against one clock. */
 function runButton(id, from, to, label, short = label) {
   const best = save.data.runs[id];
-  const b = el('button', { className: 'runit', title: label }, short, ...(best ? [el('small', { textContent: clock(best.time) })] : []));
+  const b = el('button', { className: 'runit', title: label, innerHTML: glyph('flag') }, ...(short ? [short] : []), ...(best ? [el('small', { textContent: clock(best.time) })] : []));
   b.setAttribute('aria-label', best ? `${label}, ${clock(best.time)}` : label);
   b.onclick = () => { audio.ui('go'); enter(() => { game.race(id, from, to); $('#split').textContent = ''; }); };
   return b;
@@ -200,7 +209,7 @@ function fillLevels(still = false) {
     const name = el('h3', { textContent: t(world.name) });
     const about = el('div', {}, name, el('p', { textContent: open ? t(world.note) : t('Finish {id} to open', { id: LEVELS[world.first - 1].id }) }));
     const last = world.first + world.levels.length - 1;
-    if (LEVELS.slice(world.first, last + 1).every((L) => save.level(L.id))) name.append(runButton(`w${w + 1}`, world.first, last, t('Run the whole world'), t('Run')));
+    if (LEVELS.slice(world.first, last + 1).every((L) => save.level(L.id))) name.append(runButton(`w${w + 1}`, world.first, last, t('Run the whole world'), ''));
     band.append(about);
     const tiles = el('div', { className: 'tiles' });
     world.levels.forEach((_, i) => {
@@ -225,7 +234,9 @@ function fillLevels(still = false) {
     host.append(band);
   });
   if (save.cleared >= LEVELS.length) host.append(el('div', { className: 'band all' }, runButton('all', 0, LEVELS.length - 1, t('Run the whole song, start to finish'))));
-  $('#map-note').textContent = t('{a} of {b} songs whole, {c} marks', { a: save.cleared, b: LEVELS.length, c: marks });
+  $('#map-note').innerHTML = `${glyph('music')}${save.cleared}/${LEVELS.length}<span></span>${glyph('star')}${marks}`;
+  $('#map-note').setAttribute('aria-label', t('{a} of {b} songs whole, {c} marks', { a: save.cleared, b: LEVELS.length, c: marks }));
+  $('#map-note').setAttribute('role', 'img');
   requestAnimationFrame(() => { const n = host.querySelector('[data-next]'); if (still) return; n?.focus({ preventScroll: true }); n?.scrollIntoView({ block: 'nearest' }); });
 }
 
@@ -271,6 +282,7 @@ function fillPause() {
   $('#pause-levels').hidden = kind !== 'song';
   $('#pause-workshop').hidden = kind !== 'made';
   $('#pause-line').hidden = !game.resting;
+  if (game.resting) { const all = game.net.here(); $('#pause-line').innerHTML = `${cubs(all.length, all.map((f) => stage.coatOf(f).body))}${glyph('play')}${glyph('shield')}`; }
   $('#pause-part').hidden = !portals.tied;
   $('#pause-invite').hidden = !portals.canInvite;
 }
@@ -354,7 +366,8 @@ game.on.party = (g, n) => {
   b.hidden = true;
   void b.offsetWidth;
   b.querySelector('b').textContent = t(['Solo', 'Duet', 'Trio', 'Quartet'][n - 1]);
-  b.querySelector('span').textContent = n === 1 ? t('The level is all yours again') : t('The level makes room for {n}', { n });
+  b.querySelector('span').innerHTML = cubs(n, [COATS.find((c) => c.id === save.coat)?.body, ...(g.net?.here() || []).map((f) => stage.coatOf(f).body)]);
+  b.setAttribute('aria-label', `${b.querySelector('b').textContent}. ${n === 1 ? t('The level is all yours again') : t('The level makes room for {n}', { n })}`);
   b.hidden = false;
   $('#card').hidden = true;
   setTimeout(() => { b.hidden = true; }, 3300);
@@ -366,7 +379,12 @@ let news = null, line = null;
 const TEAMS = [2, 3, 4];
 game.on.team = (r) => { news = r; if (line?.id === r.id) teamLine(line.el); };
 const teamText = (r) => t(['Time for two: {time}', 'Time for three: {time}', 'Time for four: {time}'][r.n - 2], { time: clock(r.time) }) + (r.was === null || !r.best ? '' : `, ${t('{n} s faster than your best', { n: (r.was - r.time).toFixed(2) })}`);
-function teamLine(p) { p.textContent = teamText(news); p.classList.add('team'); news = line = null; }
+function teamLine(p) {
+  p.className = 'bit'; p.innerHTML = cubs(news.n);
+  p.append(`${clock(news.time)}${news.was === null || !news.best ? '' : `  −${(news.was - news.time).toFixed(2)}`}`);
+  p.setAttribute('role', 'img'); p.setAttribute('aria-label', teamText(news));
+  news = line = null;
+}
 /** @param {string} id the level, or d and a day */
 function teamResult(id) {
   const p = el('p', { textContent: t('For a time together, cross the start line together') });
@@ -411,7 +429,7 @@ game.on.through = (g, r) => {
   book.finished(r, {});
   split(r.run_);
   // How it went, hung over the road to be read on the way past.
-  stage.post(12.5, game.world.level.entry.y + 5.6, results(r));
+  stage.post(12.5, game.world.level.entry.y + 4.5, results(r));
 };
 
 /** Ahead or behind, at every road. */
@@ -447,29 +465,39 @@ function watch() {
   wipe(() => { walkedIn = false; game.watch(); show(null); fillSlots(); card(); });
 }
 
-function mark(icon, colour, got, title, line) {
-  const li = el('li', { className: got ? 'got' : '' }, el('i', { innerHTML: ICON[icon] }), el('span', {}, el('b', { textContent: title }), line ? ` ${line}` : ''));
+/** One thing that can be won: lit or not, with a number if there is one. The words are for whoever can't see it. */
+function mark(icon, colour, got, name, figure = '', more = null) {
+  const li = el('li', { className: got ? 'got' : '' }, el('i', { innerHTML: ICON[icon] }), el('b', { textContent: figure }), ...(more ? [more] : []));
   li.style.setProperty('--c', `var(${colour})`);
+  li.setAttribute('role', 'img'); li.setAttribute('aria-label', name);
   return li;
 }
+const parOf = (r) => el('small', { innerHTML: `${glyph('flag')}${clock(r.par)}` });
 
 const marksFor = (r) => el('ul', {},
   // What we took together has a line of its own.
-  ...(r.together ? [] : [mark('clock', '--note', r.par != null ? r.time <= r.par && !r.assisted : r.news.best || r.kind === 'made', clock(r.time), r.par != null ? t('par {time}', { time: clock(r.par) }) : '')]),
+  ...(r.together ? [] : [mark('clock', '--note', r.par != null ? r.time <= r.par && !r.assisted : r.news.best || r.kind === 'made', `${clock(r.time)}${r.par != null ? `, ${t('par {time}', { time: clock(r.par) })}` : ''}`, clock(r.time), r.par != null ? parOf(r) : null)]),
   ...(r.kind === 'song' || r.grace ? [mark('grace', '--grace', r.grace, t(r.grace ? 'Grace note' : 'Grace note missed'))] : []),
-  mark('clean', '--gate', r.deaths === 0, r.deaths === 0 ? t('No deaths') : t(r.deaths === 1 ? '{n} death' : '{n} deaths', { n: r.deaths })),
+  mark('clean', '--gate', r.deaths === 0, r.deaths === 0 ? t('No deaths') : t(r.deaths === 1 ? '{n} death' : '{n} deaths', { n: r.deaths }), r.deaths || ''),
   ...(r.news.friend ? [mark('friend', '--friend', true, t('Quicker than {name}', { name: t(friendOf(r.meta).name) }), clock(friendTime(r.meta.id)))] : []));
+
+/** A line under them: a picture and a number, with the whole sentence for whoever has it read out. */
+function bit(icon, text, said) {
+  const p = el('p', { className: 'bit', innerHTML: glyph(icon) }, text);
+  p.setAttribute('role', 'img'); p.setAttribute('aria-label', said);
+  return p;
+}
 
 function results(r) {
   const lines = [], k = r.run_;
-  if (r.together) { /* that has a line of its own */ }
-  else if (r.assisted) lines.push(t('Played with a helping hand, so the time isn’t kept'));
-  else if (r.news.best && r.news.was != null) lines.push(t('{n} s faster than your best', { n: (r.news.was - r.time).toFixed(2) }));
+  if (r.together) lines.push(teamResult(r.meta.id));
+  else if (r.assisted) lines.push(bit('hands', '', t('Played with a helping hand, so the time isn’t kept')));
+  else if (r.news.best && r.news.was != null) { const n = (r.news.was - r.time).toFixed(2); lines.push(bit('go', `−${n}`, t('{n} s faster than your best', { n }))); }
   const coat = r.news.grace && COATS.find((c) => c.need === save.graces);
-  if (coat) lines.push(t('New outfit: {name}', { name: t(coat.name) }));
-  if (k?.done) lines.push(t(k.best && k.was != null ? 'The whole run: {time}, your best yet' : 'The whole run: {time}', { time: clock(k.total) }));
-  else if (r.tries > 1 && !k) lines.push(t('Pause here to watch all {n} tries', { n: r.tries }));
-  return el('div', { className: 'result' }, el('strong', { textContent: nameOf(r.meta) }), marksFor(r), ...(r.together ? [teamResult(r.meta.id)] : []), ...lines.map((textContent) => el('p', { textContent })));
+  if (coat) lines.push(bit('outfits', t(coat.name), t('New outfit: {name}', { name: t(coat.name) })));
+  if (k?.done) lines.push(bit('flag', clock(k.total), t(k.best && k.was != null ? 'The whole run: {time}, your best yet' : 'The whole run: {time}', { time: clock(k.total) })));
+  else if (r.tries > 1 && !k) lines.push(bit('watch', String(r.tries), t('Pause here to watch all {n} tries', { n: r.tries })));
+  return el('div', { className: 'result' }, el('strong', { textContent: nameOf(r.meta) }), marksFor(r), ...lines);
 }
 
 /** The end of a daily song, a level of your own, or one from a link. */
@@ -690,6 +718,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { if 
 
 // ---------------------------------------------------------------- start up
 
+sign();
 input.attachTouch($('#touch'));
 document.body.classList.toggle('touch', input.device === 'touch');
 stage.names = input.names;
@@ -711,7 +740,7 @@ function ring(k) {
     $('#invite-name').textContent = t(!call ? 'That link didn’t work' : k.again ? 'Back to your friends?' : 'A friend is calling you');
     $('#invite-line').textContent = !call ? t('It leads to a level this game does not have. Ask for it again.')
       : k.where < LEVELS.length ? t('They are in {level}.', { level: `${LEVELS[k.where].id} ${t(LEVELS[k.where].title)}` }) : t('They are playing today’s song.');
-    $('#invite-go').textContent = t(k.again ? 'Go back' : 'Go to them');
+    $('#invite-go').setAttribute('aria-label', t(k.again ? 'Go back' : 'Go to them'));
     $('#invite-go').hidden = !call;
     show('invite');
   };
