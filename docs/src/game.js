@@ -13,6 +13,9 @@ import { TITLE } from './levels/title.js';
 import { FRIENDS } from './levels/friends.js';
 import { PARS } from './levels/pars.js';
 import { requestScenery } from './render/scenery.js';
+import { across, partyOf } from './levels/party.js';
+import { transplant } from './sim/transplant.js';
+import { catchUp } from './sim/boss.js';
 
 const MAX_FRAME = 0.1;
 /** Friends know the way by heart, but they stop to look at things. */
@@ -124,6 +127,7 @@ export class Game {
     this.now = null;                  // the try under way
     this.ghosts = [];
     this.show = null;
+    this.coming = null;               // how many the level is about to be for
     this.helping();
     this.ghost = this.mode === 'play' ? this._rival() : null;
   }
@@ -189,7 +193,7 @@ export class Game {
     };
     ahead.put = put;
     if (now) put();
-    else requestScenery(index).then(put);
+    else requestScenery({ index }).then(put);
   }
 
   /** Out of one level and into the next, mid-stride. */
@@ -216,7 +220,9 @@ export class Game {
     // Tries from the start line still count as tries.
     if (this.now) this._cut(false);
     const old = this.tries.filter((k) => k.snap.s.bell < 0);
+    const { solved, latched } = this.world;
     this.world = new World(this.world.level);
+    this.world.settle(solved, latched);
     this._start();
     this.tries = old;
     this.input.release();
@@ -246,13 +252,75 @@ export class Game {
   /** From here on this run is shared, so it sets no times and can't be replayed. */
   _withCompany() { this.together = this.assisted = true; this.ghost = null; this.now = null; this.tries = []; }
 
-  /** What the people we are with have found is ours too. */
+  /** What the people we are with have found, opened and beaten is ours too. */
   _share(w) {
     for (const f of this.net.here()) {
       if (!this.together) this._withCompany();
       const { place, notes, doors } = f.has(this.net.now());
-      if (place === w.level.place) w.gift(notes, doors);
+      if (place !== w.level.place) continue;
+      w.gift(notes, doors);
+      w.settle(f.solved, f.party === w.level.party ? f.latched : 0);
+      if (w.s.boss && f.boss > w.s.boss.hits) catchUp(w, f.boss);
     }
+  }
+
+  /** Where the others stand, in our own layout of the level. Once a frame is enough. */
+  _crowd() {
+    const w = this.world, { net } = this, now = net.now();
+    w.crowd = net.here().flatMap((f) => {
+      const p = f.pose(now, (i) => w.movers[i] || null), x = p.place === w.level.place && !p.dead && !p.hidden ? this.fit(p, w.level) : null;
+      return x === null ? [] : [{ id: f.id, x, y: p.y, big: p.big, ground: p.ground && p.g > 0 }];
+    });
+  }
+
+  /** A place in somebody else's layout of a level, in ours. */
+  fit(pose, level) { return pose.party === level.party ? pose.x : across(partyOf(level, pose.party), level, pose.x); }
+
+  /**
+   * The level is built for however many are in it. When that changes, so does
+   * the level: the new one is made ready out of sight, and then takes over.
+   */
+  _muster(dt) {
+    const w = this.world, { net } = this;
+    if (!net || this.mode !== 'play' || this.kind === 'made' || w.s.won) return;
+    const have = w.level.party, here = 1 + net.here().length;
+    // Nobody is left to hold anything. But don't pull the floor up over a dropped message.
+    const stuck = w.level.duets.some((d) => !(w.solved & (1 << d.slot)));
+    if (here < have && !stuck) { this.coming = null; return; }
+    if (here === have) { this.coming = null; } else if (this.coming?.n !== here) this.coming = { n: here, wait: here < have ? 1.2 : 0.25 };
+    // Have the next size up standing by, for as long as there is a portal about.
+    this._ready(Math.min(4, Math.max(here, have) + (net.room && !net.full ? 1 : 0)));
+    const c = this.coming;
+    if (!c) return;
+    this._ready(c.n);
+    c.wait -= dt;
+    if (c.wait > 0 || w.s.dead > 0 || !this.sets.get(c.n)) return;
+    this._rebuild(c.n);
+  }
+
+  /** Make the scenery for `n`, once. */
+  _ready(n) {
+    const base = this.world.level.base || this.world.level;
+    if (this.setsOf !== base) { this.setsOf = base; this.sets = new Map(); }
+    if (this.sets.has(n)) return;
+    const { sets } = this;
+    sets.set(n, null);
+    requestScenery(this.kind === 'song' ? { index: this.index, party: n } : { data: this.meta, party: n }).then((s) => sets.set(n, s));
+  }
+
+  /** The great rearranging. */
+  _rebuild(n) {
+    const old = this.world, was = old.level.party, level = partyOf(old.level, n), scenery = this.sets.get(n);
+    this.sets.delete(n);                 // its buffers belong to the stage now
+    this.coming = null;
+    const { world, dx } = transplant(old, level);
+    this.world = world;
+    this.prev = { x: world.s.x, y: world.s.y };
+    this.acc = 0;
+    this.stage.rebuild(level, world, scenery, dx);
+    this.audio.rebuild(n > was);
+    this.on.party?.(this, n, was);
+    this.on.note?.(this);
   }
 
   /** Our own Cubby, for the others to draw. */
@@ -260,7 +328,8 @@ export class Game {
     const w = this.world, s = w.s, m = s.mover >= 0 ? w.movers[s.mover] : null;
     return {
       x: s.x, y: s.y, big: s.big, ground: s.ground || s.rail >= 0, slam: s.slam, dead: s.dead > 0, g: s.g, face: s.face, hidden: s.horn >= 0, started: s.started && !s.won,
-      ride: m ? s.mover : -1, rx: m ? m.x : 0, ry: m ? m.y : 0, tick: w.tick, notes: w.level.boss ? 0 : s.notes, doors: s.doors,
+      ride: m ? s.mover : -1, rx: m ? m.x : 0, ry: m ? m.y : 0, tick: w.tick, notes: w.level.boss ? 0 : w.found, doors: s.doors,
+      party: w.level.party, solved: w.solved, latched: w.latched & 65535, boss: s.boss ? s.boss.hits : 0,
     };
   }
 
@@ -293,6 +362,7 @@ export class Game {
   advance(dt) {
     const running = this.mode !== 'idle' && this.mode !== 'paused' && !this.jam;
     const speed = this.mode === 'play' ? this.save.settings.speed : 1;
+    if (this.net && this.mode === 'play') { this._muster(dt); this._crowd(); }
     if (speed < 1) this.assisted = true;
     if (running) {
       this.acc += dt * speed;
@@ -306,7 +376,7 @@ export class Game {
     this.stage.draw(paused ? 0 : dt * speed, this.world, this.acc / DT, this.prev, {
       ghosts: this.mode === 'replay' ? this.ghosts : this.mode === 'play' && this.ghost ? [this.ghost] : [],
       camera: this.camera || (this.mode === 'title' ? this._titleCamera() : null),
-      company: this.net, doors: this.mode === 'play' || this.mode === 'paused' || this.mode === 'won' ? this.doors?.() : null,
+      company: this.net, fit: (p, l) => this.fit(p, l), doors: this.mode === 'play' || this.mode === 'paused' || this.mode === 'won' ? this.doors?.() : null,
     });
     this.net?.tick(this.mode === 'play' || this.mode === 'paused' || this.mode === 'won' ? this._me() : null);
     if (this.jam) { this.jam.time += dt; this.jam.beat = (this.jam.time * this.jam.bpm) / 60; this.audio.frame(this.jam, 1); }

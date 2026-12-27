@@ -64,12 +64,13 @@ class Friend {
   hear(m, now) {
     this.at = now;
     this.coat = m.c; this.place = m.l;
+    this.party = m.z; this.solved = m.u; this.latched = m.q; this.boss = m.b;
     // The quickest message so far says how far apart the clocks are. Creep, in case they part.
     this.drift = Math.min(this.drift + 0.5, now - m.t);
     const last = this.poses.at(-1), n = m.s.length;
     if (last && m.t < last.t - 5000) { this.poses = []; this.drift = now - m.t; }       // they started again
     m.s.forEach((s, i) => {
-      const t = m.t - (n - 1 - i) * STEP, p = { t, place: m.l, x: s[0] / Q, y: s[1] / Q, flags: s[2], ride: s[3], notes: m.n, doors: m.d }, was = this.poses.at(-1);
+      const t = m.t - (n - 1 - i) * STEP, p = { t, place: m.l, x: s[0] / Q, y: s[1] / Q, flags: s[2], ride: s[3], notes: m.n, doors: m.d, party: m.z }, was = this.poses.at(-1);
       if (was && t <= was.t) return;                                                      // late, and already covered
       // Nothing is sent while somebody stands still, so they stood still until just before this.
       if (was && t - was.t > STEP * 1.6 && was.place === p.place) this.poses.push({ ...was, t: t - STEP });
@@ -102,7 +103,7 @@ class Friend {
     const u = a === b || far ? 0 : Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t))), dt = a === b || far ? 1 : (b.t - a.t) / 1000;
     const f = a.flags, moving = a !== b && !far;
     return {
-      place: a.place, x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u,
+      place: a.place, party: a.party, x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u,
       vx: moving ? (q.x - p.x) / dt : 0, vy: moving ? (q.y - p.y) / dt : 0,
       big: !!(f & F.big), ground: !!(f & F.ground), slam: !!(f & F.slam), dead: !!(f & F.dead), hidden: !!(f & F.hidden),
       g: f & F.up ? -1 : 1, face: f & F.left ? -1 : 1, charge: true, wall: 0,
@@ -112,7 +113,7 @@ class Friend {
 
 /** Is this a message about a Cubby, with nothing odd in it? */
 function readable(m, coats) {
-  return HEX16.test(m.l) && whole(m.c, 0, coats - 1) && whole(m.n, 0, 1023) && whole(m.d, 0, 3) && whole(m.k, 0, 1e8) && Number.isFinite(m.t) && Math.abs(m.t) < 1e13
+  return HEX16.test(m.l) && whole(m.c, 0, coats - 1) && whole(m.n, 0, 65535) && whole(m.z, 1, MOST) && whole(m.u, 0, 255) && whole(m.q, 0, 65535) && whole(m.b, 0, 9) && whole(m.d, 0, 3) && whole(m.k, 0, 1e8) && Number.isFinite(m.t) && Math.abs(m.t) < 1e13
     && Array.isArray(m.s) && m.s.length > 0 && m.s.length <= 8
     && m.s.every((s) => Array.isArray(s) && s.length === 4 && whole(s[0], -100 * Q, 700 * Q) && whole(s[1], -60 * Q, 120 * Q) && whole(s[2], 0, 255) && whole(s[3], -1, 200));
 }
@@ -254,7 +255,8 @@ export class Portals {
 
   /**
    * Once a frame.
-   * @param {object|null} me our own Cubby: x, y, big, ground, slam, dead, g, face, hidden, started, ride, rx, ry, tick, notes, doors
+   * @param {object|null} me our own Cubby: x, y, big, ground, slam, dead, g, face, hidden, started, ride, rx, ry, tick, notes, doors,
+   * and what the level looks like over here: party, solved, latched, boss
    */
   tick(me) {
     const now = this.now();
@@ -280,7 +282,7 @@ export class Portals {
     if (!this.pack.length || !this.room || !this.me) { this.pack = []; return; }
     const { me } = this;
     this.office.say(this._word('room', this.room), {
-      v: 1, a: 'is', l: this.place, c: this.coat, n: me.notes & 1023, d: me.doors & 3, k: me.tick, t: Math.round(this.end), s: this.pack,
+      v: 1, a: 'is', l: this.place, c: this.coat, n: me.notes & 65535, d: me.doors & 3, z: me.party, u: me.solved, q: me.latched, b: me.boss, k: me.tick, t: Math.round(this.end), s: this.pack,
     });
     this.sent = this.now();
     this.pack = [];

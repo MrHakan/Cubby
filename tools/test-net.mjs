@@ -86,7 +86,7 @@ function player(id, { lag = 60, start = 0 } = {}) {
     office: { me: id, listen: (w) => { me.words = w; }, say: (word, what) => { for (const o of all) if (o !== me && !o.deaf) board.push({ at: clock + lag, to: o, word, from: id, what: JSON.parse(JSON.stringify(what)) }); } },
   });
   for (const k of ['appear', 'join', 'part']) me.net.on[k] = () => { me.heard[k]++; };
-  me.pose = { x: 10, y: 4, big: true, ground: true, slam: false, dead: false, g: 1, face: 1, hidden: false, started: false, ride: -1, rx: 0, ry: 0, tick: 0, notes: 0, doors: 0 };
+  me.pose = { x: 10, y: 4, big: true, ground: true, slam: false, dead: false, g: 1, face: 1, hidden: false, started: false, ride: -1, rx: 0, ry: 0, tick: 0, notes: 0, doors: 0, party: 1, solved: 0, latched: 0, boss: 0 };
   return me;
 }
 let all = [];
@@ -190,11 +190,11 @@ const here = (p) => p.net.here().length;
   // Rubbish, on every word, in the thousands.
   const [a] = all, level = a.words[0], word = a.words[1];
   a.net.leave(); a.net.open(); run(400);
-  const good = { v: 1, a: 'is', l: A, c: 1, n: 0, d: 0, k: 5, t: 100, s: [[500, 200, 3, -1]] };
+  const good = { v: 1, a: 'is', l: A, c: 1, n: 0, d: 0, z: 1, u: 0, q: 0, b: 0, k: 5, t: 100, s: [[500, 200, 3, -1]] };
   const odd = [null, NaN, Infinity, -1, 1e99, '', 'x'.repeat(50), [], {}, [[]], [[1, 2, 3]], [[1e9, 0, 0, 0]], [[0, 0, 0, 1e6]], true, '__proto__', Array(500).fill([0, 0, 0, -1])];
   let threw = null;
   try {
-    for (const key of ['a', 'l', 'c', 'n', 'd', 'k', 't', 's', 'r']) for (const v of odd) for (const w of [a.words[0], a.words[1]]) {
+    for (const key of ['a', 'l', 'c', 'n', 'd', 'z', 'u', 'q', 'b', 'k', 't', 's', 'r']) for (const v of odd) for (const w of [a.words[0], a.words[1]]) {
       const m = JSON.parse(JSON.stringify({ ...good, [key]: v }) || '{}');
       a.net.hear(w, `z${key}${Math.random()}`, m);
       a.net.hear(w, 'y', { v: 1, a: 'open', r: v, c: v });

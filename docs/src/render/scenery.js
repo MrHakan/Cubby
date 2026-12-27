@@ -1,9 +1,12 @@
 /**
  * Builds a level's scenery away from the main thread, so the next level can be
  * put up while you are still playing this one, without costing a frame.
+ *
+ * A request says which level: { index } for one of the campaign's, { data } for
+ * any other, and in both cases for how many players.
  */
-import { getLevel } from '../levels/index.js';
 import { buildDiorama } from './diorama.js';
+import { levelFor } from './scenery.level.js';
 
 let worker = null, broken = false, ticket = 0;
 const waiting = new Map();
@@ -18,19 +21,19 @@ function start() {
       e.preventDefault?.();
       broken = true;
       worker = null;
-      for (const w of waiting.values()) w.ok(buildDiorama(getLevel(w.index)));
+      for (const w of waiting.values()) w.ok(buildDiorama(levelFor(w.which)));
       waiting.clear();
     };
   } catch { broken = true; }
 }
 
 /** @returns {Promise<ReturnType<typeof buildDiorama>>} */
-export function requestScenery(index) {
+export function requestScenery(which) {
   start();
-  if (!worker) return new Promise((ok) => setTimeout(() => ok(buildDiorama(getLevel(index))), 60));
+  if (!worker) return new Promise((ok) => setTimeout(() => ok(buildDiorama(levelFor(which))), 60));
   return new Promise((ok) => {
     const id = ++ticket;
-    waiting.set(id, { ok, index });
-    worker.postMessage({ id, index });
+    waiting.set(id, { ok, which });
+    worker.postMessage({ id, which });
   });
 }

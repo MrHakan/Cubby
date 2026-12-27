@@ -480,4 +480,19 @@ export const TR = {
   'Played together, so the time isn’t kept': 'Birlikte oynadınız, o yüzden süre kaydedilmedi',
   'Side by side': 'Yan yana',
   'Finish a level with somebody who came through a portal': 'Portaldan gelen biriyle bir bölüm bitir',
+
+  // --- düetler
+  'Solo': 'Solo',
+  'Duet': 'Düet',
+  'Trio': 'Trio',
+  'Quartet': 'Kuartet',
+  'The level makes room for {n}': 'Harita {n} kişilik oldu',
+  'The level is all yours again': 'Harita yine tek kişilik',
+  'Somebody holds it. Somebody goes on': 'Biri tutar, öteki geçer',
+  'It is only there while it is held': 'Yalnızca biri tutarken orada',
+  'Everybody at once': 'Herkes aynı anda',
+  'A friend makes a good step': 'Arkadaştan iyi basamak olur',
+  'Hold it for them. Then they hold it for you': 'Önce sen onlara tut. Sonra onlar sana tutar',
+  'They lie down while somebody asks them to': 'Biri rica ettiği sürece yatarlar',
+  'One high, one low': 'Biri yukarıdan, biri aşağıdan',
 };

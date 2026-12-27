@@ -12,6 +12,7 @@ import world5 from './world5.js';
 import world6 from './world6.js';
 import { TITLE } from './title.js';
 import { placeOf } from '../net/portals.js';
+import { piecesOf } from './party.js';
 
 export const WORLDS = [
   { name: 'Morning Side', note: 'Learn to be two sizes at once', bpm: 104, levels: world1 },
@@ -47,6 +48,7 @@ export function stand(data, last) {
   const level = parseLevel({ ...data, before, chase, entry: ROAD, rooms: [road, ...data.rooms] });
   // What this level is called among players: the same only where it is the same level.
   level.place = placeOf(data.id, [...data.rooms, JSON.stringify(data.legend || {}), String(data.bpm)]);
+  level.pieces = piecesOf(level);
   return level;
 }
 

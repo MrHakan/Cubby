@@ -129,6 +129,13 @@ kbd {
 #card .num { font-size: 0.5em; margin-right: 0.6em; vertical-align: 0.36em; color: var(--note); }
 @keyframes card { 0% { opacity: 0; transform: translateY(0.5em); } 10%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 
+/* The level rearranges itself for company. */
+#party { position: fixed; left: 50%; top: 27%; translate: -50% -50%; width: max-content; max-width: 94vw; display: grid; justify-items: center; gap: 0.15em; color: #fff; text-align: center; pointer-events: none; animation: party 3.2s both; -webkit-text-stroke: 0.2em var(--ink); paint-order: stroke fill; }
+#party b { font-weight: 900; font-size: clamp(3.4em, 13vw, 8em); line-height: 0.95; letter-spacing: -0.03em; -webkit-text-stroke: 0.14em var(--ink); color: var(--note); }
+#party span { font-weight: 700; font-size: clamp(1.05em, 2.4vw, 1.5em); }
+@keyframes party { 0% { opacity: 0; transform: scale(0.2) rotate(-14deg); } 14% { opacity: 1; transform: scale(1.14) rotate(3deg); } 20%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-1.2em); } }
+@media (prefers-reduced-motion: reduce) { #party { animation: none; } }
+
 /* What can be done about a portal. */
 #portal { position: fixed; left: 50%; top: calc(max(1em, env(safe-area-inset-top)) + 2.7em); translate: -50% 0; width: max-content; max-width: 92vw; display: flex; align-items: center; gap: 0.7em; border: 0; border-radius: 0.55em; padding: 0.5em 0.9em 0.55em; background: rgb(26 20 48 / 0.78); color: #fff; font-weight: 700; font-size: 0.95em; text-align: left; cursor: pointer; animation: toast 260ms cubic-bezier(.2, 1.4, .4, 1); }
 #portal.through { background: var(--note); color: var(--ink); box-shadow: 0 0.28em 0 var(--note-lip); }

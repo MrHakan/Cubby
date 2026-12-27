@@ -34,6 +34,7 @@ uniform mat4 u_vp;
 uniform float u_time;
 uniform float u_gust;
 uniform vec2 u_off;          // where this level sits next to the current one
+uniform vec4 u_morph;        // a change of layout: from where, how far it has got, and 1 for what arrives, -1 for what leaves (2 and -2 for calmer)
 out vec3 v_pos;
 out vec3 v_lp;               // position within its own level
 out vec3 v_n;
@@ -41,6 +42,7 @@ out vec3 v_local;
 flat out vec3 v_col;
 flat out vec4 v_misc;
 flat out vec2 v_ge;
+flat out float v_flare;      // in the air, and in colour for as long as it lasts
 vec3 turn(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void main() {
   float r = i_pos.w;
@@ -49,7 +51,32 @@ void main() {
   p = turn(i_quat, p);
   v_n = turn(i_quat, n);
   v_local = a_corner;
-  vec3 w = p + i_pos.xyz;
+  float flare = 0.0;
+  vec3 away = vec3(0.0);
+  if (u_morph.w != 0.0) {
+    // Every block has its moment, a little before or after its neighbours'.
+    float own = fract(sin(dot(floor(i_pos.xyz * 4.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    float t = clamp((u_morph.z - length(i_pos.xy - u_morph.xy) - own * 4.0) / 11.0, 0.0, 1.0);
+    float lively = abs(u_morph.w) > 1.5 ? 0.0 : 1.0, side = own > 0.5 ? 1.0 : -1.0, s, a;
+    if (u_morph.w > 0.0) {
+      // In it comes, turning, a shade too big, and then just right.
+      float k = clamp(t * 1.9 - 0.9, 0.0, 1.0), q = 1.0 - k;
+      s = k <= 0.0 ? 0.0 : 1.0 + 2.70158 * q * q * -q + 1.70158 * q * q;
+      a = q * q * 3.1416 * side * lively;
+      away = vec3(side * q * q * 1.5, q * q * (5.0 + own * 6.0), q * q * 2.0) * lively;
+    } else {
+      // Out it goes: a hop, and away.
+      float k = clamp(t * 1.9, 0.0, 1.0);
+      s = 1.0 - k * k * k;
+      a = k * k * 2.6 * -side * lively;
+      away = vec3(-side * k * k, sin(k * 2.4) * 1.6 - k * k * k * 3.0, k * 1.5) * lively;
+    }
+    flare = smoothstep(0.0, 0.45, t) * (1.0 - smoothstep(0.55, 1.0, t));
+    float c = cos(a), z = sin(a);
+    p = vec3(c * p.x - z * p.y, z * p.x + c * p.y, p.z) * max(s, 0.0);
+    v_n = vec3(c * v_n.x - z * v_n.y, z * v_n.x + c * v_n.y, v_n.z);
+  }
+  vec3 w = p + i_pos.xyz + away;
   if (i_misc.z > 0.0) {
     float s = sin(u_time * 1.7 + i_pos.x * 0.6 + i_pos.z) * 0.6 + sin(u_time * 3.1 + i_pos.x * 1.7) * 0.4;
     w.x += (s * 0.08 + u_gust) * i_misc.z * (0.5 + 0.5 * a_corner.y);
@@ -58,7 +85,8 @@ void main() {
   w.xy += u_off;
   v_pos = w;
   v_col = i_col.rgb;
-  v_ge = vec2(i_col.a, i_half.w);
+  v_ge = vec2(i_col.a, i_half.w + flare * 0.22);
+  v_flare = flare;
   v_misc = i_misc;
   gl_Position = u_vp * vec4(w, 1.0);
 }`;
@@ -74,6 +102,7 @@ in vec3 v_local;
 flat in vec3 v_col;
 flat in vec4 v_misc;
 flat in vec2 v_ge;
+flat in float v_flare;
 uniform vec3 u_eye;
 uniform vec3 u_sunDir;
 uniform vec3 u_sunCol;
@@ -135,7 +164,7 @@ void main() {
     edge = smoothstep(w.z + 0.25, w.z - 0.3, d) * smoothstep(w.z - 2.6, w.z - 0.5, d);
     float carried = u_carry.z * (1.0 - smoothstep(u_carry.x, u_carry.y, v_lp.x + wob * 1.6 + v_misc.w * 0.8));
     edge *= 1.0 - carried;
-    paint = max(paint, carried);
+    paint = max(max(paint, carried), v_flare);
   }
   vec3 base = v_col;
   float lum = dot(v_col, vec3(0.3, 0.59, 0.11));

@@ -87,6 +87,12 @@ export class Cast {
   /** A portal needs room, and is a better thing to look at than a speech bubble. */
   get _aside() { return this.place === this.stage.cur && this.stage.gates.size > 0; }
 
+  /** The same people, in the same mood, in a level that has been rearranged around them. */
+  adopt(other) {
+    if (this.friend && other.friend) for (const k of ['said', 'bye', 'x', 'wake', 'wave', 'walk', 'home']) this.friend[k] = other.friend[k];
+    if (this.boss && other.boss) { const { label, ...was } = other.boss; Object.assign(this.boss, was); void label; }
+  }
+
   reset() {
     if (this.boss) Object.assign(this.boss, { healed: 0, freed: 0, flash: 0, tuck: 0 });
   }

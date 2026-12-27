@@ -20,7 +20,8 @@ import { THEMES, KEY, rainbow } from './themes.js';
 import { rgb, clamp, damp, lerp, smooth, mixc, scalec } from './math.js';
 
 const FOV = (25 * Math.PI) / 180;
-const MAX_PARTICLES = 520;
+const MAX_PARTICLES = 640;
+const CHANGE = 3.9;                 // seconds for a level to rearrange itself
 
 /** Which paint each note releases, by how many notes the level has. */
 const RELEASE = {
@@ -74,6 +75,8 @@ class Place {
     this.struck = new Map();                         // keys and drums, still ringing
     this.ring = this.level.strings.map(() => ({ t: 0, x: 0 }));
     this.blow = this.level.horns.map(() => 0);
+    this.lent = Float32Array.from(world.on);         // gates and bridges, part way there
+    this.sunkIn = this.level.holds.map(() => 0);
     this.swapT = world.swapPhase();
     this.sunk = 0;                                   // blocks in front of the way out
     this.paintOn.fill(false);
@@ -136,6 +139,7 @@ class Place {
       wind: pickCells(T.WIND_U, T.WIND_R, T.WIND_L),
       key: pickCells(T.KEY),
       drum: pickCells(T.DRUM),
+      held: pickCells(T.GATE, T.BRIDGE, T.SHEATH),
     };
   }
 
@@ -177,6 +181,7 @@ export class Stage {
     this.gates = new Map();             // portals, and how open each one is
     this.setCoat('blue');
     this.friends = ['#fff0dc', '#ff9a3d', '#8fce6d', '#5c7cff', '#9883ea', '#c79bff'].map(rgb);
+    this.morph = null;                  // a change of layout under way
     this.particles = Array.from({ length: MAX_PARTICLES }, () => ({ life: 0 }));
     this.cursor = 0;
     this.time = 0;
@@ -218,6 +223,7 @@ export class Stage {
 
   /** Clear the stage and set up one level. */
   begin(level, world, scenery = buildDiorama(level)) {
+    this._settled();
     for (const p of [this.cur, this.back, this.next]) p?.release();
     this.back = this.next = null;
     this.cur = new Place(this, level, world, scenery);
@@ -261,6 +267,7 @@ export class Stage {
 
   /** Cubby has walked out of one level and into the next. */
   advance() {
+    this._settled();
     this.back?.release();
     const from = this.back = this.cur, to = this.cur = this.next;
     this.next = null;
@@ -278,6 +285,73 @@ export class Stage {
     this.shake(0.22);
     const y = to.level.entry.y;
     for (let i = 0; i < 3; i++) this.puff(-0.5 - i * 0.5, y, 6, 1, 0, 4);
+  }
+
+  /**
+   * The same level in another layout, for another number of players. Both stand
+   * where Cubby is, and a wave goes out from him: whatever it reaches lets go of
+   * the old one and comes down as the new.
+   */
+  rebuild(level, world, scenery, dx) {
+    this._settled();
+    const old = this.cur, p = new Place(this, level, world, scenery), s = world.s, c = this.cam;
+    p.wall = old.wall;
+    p.paintOn = [...old.paintOn];
+    for (let g = 0; g < 4; g++) { const a = old.paintOf(g), b = p.paintOf(g); b[0] = a[0] + dx; b[1] = a[1]; b[2] = a[2]; }
+    p.g.carry[2] = old.g.carry[2];
+    p.swing = p.swing.map((v, i) => old.swing[i] || 0);
+    p.cast.adopt(old.cast);
+    for (const l of old.labels) l.el.remove();
+    old.labels = [];
+    this.cur = p;
+    if (!this.back) p.edge('left');
+    if (this.next) this.next.follow(p); else p.edge('right');
+    // Everything near Cubby has moved by dx, and must look as if it had not.
+    old.at(dx, 0);
+    c.x += dx; if (c.min > -1e6) c.min = Math.min(c.min, c.x);
+    this.view.origin[0] -= dx;
+    this.rippleAt[0] += dx;
+    for (const q of this.particles) { q.x += dx; if (q.home && !q.home.big) q.life = 0; }
+    for (const g of this.gates.values()) g.place = p;
+    for (const v of this.company.values()) v.was = null;
+    this.morph = { t: 0, x: s.x, y: s.y, old, dx };
+    this.relabel();
+    this.cubby.flash = 1; this.cubby.kick(8); if (!this.calm) this.cubby.spin = Math.PI * 2;
+    this.shake(0.6);
+    this.ripple = 1; this.rippleAt = [s.x, s.y];
+    this._morph(0);
+  }
+
+  /** One frame of the change. */
+  _morph(dt) {
+    const m = this.morph;
+    if (!m) return;
+    m.t += dt;
+    // It starts slowly enough to see, and then it is everywhere.
+    const r = m.t * 11 + m.t * m.t * 9, kind = this.calm ? 2 : 1, y = m.y;
+    this.cur.g.morph = [m.x, y, r, kind];
+    m.old.g.morph = [m.x - m.dx, y, r, -kind];
+    if (this.next) this.next.g.morph = [m.x - this.next.x, y - this.next.y, r, kind];
+    if (this.back) this.back.g.morph = [0, 0, 0, 0];
+    // Sparks along the front of it.
+    if (dt > 0 && r < this.view.viewH * this.r.aspect) {
+      const cols = [KEY.note, KEY.white, KEY.cubbySmall, KEY.grace, KEY.gateGlow];
+      for (let i = 0; i < (this.calm ? 2 : 9); i++) {
+        const p = this._p(), a = Math.random() * 6.283, q = Math.max(0, r - 6);
+        p.x = m.x + Math.cos(a) * q; p.y = m.y + Math.sin(a) * q; p.z = 0.6 + Math.random();
+        p.vx = Math.cos(a) * 9; p.vy = Math.sin(a) * 9 + 3; p.max = p.life = 0.5 + Math.random() * 0.5; p.size = 0.06 + Math.random() * 0.1;
+        p.col = cols[i % cols.length]; p.glow = 1.4; p.grav = 7; p.drag = 1.4;
+      }
+    }
+    if (m.t > CHANGE) this._settled();
+  }
+
+  /** The change is over: the old layout can go. */
+  _settled() {
+    if (!this.morph) return;
+    this.morph.old.release();
+    this.morph = null;
+    for (const p of [this.cur, this.next]) if (p) p.g.morph = [0, 0, 0, 0];
   }
 
   /** Hang something in the current level, to be read in passing. */
@@ -370,6 +444,12 @@ export class Stage {
         case 'pluck': { const k = this.cur.ring[world.s.rail]; if (k) { k.t = 1; k.x = e.x; } break; }
         case 'tune': this.burst(e.x, e.y, 6, 4, [KEY.gold, KEY.white], { glow: 1.2, grav: 4 }); break;
         case 'rescue': this.ringOut(e.x, e.y, KEY.cubbySmall, 16, 6); this.cubby.reset(s); this.shellIn(s); break;
+        case 'leap': {
+          this.cubby.kick(10); this.puff(e.x, e.y, 10, 1); this.ringOut(e.x, e.y, KEY.cubbySmall, 14, 7); this.shake(0.14);
+          this.company.get(e.id)?.view.kick(-10);
+          break;
+        }
+        case 'solved': this.ringOut(e.x, e.y, KEY.note, 26, 11); this.shake(0.3); break;
         case 'huff': this.cubby.kick(9); this.ringOut(e.x, e.y, KEY.white, 12, 6); this.shake(0.15); break;
         case 'spit': this.ringOut(e.x, e.y, KEY.flip, 8, 4); break;
         case 'splat': this.burst(e.x, e.y, 5, 4, [KEY.ink], { ink: 1 }); break;
@@ -504,8 +584,10 @@ export class Stage {
    * @param {number} alpha how far we are into the next simulation step
    * @param {{x:number,y:number}} prev Cubby at the previous step
    */
-  draw(dt, world, alpha, prev, { ghosts = [], camera = null, company = null, doors = null } = {}) {
+  draw(dt, world, alpha, prev, { ghosts = [], camera = null, company = null, doors = null, fit = null } = {}) {
     this.time += dt;
+    this.fit = fit;
+    this._morph(dt);
     // What the neighbours dance to: the song you can hear, whichever level it is from.
     this.beat = world.s.started ? world.beat : this.back ? this.back.world.beat : 0;
     const s = world.s, t = this.time;
@@ -615,6 +697,8 @@ export class Stage {
     if (fixed) viewH = fixed.viewH;
     viewH = c.viewH = snap || !c.viewH ? viewH : damp(c.viewH, viewH, 3, dt);
     viewH *= c.zoom;
+    // Step well back while everything is in the air.
+    if (this.morph && !this.calm && !fixed) { const k = this.morph.t / CHANGE; viewH *= 1 + 0.62 * smooth(Math.min(1, k * 4.5)) * (1 - smooth((k - 0.5) / 0.5)); }
 
     c.lx = damp(c.lx, clamp(s.vx * 0.3, -3.2, 3.2) + s.face * 0.9, 2.6, dt);
     c.ly = damp(c.ly, clamp(s.vy * 0.12, -2.4, 0.6), 4, dt);
@@ -746,6 +830,8 @@ export class Stage {
         B.box(x + 0.5 + shiver, y + 0.5, -0.3, 0.045, h + 0.012, 0.79 * show, KEY.paperTrim, { bevel: 0.01 });
       }
     });
+
+    if (p.level.channels.length) this._ensemble(p, B, K, dt, seen);
 
     for (const c of C.spring) {
       if (!seen(c.x)) continue;
@@ -1001,9 +1087,9 @@ export class Stage {
     for (const f of net.friends.values()) {
       this.coatOf(f);
       const v = this.company.get(f.id);
-      const s = f.pose(now, (i, place) => at(place)?.world.movers[i] || null), p = at(s.place);
-      if (!p) { v.was = null; continue; }
-      const x = s.x + p.x, y = s.y + p.y, was = v.was, b = s.big ? BIG : SMALL, cloth = v.view.coat;
+      const s = f.pose(now, (i, place) => at(place)?.world.movers[i] || null), p = at(s.place), fx = p ? this.fit(s, p.level) : null;
+      if (fx === null) { v.was = null; continue; }
+      const x = fx + p.x, y = s.y + p.y, was = v.was, b = s.big ? BIG : SMALL, cloth = v.view.coat;
       v.x = x; v.y = y;
       if (!was) { v.view.reset(s); this.ringOut(x, y, cloth.small, 18, 6); v.view.flash = 1; }
       else {
@@ -1064,6 +1150,59 @@ export class Stage {
         p.home = { x: cx, y: cy }; p.hx = Math.cos(a) * 1.7; p.hy = Math.sin(a) * 2; p.x = cx + p.hx; p.y = cy + p.hy; p.z = -0.6; p.vx = p.vy = 0;
         p.max = p.life = 0.8; p.size = 0.06; p.col = light;
       }
+    }
+  }
+
+  /** What it takes company to work: plates, gates, bridges, thorns with manners, and where to stand. */
+  _ensemble(p, B, K, dt, seen) {
+    const { level: L, world } = p, t = this.time;
+    L.channels.forEach((c, i) => { p.lent[i] = damp(p.lent[i], world.on[i], 11, dt); });
+    const hue = (i) => KEY.lent[i % KEY.lent.length];
+    for (const c of p.cells.held) {
+      if (!seen(c.x)) continue;
+      const i = L.chan[c.i] - 1, on = p.lent[i], col = hue(i), x = c.x + 0.5, y = c.y + 0.5;
+      if (c.t === T.SHEATH) {
+        const k = 1 - on;
+        B.box(x, c.y + 0.03, -0.25, 0.48, 0.05, 0.7, KEY.dark, { bevel: 0.03 });
+        B.box(x, c.y + 0.08, 0.42, 0.42, 0.03, 0.05, col, { glow: 0.3 + on * 0.8 });
+        if (k > 0.04) for (let q = 0; q < 4; q++) K.box(c.x + 0.17 + q * 0.22, c.y + 0.34 * k, q % 2 ? -0.45 : 0.05, 0.11, 0.36 * k, 0.11, KEY.ink, { ink: 1, bevel: 0 });
+        continue;
+      }
+      const solid = c.t === T.GATE ? 1 - on : on, half = lerp(0.1, 0.485, solid);
+      if (c.t === T.BRIDGE) {
+        // An outline of where it would be, so that it can be asked for.
+        if (solid < 0.95 && L.channels[i].need) frame(B, x, y, -0.3, 0.44, 0.022, col, { glow: 0.25 + 0.2 * Math.sin(t * 3 + c.x) });
+        if (solid > 0.05) B.box(x, y, -0.35, half, half, 0.82 * solid, mixc(col, KEY.white, 0.25), { bevel: 0.08, gloss: 0.7, glow: 0.3 });
+      } else if (solid > 0.03) {
+        const bob = Math.sin(t * 2.4 + c.y * 1.3) * 0.015;
+        B.box(x, y, -0.3, half + bob, 0.5 * Math.min(1, solid * 1.4), 0.6 * solid, col, { bevel: 0.07, gloss: 0.8, glow: 0.35 });
+        B.box(x, y, 0.6 * solid - 0.28, half * 0.5, 0.09, 0.03, KEY.white, { glow: 0.9 });
+      }
+    }
+    L.holds.forEach((h, k) => {
+      if (!seen(h.x)) return;
+      const i = h.ch, col = hue(i), floor = h.y - 0.5, s = world.s, b = s.big ? BIG : SMALL;
+      const pressed = (p === this.cur && s.ground && world._holding(h, s.x, s.y - b.hh)) || world.crowd.some((c) => c.ground && world._holding(h, c.x, c.y - (c.big ? BIG : SMALL).hh));
+      const d = p.sunkIn[k] = damp(p.sunkIn[k], pressed || world.on[i] ? 1 : 0, 16, dt), call = 0.5 + 0.5 * Math.sin(t * 4 + k);
+      B.box(h.x, floor + 0.03, -0.25, 0.72, 0.05, 0.62, KEY.dark, { bevel: 0.03 });
+      B.box(h.x, floor + 0.13 - d * 0.08, -0.25, 0.6, 0.08, 0.5, col, { bevel: 0.05, gloss: 0.7, glow: 0.3 + d * 0.9 + (1 - d) * call * 0.4 });
+      if (d < 0.5) for (const [q, w] of [[0, 0.17], [0.13, 0.1], [0.24, 0.04]]) B.box(h.x, floor + 0.95 - q - call * 0.12, 0.1, w, 0.05, 0.04, col, { glow: 0.9, bevel: 0.01 });
+      this._light(h.x, floor + 0.6, 0.8, 3, scalec(col, 0.35 + d * 0.7));
+      // A thread from the plate to whatever it works.
+      const to = p.cells.held.find((c) => L.chan[c.i] - 1 === i);
+      if (to) {
+        const duet = L.duets.find((q) => q.slot === L.channels[i].slot), y = duet.y - 0.55 - (i % 3) * 0.16, x1 = to.x + 0.5, n = Math.max(1, Math.round(Math.abs(x1 - h.x) / 0.8));
+        for (let q = 0; q < n; q++) {
+          const u = (q + 0.5) / n, run = Math.max(0, 1 - Math.abs(((t * 1.6) % 1.4) - u) * 7);
+          B.box(lerp(h.x, x1, u), y, 0.53, 0.22, 0.045, 0.02, col, { glow: d > 0.5 ? 1.1 : 0.12 + run * 0.7, bevel: 0.01 });
+        }
+      }
+    });
+    for (const m of L.stands) {
+      if (!seen(m.x)) continue;
+      const floor = m.y - 0.5, call = Math.abs(Math.sin(t * 2.6));
+      for (const f of [-0.2, 0.2]) B.box(m.x + f, floor + 0.02, 0.1, 0.13, 0.03, 0.24, KEY.cubbySmall, { glow: 0.7, bevel: 0.02 });
+      for (const [q, w] of [[0, 0.06], [-0.12, 0.14], [-0.24, 0.22]]) B.box(m.x, floor + 1.55 + call * 0.35 + q, 0, w, 0.06, 0.05, KEY.cubbySmall, { glow: 1, bevel: 0.01 });
     }
   }
 

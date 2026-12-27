@@ -128,8 +128,15 @@ and no list of rooms: the level you are in is the room.
 
 - **You see each other**, a quarter of a second behind. Company in your own outfit
   is drawn in another colour, since there is no name to tell you apart.
-- **Notes and doors are shared**, so you can split up. Bosses are not: each of you
-  has your own.
+- **Notes and doors are shared**, so you can split up, and a hit on a boss counts
+  for everybody.
+- **The level is rebuilt for however many there are.** Two of seven rooms made for
+  company go in between its own, drawn for two, three or four. Bosses, the chase
+  in 5-5 and the tower in 3-5 have nowhere to put them, and stay as they are.
+- **The change is the show**: a wave goes out from you, every block jumps, turns
+  and comes down as part of the new map.
+- **Nobody is left stuck.** Once anybody gets through a duet it stays open, and if
+  everybody else leaves, the level goes back to being for one.
 - **You stay together** down the road and into the next level, until somebody goes
   their own way.
 - **Shared runs set no times**, like any run with help.

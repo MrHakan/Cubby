@@ -39,7 +39,7 @@ class Heap {
 }
 
 /** Dijkstra flood from a point; thorns are passable but dear. */
-function flood(level, tx, ty, doors) {
+function flood(level, tx, ty, doors, on) {
   const { w, h, tiles } = level;
   const H = h + 6;
   const dist = new Float64Array(w * H).fill(Infinity);
@@ -51,6 +51,11 @@ function flood(level, tx, ty, doors) {
     if (t === T.SOLID || t === T.SLICK || t === T.SPRING) return Infinity;
     if ((t === T.DOOR_A && !(doors & 1)) || (t === T.DOOR_B && !(doors & 2))) return Infinity;
     if (t >= T.THORN_U && t <= T.THORN_R) return 6;
+    if (t >= T.GATE) {
+      const held = on[level.chan[y * w + x] - 1];
+      if (t === T.SHEATH) return held ? 1 : 40;
+      if ((t === T.GATE) !== !!held) return Infinity;
+    }
     if (t === T.CRACK) return 1.5;
     return 1;
   };
@@ -73,14 +78,16 @@ function flood(level, tx, ty, doors) {
   return dist;
 }
 
-export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace = false, from = null, onProgress } = {}) {
+export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace = false, from = null, setup = null, goal = null, onProgress } = {}) {
   const world = new World(level);
   if (from) world.load(from);
+  setup?.(world);                       // who else is there, and what is open
   world.silent = true;
   const { w, h } = level;
   const H = h + 6;
-  const N = level.notes.length;
-  const targets = [...level.notes];
+  const N = goal ? 0 : level.notes.length;
+  const targets = goal ? [] : [...level.notes];
+  const there = () => { const s = world.s; return s.ground && Math.abs(s.x - goal.x) < 0.45 && Math.abs(s.y - (s.big ? BIG : SMALL).hh - goal.y) < 0.2; };
   const gr = wantGrace ? level.graces : [];
   const plates = [];
   level.tiles.forEach((t, i) => {
@@ -91,7 +98,7 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
   const field = (key, t, doors) => {
     const k = key + ':' + doors;
     let f = cache.get(k);
-    if (!f) cache.set(k, f = flood(level, t.x, t.y, doors));
+    if (!f) cache.set(k, f = flood(level, t.x, t.y, doors, world.on));
     return f;
   };
   const timed = level.movers.length > 0 || level.walkers.length > 0 || level.horns.length > 0 || level.tiles.some((t) => t === T.BEAT_A || t === T.BEAT_B || t === T.PISTON || t === T.DRUM);
@@ -137,7 +144,8 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
       const d = field('g' + i, gr[i], s.doors)[idx];
       if (d < best) best = d;
     }
-    if (left === 0) best = field('exit', { x: w - 0.5, y: level.exit.y + 0.5 }, s.doors)[idx];
+    if (goal) best = field('goal', goal, 0)[idx];
+    else if (left === 0) best = field('exit', { x: w - 0.5, y: level.exit.y + 0.5 }, s.doors)[idx];
     if (best === Infinity) {
       for (const p of plates) if (!(s.doors & p.bit)) best = Math.min(best, 30 + field('p' + p.bit, p, s.doors)[idx]);
     }
@@ -172,6 +180,7 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
     return opts;
   };
   /** Play one choice from a snapshot. Null if it ends badly. */
+  let arrived = false;
   const play = (snap, [first, rest, fresh]) => {
     world.load(snap);
     // A new press needs the button to have come up first.
@@ -183,6 +192,7 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
     for (let i = 0; i < masks.length; i++) {
       world.step(masks[i]);
       if (world.s.dead > 0) return null;
+      if (goal && there()) { masks.length = i + 1; arrived = true; break; }
       if (world.s.won) {
         if (gr.length && world.s.graces !== (1 << gr.length) - 1) return null;     // left without it
         masks.length = i + 1;
@@ -237,6 +247,7 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
   const open = new Heap();
   const start = { snap: world.save(), f: hfun(world.s) * greed / 9, t: 0, parent: null, input: 0 };
   open.push(start);
+  if (goal && !Number.isFinite(field('goal', goal, 0)[Math.floor(world.s.y) * w + Math.floor(world.s.x)])) return { ok: false, expanded: 0, stuckAt: 'shut in' };
   let expanded = 0, bestH = Infinity, bestNode = start;
 
   while (open.size && expanded < budget) {
@@ -245,7 +256,7 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
     for (const c of choices(node.snap.s)) {
       const seg = play(node.snap, c);
       if (!seg) continue;
-      if (world.s.won) {
+      if (world.s.won || arrived) {
         return { ok: true, expanded, inputs: trace({ parent: node, seg }), time: world.tick * DT };
       }
       const k = key(world.s, world.tick);

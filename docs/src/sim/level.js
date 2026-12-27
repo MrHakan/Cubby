@@ -30,6 +30,8 @@ export const T = {
   THORN_U: 8, THORN_D: 9, THORN_L: 10, THORN_R: 11, PISTON: 12,
   BEAT_A: 13, BEAT_B: 14, SPRING: 15, WIND_U: 16, WIND_R: 17, WIND_L: 18,
   PLATE_A: 19, DOOR_A: 20, PLATE_B: 21, DOOR_B: 22, KEY: 23, DRUM: 24,
+  // Only in levels made for company: solid until held, solid while held, sharp until held.
+  GATE: 25, BRIDGE: 26, SHEATH: 27,
 };
 
 const CHARS = {
@@ -47,7 +49,7 @@ const D = 0.7071067811865476;
 export const HORNS = { right: [1, 0], left: [-1, 0], up: [0, 1], down: [0, -1], ne: [D, D], nw: [-D, D], se: [D, -D], sw: [-D, -D] };
 
 /** `v` is a thorn, so it can never be a legend letter; `o` is a shell. */
-const isLegend = (ch) => ch >= 'a' && ch <= 'z' && ch !== 'o' && ch !== 'v';
+const isLegend = (ch) => (ch >= 'a' && ch <= 'z' && ch !== 'o' && ch !== 'v') || (ch >= 'α' && ch <= 'ω');
 
 function rows(text) {
   const lines = text.replace(/\r/g, '').split('\n');
@@ -88,12 +90,23 @@ export function parseLevel(data) {
     exit: null,
     notes: [], graces: [], bells: [], flips: [], shells: [], walkers: [],
     movers: [], signs: [], horns: [], strings: [], tune: [],
+    // Company: plates to hold, spots to stand on, and what each plate works.
+    holds: [], stands: [], channels: [], chan: null, duets: data.duets || [], party: data.party || 1,
     chase: data.chase || null,
     boss: null,
     skyOpen: !!data.skyOpen,
   };
 
   const seen = new Uint8Array(w * h);
+  if (data.channels) {
+    level.channels = Object.entries(data.channels).map(([name, c]) => ({ name, need: 1, latch: false, ...c }));
+    level.chan = new Uint8Array(w * h);
+  }
+  const channel = (name) => {
+    const i = level.channels.findIndex((c) => c.name === name);
+    if (i < 0) throw new Error(`${data.id}: nothing called '${name}' to hold`);
+    return i;
+  };
   const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? ' ' : grid[h - 1 - y][x]);
 
   for (let y = 0; y < h; y++) {
@@ -124,6 +137,13 @@ export function parseLevel(data) {
             const other = level.strings.find((k) => k.ch === ch && k.x1 === null);
             if (!other) level.strings.push({ ch, x0: c.x, y0: c.y, x1: null, y1: null });
             else { other.x1 = c.x; other.y1 = c.y; }
+            break;
+          }
+          if (spec.stand) { level.stands.push(c); break; }
+          if (spec.hold) { level.holds.push({ ...c, ch: channel(spec.hold) }); break; }
+          if (spec.gate || spec.bridge || spec.sheath) {
+            level.tiles[y * w + x] = spec.gate ? T.GATE : spec.bridge ? T.BRIDGE : T.SHEATH;
+            level.chan[y * w + x] = channel(spec.gate || spec.bridge || spec.sheath) + 1;
             break;
           }
           if (spec.sign) { level.signs.push({ x: x + 0.5, y: y + 0.5, text: spec.sign }); break; }

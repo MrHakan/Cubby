@@ -219,7 +219,7 @@ export class Renderer {
   group() {
     const g = {
       layers: {}, x: 0, y: 0,
-      paint: new Float32Array(12), carry: [0, 1, 0], pit: [0.6, -5, 0, 0],
+      paint: new Float32Array(12), carry: [0, 1, 0], pit: [0.6, -5, 0, 0], morph: [0, 0, 0, 0],
       occ: this.noOcc, occRect: [1, 1, 0, 0],
     };
     this.groups.push(g);
@@ -344,6 +344,7 @@ export class Renderer {
     gl.uniform1f(P.u.u_gust, v.gust || 0);
     for (const g of this.groups) {
       gl.uniform2f(P.u.u_off, g.x, g.y);
+      gl.uniform4fv(P.u.u_morph, g.morph);
       for (const k in g.layers) { const L = g.layers[k]; if (L.cast) this._drawLayer(L, x0 - 8 - g.x, x1 + 8 - g.x); }
     }
     gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -381,6 +382,7 @@ export class Renderer {
     const far = halfW * 2.4 + 12;
     for (const g of this.groups) {
       gl.uniform2f(u.u_off, g.x, g.y);
+      gl.uniform4fv(u.u_morph, g.morph);
       gl.uniform3fv(u.u_paint, g.paint);
       gl.uniform3fv(u.u_carry, g.carry);
       gl.uniform4fv(u.u_pit, g.pit);

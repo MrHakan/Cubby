@@ -2,15 +2,17 @@
 import { LEVELS, getLevel } from '../docs/src/levels/index.js';
 import { T } from '../docs/src/sim/level.js';
 
+import { partyOf } from '../docs/src/levels/party.js';
+
 let bad = 0;
 const say = (id, msg) => { bad++; console.log(`  ${id}  ${msg}`); };
-for (const [i, L] of LEVELS.entries()) {
-  const l = getLevel(i), { w, h, tiles } = l;
+for (const [L, l] of LEVELS.flatMap((L, i) => [1, 2, 3, 4].map((n) => [n > 1 ? { ...L, id: `${L.id}/${n}` } : L, partyOf(getLevel(i), n)]))) {
+  const { w, h, tiles } = l, more = l.duets.length;
   const at = (x, y) => (y < 0 ? tiles[x] : x < 0 || x >= w || y >= h ? T.SOLID : tiles[y * w + x]);
   const firm = (t) => [T.SOLID, T.SLICK, T.SLAB_HI, T.SLAB_LO, T.CRACK, T.KEY].includes(t);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const t = at(x, y);
-    const base = { [T.THORN_U]: [0, -1], [T.PISTON]: [0, -1], [T.SPRING]: [0, -1], [T.DRUM]: [0, -1], [T.PLATE_A]: [0, -1], [T.PLATE_B]: [0, -1], [T.THORN_D]: [0, 1], [T.THORN_L]: [1, 0], [T.THORN_R]: [-1, 0] }[t];
+    const base = { [T.THORN_U]: [0, -1], [T.PISTON]: [0, -1], [T.SPRING]: [0, -1], [T.DRUM]: [0, -1], [T.SHEATH]: [0, -1], [T.PLATE_A]: [0, -1], [T.PLATE_B]: [0, -1], [T.THORN_D]: [0, 1], [T.THORN_L]: [1, 0], [T.THORN_R]: [-1, 0] }[t];
     if (base && !firm(at(x + base[0], y + base[1])) && !(t === T.SPRING && at(x, y - 1) === T.PLANK)) say(L.id, `tile ${t} at ${x},${y} is attached to nothing`);
   }
   const stand = (p, what) => { const t = at(Math.floor(p.x), Math.floor(p.y) - 1); if (!firm(t) && t !== T.PLANK) say(L.id, `${what} at ${p.x},${p.y} has no floor`); };
@@ -27,7 +29,12 @@ for (const [i, L] of LEVELS.entries()) {
   l.walkers.forEach((b) => stand(b, 'hushling'));
   if (l.graces.length !== 1) say(L.id, `${l.graces.length} grace notes`);
   if (l.boss) stand({ x: l.boss.x, y: l.boss.y + 0.5 }, 'boss');
-  if (l.notes.length < 3 || l.notes.length > 5) say(L.id, `${l.notes.length} notes`);
+  if (l.notes.length < 3 + more || l.notes.length > 5 + more) say(L.id, `${l.notes.length} notes`);
+  l.holds.forEach((b) => stand({ x: b.x, y: b.y }, 'plate'));
+  l.stands.forEach((b) => stand({ x: b.x, y: b.y }, 'mark'));
+  // Every layout has to agree on which note is which.
+  if (l.noteIds && (new Set(l.noteIds).size !== l.notes.length || l.noteIds.some((k) => k < 0 || k > 15))) say(L.id, `notes numbered ${l.noteIds}`);
+  if (l.channels.length > 16) say(L.id, `${l.channels.length} channels`);
 }
 // Every word in the game has a Turkish one, with the same {blanks} in it.
 {
@@ -45,7 +52,7 @@ for (const [i, L] of LEVELS.entries()) {
   const words = new Set([
     ...LEVELS.map((l) => l.title), ...NAMES.flat(), ...STICKERS.flatMap((s) => [s.name, s.how]), ...PIECES.flatMap(([d, list]) => [d, ...list.map(([, name]) => name)]),
     'Rub out', 'Move along', 'Drums', 'Bass', 'Chords', 'Sparkle', 'Melody', 'Last song', 'Next song', 'Song', 'World',
-    ...[...read('src/levels/workshop.js').matchAll(/return '([^']+ [^']+)';/g)].map((m) => m[1]), ...LEVELS.flatMap((l) => getLevel(l.index).signs.map((s) => s.text)),
+    ...[...read('src/levels/workshop.js').matchAll(/return '([^']+ [^']+)';/g)].map((m) => m[1]), ...LEVELS.flatMap((l) => partyOf(getLevel(l.index), 2).signs.map((s) => s.text)), 'Solo', 'Duet', 'Trio', 'Quartet',
     ...WORLDS.flatMap((w) => [w.name, w.note]), ...COATS.map((c) => c.name),
     ...FRIENDS.flatMap((f) => [f.name, ...f.lines]), ...Object.values(FREED), 'jump', 'size', 'stick',
     ...[...main.matchAll(/\bt\(([^;]*?)\)/g)].flatMap((m) => [...m[1].matchAll(/'((?:[^'\\]|\\.)+)'/g)].map((k) => k[1].replace(/\\'/g, "'"))),

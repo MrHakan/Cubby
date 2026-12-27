@@ -328,8 +328,21 @@ game.on.level = () => {
 game.on.begin = () => { if (walkedIn) card(); walkedIn = false; if (!game.run) split(null); };
 game.on.note = () => { if (game.mode === 'play' || game.mode === 'replay') fillSlots(); };
 
+/** The level has been rebuilt for however many there are now. */
+game.on.party = (g, n) => {
+  const b = $('#party');
+  b.hidden = true;
+  void b.offsetWidth;
+  b.querySelector('b').textContent = t(['Solo', 'Duet', 'Trio', 'Quartet'][n - 1]);
+  b.querySelector('span').textContent = n === 1 ? t('The level is all yours again') : t('The level makes room for {n}', { n });
+  b.hidden = false;
+  $('#card').hidden = true;
+  setTimeout(() => { b.hidden = true; }, 3300);
+  input.rumble(1, 500);
+};
+
 /** What each thing that happens feels like: how hard, and for how long. */
-const FEEL = { die: [0.9, 180], slamland: [0.6, 90], bosshit: [1, 220], break: [0.8, 140], squash: [0.7, 90], toot: [0.7, 120], spring: [0.35, 60], pop: [0.35, 50], walljump: [0.15, 30], bell: [0.2, 60], note: [0.3, 90] };
+const FEEL = { die: [0.9, 180], slamland: [0.6, 90], bosshit: [1, 220], break: [0.8, 140], squash: [0.7, 90], toot: [0.7, 120], spring: [0.35, 60], leap: [0.4, 60], solved: [0.5, 160], pop: [0.35, 50], walljump: [0.15, 30], bell: [0.2, 60], note: [0.3, 90] };
 game.on.events = (events, world) => {
   book.events(events, world);
   for (const e of events) {
