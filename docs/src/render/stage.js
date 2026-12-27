@@ -800,9 +800,16 @@ export class Stage {
   }
 
   _placeLabels(p, px, py, dt) {
+    const about = (l) => Math.abs(px - p.x - l.x - 1), close = (l) => about(l) < (l.fixed ? 10 : 8) && Math.abs(py - p.y - l.y) < 7.5;
+    // Two signs in each other's way, as they are on a narrow screen: the one we are at is the one to read.
+    const signs = p.labels.filter((l) => !l.when && !l.who && close(l)).sort((a, b) => about(a) - about(b)), taken = [], hushed = new Set();
+    if (signs.length > 1) for (const l of signs) {
+      const q = this.r.project(l.x + p.x, l.y + p.y, 0.2), w = l.el.offsetWidth / 2, h = l.el.offsetHeight / 2, max = this.r.canvas.clientWidth, x = clamp(q[0], w + 10, Math.max(w + 10, max - w - 10));
+      if (taken.some((o) => Math.abs(o.x - x) < o.w + w && Math.abs(o.y - q[1]) < o.h + h)) hushed.add(l); else taken.push({ x, y: q[1], w, h });
+    }
     for (const l of p.labels) {
       if (l.who) { l.x = l.who.x; l.y = l.who.y + l.up; }
-      const near = l.when ? p === this.cur && l.when() : Math.abs(px - p.x - l.x - 1) < (l.fixed ? 10 : 8) && Math.abs(py - p.y - l.y) < 7.5;
+      const near = l.when ? p === this.cur && l.when() : close(l) && !hushed.has(l);
       l.show = damp(l.show, near ? 1 : 0, 7, dt);
       if (l.show < 0.02) { if (l.on) { l.el.style.opacity = 0; l.on = false; } continue; }
       l.on = true;

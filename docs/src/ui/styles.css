@@ -192,6 +192,7 @@ kbd {
 #portal-icon b { font-weight: 900; }
 /* Words for the first few times. After that the picture is enough. */
 #portal-text { display: block; overflow: hidden; white-space: nowrap; max-width: 60vw; margin-left: -0.1em; transition: max-width 420ms cubic-bezier(.4, 0, .2, 1), opacity 240ms, margin 420ms; }
+@media (max-width: 420px) { #portal-text { max-width: 46vw; } #portal:not(.fold) #portal-text { white-space: normal; line-height: 1.15; } }
 #portal.fold #portal-text { max-width: 0; opacity: 0; margin-left: -0.7em; }
 .dots { display: flex; gap: 0.2em; }
 .dots i { width: 0.32em; height: 0.32em; border-radius: 0.08em; background: currentColor; animation: dots 1.2s infinite; }
@@ -484,6 +485,8 @@ body.touch #card { bottom: calc(max(1.3em, env(safe-area-inset-bottom)) + clamp(
   .map header p { font-size: 0.8em; }
 }
 @media (max-width: 560px) and (orientation: portrait) {
+  /* Four of them and the rope between, however narrow the screen. */
+  #rope-tiles { font-size: min(1em, 4.1vw); justify-content: start; }
   .cubes { grid-auto-flow: row; grid-template-rows: none; grid-auto-rows: 4.5em; grid-template-columns: repeat(4, 4.5em); }
   .cubes .long { grid-row: auto; grid-column: 1 / -1; width: 100%; }
   .map header { flex-wrap: wrap; row-gap: 0.7em; }
