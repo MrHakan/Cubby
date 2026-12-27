@@ -60,7 +60,7 @@ for (const [id, data] of Object.entries({ today: { daily: { log: { 20: { first: 
 }
 
 // --- somebody who was here before there were doors
-for (const [name, data] of Object.entries({ 'one level': { levels: done(1) }, 'all levels': { levels: done(36) }, 'only a daily song': { daily: { log: { 3: { first: 30, tries: 2, best: 30, grace: false } }, run: null } }, 'only a drawing': { made: [{}] }, 'only the rope': { ropes: { r1: { times: 1 } } }, 'only a sticker': { stickers: { photo: 1 } }, 'only a few deaths': { tally: { deaths: 3 } } })) {
+for (const [name, data] of Object.entries({ 'one level': { levels: done(1) }, 'all levels': { levels: done(36) }, 'only a daily song': { daily: { log: { 3: { first: 30, tries: 2, best: 30, grace: false } }, run: null } }, 'only a drawing': { made: [{}] }, 'only the rope': { ropes: { r1: { times: 1 } } }, 'only the rope of the day': { knots: { k3: { times: 1 } } }, 'only somebody else’s level': { posts: { '0123456789abcdef': 30 } }, 'only a sticker': { stickers: { photo: 1 } }, 'only a few deaths': { tally: { deaths: 3 } } })) {
   const old = load(before(data)), d = new Doors(old);
   check(`an old save with ${name} keeps everything`, open(old) === ALL, open(old));
   check(`an old save with ${name} is told nothing`, d.tell() === null && !d.arrive(DOORS.map((k) => k.id)).length);
@@ -98,6 +98,7 @@ for (const doors of [null, 5, 'x', [], { seen: 3 }, { all: 'yes', seen: { levels
   check('#daily', visit((g) => g.open(...getDaily(40), 'daily')) === 'today');
   check('#join into the campaign', visit((g) => { g.load(12); g.net = { room: 'abc', at() {}, friends: new Map(), here: () => [], leave() {} }; }) === 'together');
   check('#join onto the rope', visit((g) => g.loadRope(3)) === 'together,rope');
+  check('#knot', visit((g) => g.loadKnot(40)) === 'together,rope');
   check('a dare', visit((g) => { g.load(4); g.dare = { index: 4 }; }) === 'dare');
   check('#level', visit((g) => g.open(LEVELS[7], g.world?.level || (g.load(7), g.world.level), 'post')) === '');
 }
