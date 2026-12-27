@@ -34,6 +34,7 @@ export class CubbyView {
     this.step = 0; this.walk = 0;
     this.blink = 2; this.ear = 0; this.earV = 0; this.lookY = 0;
     this.idle = 0; this.flash = 0; this.cheer = 0;
+    this.awe = 0; this.tug = 0;
   }
 
   /** @param {{r:number[]}} coat colours in linear light */
@@ -41,7 +42,9 @@ export class CubbyView {
 
   kick(v) { this.sqV += v; }
 
-  update(dt, s) {
+  /** @param {boolean} [awed] whether a talisman is showing them something they can't look away from */
+  update(dt, s, awed = false) {
+    this.awe = damp(this.awe, awed ? 1 : 0, awed ? 5 : 11, dt);
     const target = s.big ? 1 : 0.5;
     this.sizeV += (target - this.size) * 900 * dt;
     this.sizeV *= Math.exp(-26 * dt);
@@ -53,7 +56,7 @@ export class CubbyView {
 
     const moving = Math.abs(s.vx) > 0.6;
     const yaw = s.wall && !s.ground ? s.wall * -0.6 : s.face * (moving ? 0.62 : 0.32);
-    this.yaw = damp(this.yaw, this.cheer > 0 ? 0 : yaw, 13, dt);
+    this.yaw = damp(this.yaw, this.cheer > 0 ? 0 : awed ? 0.42 : yaw, 13, dt);
     this.roll = damp(this.roll, s.g < 0 ? Math.PI : 0, 13, dt);
     const lean = s.ground ? -s.vx * 0.012 : s.slam ? 0 : clamp(-s.vx * 0.017, -0.28, 0.28);
     this.lean = damp(this.lean, lean, 12, dt);
@@ -87,9 +90,9 @@ export class CubbyView {
     const S = this.size;
     const sy = 1 + this.sq, sx = 1 - this.sq * 0.55;
     const breathe = s.ground && this.walk < 0.2 ? Math.sin(this.idle * 2.6) * 0.012 : 0;
-    const roll = this.roll + this.lean + this.spin;
+    const awe = this.awe, roll = this.roll + this.lean + this.spin + awe * Math.sin(this.idle * 1.3) * 0.07 + this.tug * Math.sin(this.idle * 55) * 0.12;
     const hop = Math.abs(Math.sin(this.step)) * 0.05 * this.walk + (this.cheer > 0 ? Math.abs(Math.sin(this.idle * 9)) * 0.3 : 0);
-    const oy = y - s.g * hh + s.g * (S * 0.5 * (sy + breathe) + hop * S);
+    const oy = y - s.g * hh + s.g * (S * 0.5 * (sy + breathe) + hop * S) + awe * (0.5 + Math.sin(this.idle * 1.9) * 0.09);
 
     const cr = Math.cos(roll), sr = Math.sin(roll), cyw = Math.cos(this.yaw), syw = Math.sin(this.yaw);
     const opt = { quat: null, glow: 0, gloss: 0.35, bevel: 0 };
@@ -136,13 +139,17 @@ export class CubbyView {
     let open = this.blink < 0 ? 0.12 : 1;
     if (s.slam) open = 0.35;
     if (this.cheer > 0) open = 0.22;
-    const ly = 0.12 + this.lookY, wide = s.vy * s.g < -9 && !s.slam ? 1.25 : 1;
+    // Nobody blinks at a thing like that.
+    if (awe > 0.05) open = lerp(open, 1.25, awe);
+    const ly = 0.12 + this.lookY, wide = (s.vy * s.g < -9 && !s.slam ? 1.25 : 1) + awe * 0.55;
     for (const k of [-1, 1]) {
       part(k * 0.175, ly, 0.425, 0.066 * wide, 0.1 * open * wide, 0.03, KEY.eye, 0.03, 0, 0.9);
-      if (open > 0.5) part(k * 0.175 + 0.022, ly + 0.045, 0.45, 0.024, 0.026, 0.014, KEY.white, 0.01, 0, 0, 0.6);
+      if (awe > 0.3) for (const [ex, ey, r] of [[-0.03, 0.06, 0.036], [0.035, -0.05, 0.022]]) part(k * 0.175 + ex, ly + ey, 0.465, r * awe, r * awe, 0.014, KEY.white, 0.005, 0.785 + this.idle * 0.8, 0, 1.4);
+      else if (open > 0.5) part(k * 0.175 + 0.022, ly + 0.045, 0.45, 0.024, 0.026, 0.014, KEY.white, 0.01, 0, 0, 0.6);
       part(k * 0.32, ly - 0.13, 0.42, 0.055, 0.03, 0.018, KEY.blush, 0.015, 0, 0);
     }
-    if (s.slam || (!s.ground && s.vy * s.g < -9)) part(0, ly - 0.14, 0.425, 0.045, 0.05, 0.02, KEY.eye, 0.02, 0, 0.5);
+    if (awe > 0.3) part(0, ly - 0.2, 0.425, 0.055 * awe, 0.075 * awe, 0.02, KEY.eye, 0.03, 0, 0.5);
+    else if (s.slam || (!s.ground && s.vy * s.g < -9)) part(0, ly - 0.14, 0.425, 0.045, 0.05, 0.02, KEY.eye, 0.02, 0, 0.5);
     else part(0, ly - 0.115, 0.425, 0.05, 0.016, 0.016, KEY.eye, 0.012, 0, 0.2);
 
     // Feet and paws.
@@ -150,7 +157,7 @@ export class CubbyView {
     const air = s.ground ? 0 : 0.05;
     part(-0.21 + a * 0.13, -0.475 + Math.max(0, b) * 0.1 - air, 0.1, 0.135, 0.075, 0.19, dark, 0.05);
     part(0.21 - a * 0.13, -0.475 + Math.max(0, -b) * 0.1 - air, 0.1, 0.135, 0.075, 0.19, dark, 0.05);
-    const lift = s.ground ? 0 : lerp(0.02, 0.2, clamp(-s.vy * s.g / 14 + 0.3, 0, 1));
+    const lift = awe > 0.05 ? 0.24 * awe : s.ground ? 0 : lerp(0.02, 0.2, clamp(-s.vy * s.g / 14 + 0.3, 0, 1));
     part(-0.52, -0.08 + lift + (this.cheer > 0 ? 0.25 : 0), 0.08 + a * 0.12, 0.07, 0.115, 0.1, dark, 0.05, 0.3 + lift);
     part(0.52, -0.08 + lift + (this.cheer > 0 ? 0.25 : 0), 0.08 - a * 0.12, 0.07, 0.115, 0.1, dark, 0.05, -0.3 - lift);
   }

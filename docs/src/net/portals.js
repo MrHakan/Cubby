@@ -66,6 +66,7 @@ class Friend {
     this.resting = false;               // they have a menu open, or are looking at something else
     this.line = null;                   // how long their own line takes, in ms, by their account
     this.late = 0;                      // how much later than at best their messages have been coming
+    this.wear = null; this.wore = -Infinity;      // the talisman they wear, since when, and when they said so
     this.end = null;                    // when they were at the way out with everybody else, by their clock
   }
 
@@ -76,6 +77,8 @@ class Friend {
     this.coat = m.c; this.place = m.l; this.round = m.o || 0; this.resting = m.p === 1;
     this.party = m.z; this.solved = m.u; this.latched = m.q; this.boss = m.b; this.view = m.w || null; this.hush = m.h === undefined ? null : m.h / 10; this.news = true;
     // The quickest message so far says how far apart the clocks are. Creep, in case they part.
+    // Which talisman, by the latest word: an older one may turn up after it.
+    if (m.t >= this.wore || m.t < this.wore - 5000 || place !== m.l || round !== this.round) { this.wore = m.t; this.wear = m.j ? { eye: m.j[0], at: m.j[1] } : null; }
     this.drift = Math.min(this.drift + 0.5, now - m.t);
     this.line = m.g ?? null;
     this.late = Math.max(now - m.t - this.drift, this.late * 0.8);
@@ -138,7 +141,8 @@ export const quality = (ms, late = 0, silent = 0) => (silent > 3200 ? 0 : (ms ??
 function readable(m, coats) {
   // A boss is eleven numbers, or not there.
   const boss = m.w === undefined || (Array.isArray(m.w) && m.w.length === 11 && m.w.every((v) => whole(v, -60000, 60000)));
-  return boss && (m.o === undefined || whole(m.o, 0, ROUNDS)) && (m.p === undefined || m.p === 1) && (m.g === undefined || whole(m.g, 0, 9999)) && (m.h === undefined || whole(m.h, -1000, 7000)) && HEX16.test(m.l) && whole(m.c, 0, coats - 1) && whole(m.n, 0, 65535) && whole(m.z, 1, MOST) && whole(m.u, 0, 255) && whole(m.q, 0, 65535) && whole(m.b, 0, 9) && whole(m.i, -1, 60000) && whole(m.d, 0, 3) && whole(m.k, 0, 1e8) && Number.isFinite(m.t) && Math.abs(m.t) < 1e13
+  const worn = m.j === undefined || (Array.isArray(m.j) && m.j.length === 2 && whole(m.j[0], 0, MOST - 2) && whole(m.j[1], 0, 1e8));
+  return boss && worn && (m.o === undefined || whole(m.o, 0, ROUNDS)) && (m.p === undefined || m.p === 1) && (m.g === undefined || whole(m.g, 0, 9999)) && (m.h === undefined || whole(m.h, -1000, 7000)) && HEX16.test(m.l) && whole(m.c, 0, coats - 1) && whole(m.n, 0, 65535) && whole(m.z, 1, MOST) && whole(m.u, 0, 255) && whole(m.q, 0, 65535) && whole(m.b, 0, 9) && whole(m.i, -1, 60000) && whole(m.d, 0, 3) && whole(m.k, 0, 1e8) && Number.isFinite(m.t) && Math.abs(m.t) < 1e13
     && Array.isArray(m.s) && m.s.length > 0 && m.s.length <= 8
     && m.s.every((s) => Array.isArray(s) && s.length === 4 && whole(s[0], -100 * Q, 700 * Q) && whole(s[1], -60 * Q, 120 * Q) && whole(s[2], 0, 255) && whole(s[3], -1, 200));
 }
@@ -356,7 +360,7 @@ export class Portals {
     if (this.portal && (now >= this.owed || now - this.told > TELL)) this._tell();
     if (changed) this.on.change?.();
     if (!this.room || !me || !this.place) return;
-    if (!!me.resting !== !!this.me?.resting) this.last = null;      // they should know at once
+    if (!!me.resting !== !!this.me?.resting || me.wear?.[0] !== this.me?.wear?.[0]) this.last = null;      // they should know at once
     this.me = me;
     if (now < this.due) return;
     // Steps of our own clock, however uneven the frames are.
@@ -373,7 +377,7 @@ export class Portals {
     if (!this.pack.length || !this.room || !this.me) { this.pack = []; return; }
     const { me } = this;
     this.office.say(this._word('room', this.room), {
-      v: 1, a: 'is', l: this.place, ...(this.round ? { o: this.round } : {}), ...(me.resting ? { p: 1 } : {}), ...(me.line == null ? {} : { g: Math.min(9999, me.line) }), i: me.where, c: this.coat, n: me.notes & 65535, d: me.doors & 3, z: me.party, u: me.solved, q: me.latched, b: me.boss, ...(me.view ? { w: me.view } : {}), ...(me.hush === null || me.hush === undefined ? {} : { h: Math.round(me.hush * 10) }), k: me.tick, t: Math.round(this.end), s: this.pack,
+      v: 1, a: 'is', l: this.place, ...(this.round ? { o: this.round } : {}), ...(me.resting ? { p: 1 } : {}), ...(me.line == null ? {} : { g: Math.min(9999, me.line) }), i: me.where, c: this.coat, n: me.notes & 65535, d: me.doors & 3, z: me.party, u: me.solved, q: me.latched, b: me.boss, ...(me.view ? { w: me.view } : {}), ...(me.wear ? { j: me.wear } : {}), ...(me.hush === null || me.hush === undefined ? {} : { h: Math.round(me.hush * 10) }), k: me.tick, t: Math.round(this.end), s: this.pack,
     });
     this.sent = this.now();
     this.pack = [];

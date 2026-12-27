@@ -23,6 +23,7 @@ import { rgb, clamp, damp, lerp, smooth, mixc, scalec } from './math.js';
 const FOV = (25 * Math.PI) / 180;
 const MAX_PARTICLES = 640;
 const CHANGE = 3.9;                 // seconds for a level to rearrange itself
+const REVEAL = 3.2;                 // and for a hidden course to come into the light
 
 /** Which paint each note releases, by how many notes the level has. */
 const RELEASE = {
@@ -78,6 +79,9 @@ class Place {
     this.blow = this.level.horns.map(() => 0);
     this.lent = Float32Array.from(world.on);         // gates and bridges, part way there
     this.sunkIn = this.level.holds.map(() => 0);
+    this.seeing = 0;                                 // seconds since we put on a talisman
+    this.told = world.broken ? 99 : -1;              // and since a spell was broken, for whoever was there
+    this.from = this.level.smashes[0] || null;
     this.swapT = world.swapPhase();
     this.sunk = 0;                                   // blocks in front of the way out
     this.paintOn.fill(false);
@@ -140,8 +144,15 @@ class Place {
       wind: pickCells(T.WIND_U, T.WIND_R, T.WIND_L),
       key: pickCells(T.KEY),
       drum: pickCells(T.DRUM),
-      held: pickCells(T.GATE, T.BRIDGE, T.SHEATH),
+      held: pickCells(T.GATE, T.BRIDGE, T.SHEATH).filter((c) => !level.veil?.[c.i]),
+      veiled: pickCells(T.BRIDGE).filter((c) => level.veil?.[c.i]),
     };
+    // Where the mist lies: over every column between the islands.
+    this.mist = level.duets.filter((d) => d.veil).flatMap((d) => {
+      const out = [];
+      for (let x = d.x0; x < d.x1; x++) if (![T.SOLID, T.SLICK].includes(level.tiles[(d.y - 3) * level.w + x])) out.push({ x, y: d.y });
+      return out;
+    });
   }
 
   _labels() {
@@ -453,6 +464,16 @@ export class Stage {
           break;
         }
         case 'solved': this.ringOut(e.x, e.y, KEY.note, 26, 11); this.shake(0.3); break;
+        case 'wear':
+          this.cur.seeing = 0;
+          this.cubby.flash = 1; this.cubby.kick(-7); this.shake(0.3);
+          this.ringOut(e.x, e.y + 0.6, KEY.sight[e.eye], 30, 9); this.burst(e.x, e.y + 0.6, 26, 6, [KEY.sight[e.eye], KEY.white], { glow: 1.3, grav: -3 });
+          this.ripple = 1; this.rippleAt = [e.x, e.y];
+          break;
+        case 'unwear': this.cubby.kick(8); this.ringOut(e.x, e.y, KEY.sight[e.eye], 16, 6); this.homing = this.watched && { t: 0.3, ...this.watched }; break;
+        case 'mist': this.burst(e.x, e.y, 22, 6, [KEY.mist, KEY.white], { grav: -4 }); break;
+        case 'back': this.cubby.reset(s); this.cubby.flash = 1; this.shellIn(s); this.ringOut(e.x, e.y, KEY.mist, 18, 6); break;
+        case 'uncurse': this._uncurse(e, world); break;
         case 'huff': this.cubby.kick(9); this.ringOut(e.x, e.y, KEY.white, 12, 6); this.shake(0.15); break;
         case 'spit': this.ringOut(e.x, e.y, KEY.flip, 8, 4); break;
         case 'splat': this.burst(e.x, e.y, 5, 4, [KEY.ink], { ink: 1 }); break;
@@ -596,7 +617,8 @@ export class Stage {
     const s = world.s, t = this.time;
     const px = lerp(prev.x, s.x, alpha), py = lerp(prev.y, s.y, alpha);
     const b = s.big ? BIG : SMALL;
-    this.cubby.update(dt, s);
+    this.cubby.tug = Math.min(1, world.pull);
+    this.cubby.update(dt, s, world.wear >= 0);
 
     const { cur, back, next } = this, places = [cur, back, next].filter(Boolean);
     for (const p of places) p.spread(dt);
@@ -605,7 +627,7 @@ export class Stage {
     if (next) next.g.carry[2] = damp(next.g.carry[2], world.open ? 1 : 0, 2.2, dt);
     if (back) cur.g.carry[2] = damp(cur.g.carry[2], 1, 2.2, dt);
 
-    this._camera(dt, s, px, py, !!camera?.snap, camera);
+    this._camera(dt, s, px, py, !!camera?.snap, camera, camera ? null : this._watch(dt, world, company, px, py));
 
     const F = this.fine, X = this.fx;
     F.clear(); X.clear();
@@ -646,6 +668,7 @@ export class Stage {
     if (company) this._company(F, dt, places, company);
 
     if (s.dead <= 0 && s.horn < 0) this.cubby.draw(F, px, py, s, b.hh);
+    if (world.wear >= 0) this._awe(F, X, dt, px, py + this.cubby.awe * 0.5, world.wear);
     this._emotes(X, dt, px, py);
     this._drawParticles(X, dt);
     this.front.paint = cur.g.paint;
@@ -668,7 +691,9 @@ export class Stage {
     } else v.ripple[3] = 0;
     v.hush[0] = s.chase ? s.chase.x : 0; v.hush[1] = s.chase && s.chase.on ? 1 : 0; v.hush[2] = t;
     this.r.render(v);
-    for (const p of places) this._placeLabels(p, px, py, dt);
+    // While we look somewhere else, it is the signs over there that are ours to read.
+    const away = !!this.homing || (world.wear >= 0 && !!this.watched);
+    for (const p of places) this._placeLabels(p, away ? this.cam.x : px, away ? this.cam.y : py, dt);
   }
 
   /** A nudge in the right direction. */
@@ -693,7 +718,35 @@ export class Stage {
     this.r.lightCols.set(col, i * 3);
   }
 
-  _camera(dt, s, px, py, snap, fixed) {
+  /**
+   * What to look at instead of Cubby: whoever is walking, for as long as we can
+   * only watch; and when that is over, the way back along the course to us.
+   */
+  _watch(dt, world, net, px, py) {
+    const c = this.cam;
+    c.wide = damp(c.wide || 0, world.wear >= 0 ? (this.r.aspect < 1 ? 0.75 : 0.32) : this.cur.told >= 0 && this.cur.told < REVEAL - 1.2 && !this.calm ? 0.55 : 0, 2.6, dt);
+    if (world.wear >= 0 && net) {
+      const on = [...net.friends.values()].flatMap((f) => { const v = this.company.get(f.id); return !f.wear && v?.was && f.place === world.level.place && !v.was.dead ? [v] : []; });
+      this.homing = null;
+      if (!on.length) return (this.watched = null);
+      // The one furthest along, and the others with them as far as they fit.
+      const first = on.reduce((a, b) => (b.x > a.x ? b : a)), last = on.reduce((a, b) => (b.x < a.x ? b : a)), room = this.view.viewH * this.r.aspect * 0.3;
+      return (this.watched = { x: Math.max((first.x + last.x) / 2, first.x - room) + 1.6, y: (first.y + last.y) / 2 + (first.y - last.y) * 0.2 });
+    }
+    if (this.homing) {
+      const h = this.homing;
+      h.t += dt;
+      const k = smooth((h.t - 0.45) / 1.35);
+      if (k >= 1) { this.homing = null; return null; }
+      return { x: lerp(h.x, px, k), y: lerp(h.y, py, k), quick: true };
+    }
+    // Whoever did it looks back for a moment, at what they have just come over.
+    const { told, from } = this.cur;
+    if (told >= 0 && told < 2.6 && !this.calm && Math.abs(px - from.x) < 6) return { x: px - this.view.viewH * this.r.aspect * 0.3 * smooth(told * 2.5) * (1 - smooth((told - 1.7) / 0.9)), y: py, quick: true };
+    return null;
+  }
+
+  _camera(dt, s, px, py, snap, fixed, focus = null) {
     const c = this.cam, L = this.cur.level, aspect = this.r.aspect;
     let viewH = 13.8 * (L.boss ? 1.18 : 1);          // step back for a fight
     if (viewH * aspect < 14) viewH = Math.min(25, 14 / aspect);     // phones held upright
@@ -704,8 +757,10 @@ export class Stage {
     // Step well back while everything is in the air.
     if (this.morph && !this.calm && !fixed) { const k = this.morph.t / CHANGE; viewH *= 1 + 0.62 * smooth(Math.min(1, k * 4.5)) * (1 - smooth((k - 0.5) / 0.5)); }
 
-    c.lx = damp(c.lx, clamp(s.vx * 0.3, -3.2, 3.2) + s.face * 0.9, 2.6, dt);
-    c.ly = damp(c.ly, clamp(s.vy * 0.12, -2.4, 0.6), 4, dt);
+    viewH *= 1 + (c.wide || 0);
+    if (focus) { px = focus.x; py = focus.y; }
+    c.lx = damp(c.lx, focus ? 0 : clamp(s.vx * 0.3, -3.2, 3.2) + s.face * 0.9, 2.6, dt);
+    c.ly = damp(c.ly, focus ? 0 : clamp(s.vy * 0.12, -2.4, 0.6), 4, dt);
     const halfH = viewH / 2, halfW = halfH * aspect;
     let tx = px + c.lx, ty = py + 1.4 + c.ly;
     if (fixed) { tx = fixed.x; ty = fixed.y; }
@@ -720,7 +775,7 @@ export class Stage {
     }
     if (snap) { c.x = tx; c.y = ty; }
     else {
-      c.x = fixed ? tx : damp(c.x, tx, 7.5, dt);
+      c.x = fixed ? tx : damp(c.x, tx, focus && !focus.quick ? 3.4 : 7.5, dt);
       c.y = fixed ? ty : damp(c.y, ty, s.slam ? 9 : 5.2, dt);
     }
     c.shake = Math.max(0, c.shake - dt * 1.9);
@@ -836,6 +891,7 @@ export class Stage {
     });
 
     if (p.level.channels.length) this._ensemble(p, B, K, dt, seen);
+    if (p.level.talismans.length) this._spell(p, B, dt, seen);
 
     for (const c of C.spring) {
       if (!seen(c.x)) continue;
@@ -1116,11 +1172,13 @@ export class Stage {
         if (was.dead && !s.dead) v.view.reset(s);
       }
       v.was = s;
-      v.view.update(dt, s);
+      v.view.update(dt, s, !!f.wear);
       if (f.resting) v.view.blink = -0.05;              // eyes shut
       if (s.dead || s.hidden) continue;
       this._light(x, y + 0.2, 1, 3.5, scalec(cloth.small, 0.1 + (this._theme().night || 0) * 0.6));
       v.view.draw(F, x, y, s, b.hh, 0.5);
+      if (f.wear) this._awe(F, this.fx, dt, x, y + v.view.awe * 0.5, f.wear.eye, 0.5);
+      else if (s.ground && p === this.cur) this._underfoot(F, fx, s.y - b.hh);
       // Two bars, as on the button: a menu is open over there.
       if (f.resting && !this.saying.has(f.id)) {
         const up = y + b.hh + 0.62 + Math.sin(this.time * 2) * 0.05;
@@ -1148,12 +1206,13 @@ export class Stage {
       const v = id === null ? null : this.company.get(id);
       if (e.t >= LASTS || (id !== null && !v)) { this.saying.delete(id); continue; }
       if (v && !v.was) continue;
+      const far = !v && Math.abs(px - cx) > halfW - 1;             // ours, while we look somewhere else
       const x = v ? v.x : px, y = v ? v.y : py, face = v ? v.was.face : this.cubby.face || 1;
-      const ax = v ? clamp(x, cx - halfW + side, cx + halfW - side) : x, ay = v ? clamp(y + 1.62, cy - halfH + foot, cy + halfH - top) : y + 1.62;
+      const ax = v || far ? clamp(x, cx - halfW + side, cx + halfW - side) : x, ay = v || far ? clamp(y + 1.62, cy - halfH + foot, cy + halfH - top) : y + 1.62;
       const out = Math.abs(ax - x) > 0.6 || Math.abs(ay - y - 1.62) > 1.6;
       if (out) {
         // Theirs, and that way.
-        const a = Math.atan2(y - ay, x - ax), col = v.view.coat.body, k = Math.min(1, e.t * 6) * (0.92 + Math.sin(this.time * 7) * 0.08);
+        const a = Math.atan2(y - ay, x - ax), col = (v ? v.view : this.cubby).coat.body, k = Math.min(1, e.t * 6) * (0.92 + Math.sin(this.time * 7) * 0.08);
         for (const [d, w] of [[0.78, 0.2], [0.88, 0.13], [0.97, 0.06]]) X.box(ax + Math.cos(a) * d * k, ay + Math.sin(a) * d * k, 1.15, 0.06, w, 0.05, col, { rot: a, glow: 0.7, bevel: 0 });
       }
       drawEmote(X, e.what, ax, ay, e.t, { face, size: out ? 1.05 : 1.4, calm: this.calm });
@@ -1263,6 +1322,144 @@ export class Stage {
       for (const f of [-0.2, 0.2]) B.box(m.x + f, floor + 0.02, 0.1, 0.13, 0.03, 0.24, KEY.cubbySmall, { glow: 0.7, bevel: 0.02 });
       for (const [q, w] of [[0, 0.06], [-0.12, 0.14], [-0.24, 0.22]]) B.box(m.x, floor + 1.55 + call * 0.35 + q, 0, w, 0.06, 0.05, KEY.cubbySmall, { glow: 1, bevel: 0.01 });
     }
+  }
+
+  /** The spell is over: the thing at the far end bursts, a wave goes back along the course, and the talismans crack. */
+  _uncurse(e, world) {
+    const p = this.cur;
+    if (!e.near) { p.told = 99; return; }
+    p.told = 0; p.from = e;
+    this.shake(0.9);
+    this.ripple = 1; this.rippleAt = [e.x, e.y];
+    this.burst(e.x, e.y, 60, 13, [KEY.white, ...KEY.sight, KEY.note], { glow: 1.3 });
+    this.burst(e.x, e.y, 22, 9, [KEY.ink], { ink: 1 });
+    this.ringOut(e.x, e.y, KEY.white, 36, 16); this.ringOut(e.x, e.y, KEY.sight[0], 26, 10);
+    for (const t of world.level.talismans) {
+      // Off whoever wore it, in two halves and a good many pieces.
+      this.burst(t.x, t.y + 1, 30, 9, [KEY.sight[t.eye], KEY.brass, KEY.white], { glow: 0.9 });
+      this.ringOut(t.x, t.y + 1, KEY.sight[t.eye], 24, 9);
+    }
+    for (const v of this.company.values()) if (v.view.awe > 0.3) { v.view.flash = 1; v.view.kick(10); v.view.cheer = 1.6; if (!this.calm) v.view.spin = Math.PI * 2; }
+    if (!e.freed) return;
+    this.cubby.flash = 1; this.cubby.kick(11); this.cubby.cheer = 1.6; if (!this.calm) this.cubby.spin = Math.PI * 2;
+    this.homing = { t: 0, x: e.x, y: e.y + 1 };
+  }
+
+  /** A talisman: a ring of brass with an eye in it. `crack` is how far apart the halves are. */
+  _amulet(B, x, y, z, size, eye, crack = 0) {
+    const t = this.time, col = KEY.sight[eye], live = crack ? 0 : 1, turn = crack ? 0 : Math.sin(t * 1.1 + eye) * 0.25;
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * 6.283 + turn + 0.314, half = Math.cos(a) < 0 ? -1 : 1, lean = crack * half * 0.28;
+      const lx = Math.cos(a) * 0.42, ly = Math.sin(a) * 0.42, c = Math.cos(lean), q = Math.sin(lean);
+      B.box(x + (lx * c + ly * q + half * crack * 0.2) * size, y + (ly * c - lx * q) * size, z, 0.12 * size, 0.09 * size, 0.09 * size, crack ? scalec(KEY.brass, 0.5) : KEY.brass, { rot: a + 1.571 - lean, bevel: 0.03 * size, gloss: 0.9, glow: live * 0.2 });
+    }
+    for (const half of [-1, 1]) B.box(x + half * (0.09 + crack * 0.2) * size, y - crack * 0.06 * size, z + 0.02, 0.1 * size, 0.2 * size, 0.08 * size, crack ? scalec(col, 0.3) : col, { rot: -half * crack * 0.6, bevel: 0.03 * size, glow: live * (0.8 + 0.3 * Math.sin(t * 3 + eye)), gloss: 0.8 });
+    if (live) { B.box(x, y, z + 0.09 * size, 0.055 * size, 0.13 * size, 0.04 * size, KEY.eye, { bevel: 0.02 * size }); B.box(x + 0.03 * size, y + 0.06 * size, z + 0.13 * size, 0.025 * size, 0.025 * size, 0.02 * size, KEY.white, { glow: 1.2, bevel: 0 }); }
+  }
+
+  /** Somebody who can't look away: the talisman on their chest, and wonder all about them. */
+  _awe(F, X, dt, x, y, eye, back = 0) {
+    const t = this.time, col = KEY.sight[eye];
+    this._amulet(F, x + 0.12, y - 0.42, 0.62 - back, 0.34, eye);
+    for (let i = 0; i < 7; i++) {
+      const a = t * 1.1 + (i / 7) * 6.283, z = Math.sin(a) * 0.75;
+      F.box(x + Math.cos(a) * 0.95, y + 0.62 + Math.sin(t * 2 + i * 2) * 0.07, z - back, 0.055, 0.055, 0.055, i % 2 ? col : KEY.white, { rot: 0.785 + a, glow: 1.2, bevel: 0 });
+    }
+    this._light(x, y + 0.4, 1.2, 5, scalec(col, 0.6));
+    // What they see streams out of their eyes, that way.
+    if (Math.random() < dt * (this.calm ? 5 : 16)) {
+      const p = this._p();
+      p.x = x + 0.4; p.y = y + 0.14 + (Math.random() - 0.5) * 0.2; p.z = 0.6 - back; p.vx = 7 + Math.random() * 5; p.vy = (Math.random() - 0.4) * 1.8;
+      p.max = p.life = 0.9; p.size = 0.045 + Math.random() * 0.04; p.col = Math.random() < 0.5 ? col : KEY.white; p.glow = 1.4; p.drag = 0.7;
+    }
+  }
+
+  /** There is something under these feet, whether they can see it or not. */
+  _underfoot(B, x, feet) {
+    const { level: L, told } = this.cur, cx = Math.floor(x), cy = Math.floor(feet - 0.1), eye = told < 0 && L.veil ? L.veil[cy * L.w + cx] : 0;
+    if (eye) B.box(x, feet - 0.02, 0, 0.42, 0.025, 0.42, KEY.white, { glow: 0.7, bevel: 0.01 });
+  }
+
+  /** Talismans, the course only they show, the mist under it, and what holds the spell. */
+  _spell(p, B, dt, seen) {
+    const { level: L, world, cells: C } = p, t = this.time, s = world.s, mine = world.wear;
+    p.seeing += dt;
+    if (p.told >= 0) p.told += dt;
+    const told = p.told, broken = told >= 0, reach = told * 13 + told * told * 14;
+    for (const c of C.veiled) {
+      if (!seen(c.x)) continue;
+      const x = c.x + 0.5, y = c.y + 0.5, eye = L.veil[c.i] - 1, col = KEY.sight[eye], cap = L.veil[c.i + L.w] ? 0 : 1, own = ((c.x * 7 + c.y * 13) % 10) / 10;
+      const k = broken ? clamp((reach - Math.hypot(x - p.from.x, y - p.from.y) - own * 2) / 7, 0, 1) : 0;
+      if (k < 1 && (mine === eye || (broken && p.sawn === eye))) {
+        // Ours to see: bright, edged, and laid out before us from here on.
+        const d = Math.max(0, p.seeing * 24 - Math.abs(x - L.talismans[eye].x)), up = smooth(d / 5) * (1 - k), firm = broken ? 1 : p.lent[L.chan[c.i] - 1];
+        if (up < 0.02) continue;
+        const h = 0.47 * up, bob = Math.sin(t * 2 + c.x * 0.7) * 0.02;
+        frame(B, x, y + bob, -0.3, h, 0.03, col, { glow: 1.1 });
+        if (firm > 0.05) B.box(x, y + bob, -0.3, h * firm, h * firm, 0.72 * firm, scalec(col, 0.55), { bevel: 0.05, glow: 0.35, gloss: 0.9 });
+        if (cap) B.box(x, c.y + 0.95 + bob, -0.3, 0.49 * up, 0.06, 0.8, KEY.white, { glow: 0.75, bevel: 0.02 });
+        continue;
+      }
+      if (k <= 0) continue;
+      // In it comes, turning, a shade too big, and then just right. In colour, and there for good.
+      const q = 1 - k, big = this.calm ? smooth(k) : 1 + 2.70158 * q * q * -q + 1.70158 * q * q, live = this.calm ? 0 : 1, flare = Math.sin(k * Math.PI);
+      const hue = mixc(rainbow((c.x % 24) / 24), KEY.white, 0.12), yy = y + q * q * (3 + own * 5) * live, rot = q * q * 3.1 * (own > 0.45 ? 1 : -1) * live;
+      B.box(x, yy, -0.35, 0.485 * big, 0.485 * big, 0.82 * big, hue, { bevel: 0.08, gloss: 0.6, glow: 0.12 + flare * 1.1, rot });
+      if (cap) B.box(x, yy + 0.43 * big, -0.35, 0.5 * big, 0.08 * big, 0.86 * big, KEY.white, { bevel: 0.04, glow: 0.15 + flare, rot });
+    }
+    if (mine >= 0) p.sawn = mine; else if (!broken) p.sawn = -1;
+    // Sparks along the front of the wave.
+    if (broken && told < REVEAL && dt > 0 && p === this.cur) for (let i = 0; i < (this.calm ? 1 : 7); i++) {
+      const q = this._p(), a = Math.random() * 6.283;
+      q.x = p.from.x + Math.cos(a) * reach; q.y = p.from.y + Math.sin(a) * reach; q.z = 0.5 + Math.random();
+      q.vx = Math.cos(a) * 9; q.vy = Math.sin(a) * 9 + 3; q.max = q.life = 0.5 + Math.random() * 0.4; q.size = 0.06 + Math.random() * 0.1;
+      q.col = [KEY.white, ...KEY.sight, KEY.note][i % 5]; q.glow = 1.4; q.grav = 7; q.drag = 1.4;
+    }
+
+    // The mist: always moving, the same everywhere, and it tells nobody anything.
+    const lift = broken ? 1 - smooth(told / REVEAL) * 0.45 : 1;
+    p.mist.forEach((m, i) => {
+      if (!seen(m.x)) return;
+      for (let j = 0; j < 3; j++) {
+        const w = Math.sin(t * (0.5 + j * 0.17) + m.x * (0.55 + j * 0.3) + j * 2) * 0.22;
+        B.box(m.x + 0.5 + Math.sin(t * 0.4 + i + j) * 0.3, m.y - 2.3 - j * 0.65 + w, 0.3 - j * 0.75, 0.75, 0.42 * lift, 0.5, mixc(KEY.mist, KEY.white, 0.18 - j * 0.09), { bevel: 0.2, glow: 0.06, rot: w * 0.6 });
+      }
+    });
+    if (!broken && p === this.cur && p.mist.length && Math.random() < dt * (this.calm ? 6 : 22)) {
+      // Something is up there. Where, only one of you knows.
+      const m = p.mist[Math.floor(Math.random() * p.mist.length)], q = this._p();
+      q.x = m.x + Math.random(); q.y = m.y - 1.6 + Math.random() * 6.5; q.z = 0.5; q.vy = 0.5 + Math.random() * 0.7; q.vx = (Math.random() - 0.5) * 0.6;
+      q.max = q.life = 0.8 + Math.random() * 0.8; q.size = 0.035 + Math.random() * 0.045; q.col = KEY.sight[Math.floor(Math.random() * L.talismans.length)]; q.glow = 1.2; q.drag = 0;
+    }
+
+    for (const k of L.talismans) {
+      if (!seen(k.x)) continue;
+      const floor = k.y - 0.5, who = world.wearer(k.eye), call = Math.abs(Math.sin(t * 2.6));
+      B.box(k.x, floor + 0.1, -0.95, 0.5, 0.1, 0.34, KEY.stone, { bevel: 0.05 });
+      B.box(k.x, floor + 0.42, -0.95, 0.24, 0.24, 0.24, KEY.stone, { bevel: 0.05 });
+      B.box(k.x, floor + 0.7, -0.95, 0.4, 0.08, 0.3, KEY.brass, { bevel: 0.04, gloss: 0.8 });
+      if (broken) this._amulet(B, k.x, floor + 1.2, -0.8, 0.85, k.eye, 0.35 + 0.65 * smooth(told * 2));
+      else if (who === null) {
+        const y = floor + 1.35 + Math.sin(t * 1.8 + k.eye) * 0.09;
+        this._amulet(B, k.x, y, -0.35, 1, k.eye);
+        this._light(k.x, y, 0.8, 4.5, scalec(KEY.sight[k.eye], 0.9));
+        for (const [q, w] of [[0, 0.17], [0.13, 0.1], [0.24, 0.04]]) B.box(k.x, floor + 2.5 - q - call * 0.14, 0, w, 0.05, 0.04, KEY.sight[k.eye], { glow: 0.9, bevel: 0.01 });
+      }
+    }
+
+    for (const k of L.smashes) {
+      if (!seen(k.x)) continue;
+      const floor = k.y - 0.5;
+      B.box(k.x, floor + 0.05, -0.2, 0.72, 0.06, 0.6, KEY.stone, { bevel: 0.03 });
+      if (broken) { for (const [dx, h, r] of [[-0.34, 0.12, 0.3], [0.05, 0.17, -0.2], [0.36, 0.09, 0.5]]) B.box(k.x + dx, floor + 0.1 + h, -0.2, 0.13, h, 0.16, KEY.stone, { rot: r, bevel: 0.04 }); continue; }
+      const beat = 0.5 + 0.5 * Math.sin(t * 3.4), call = Math.abs(Math.sin(t * 2.6));
+      B.box(k.x, floor + 0.5, -0.2, 0.3 + beat * 0.02, 0.3 + beat * 0.02, 0.3, KEY.ink, { rot: 0.785, ink: 1, bevel: 0.05 });
+      L.talismans.forEach((q, i) => B.box(k.x, floor + 0.5 + (i - (L.talismans.length - 1) / 2) * 0.16, 0.14, 0.17 - Math.abs(i - (L.talismans.length - 1) / 2) * 0.05, 0.045, 0.04, KEY.sight[q.eye], { glow: 0.7 + beat * 0.7, bevel: 0.01 }));
+      for (let i = 0; i < 8; i++) { const a = -t * 0.9 + (i / 8) * 6.283; B.box(k.x + Math.cos(a) * 0.66, floor + 0.5 + Math.sin(a) * 0.12, Math.sin(a) * 0.6 - 0.2, 0.06, 0.06, 0.06, KEY.sight[i % L.talismans.length], { rot: a, glow: 0.8, bevel: 0.02 }); }
+      for (const [q, w] of [[0, 0.24], [0.14, 0.15], [0.27, 0.06]]) B.box(k.x, floor + 1.95 - q - call * 0.3, 0, w, 0.06, 0.05, KEY.note, { glow: 1, bevel: 0.01 });
+      this._light(k.x, floor + 0.7, 1, 4.5, scalec(KEY.sight[0], 0.5 + beat * 0.6));
+    }
+    if (p === this.cur && s.ground && mine < 0 && s.dead <= 0) this._underfoot(B, s.x, s.y - (s.big ? BIG : SMALL).hh);
   }
 
   /** A level as it was a moment ago, colours and all. */

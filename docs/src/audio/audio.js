@@ -496,6 +496,21 @@ export class Audio {
         case 'leap': this._blip(t, 260, 1200, 0.13, 0.28, 'sine'); this._pluck(t + 0.03, c[1] + 24, 0.2, 'marimba', this.sfxGain); break;
         case 'hold': this._wood(t, e.on ? 1320 : 700, 0.16, this.sfxGain); if (e.on) this._chime(t, c[e.channel % 4] + 12, 0.1, 0.5); break;
         case 'solved': [0, 2, 3].forEach((k, i) => this._chime(t + i * 0.08, c[k] + 12, 0.15, 0.9)); break;
+        case 'wear': [0, 1, 2, 3, 0, 1, 2, 3].forEach((k, i) => this._chime(t + i * 0.09, c[k] + 12 + (i > 3 ? 12 : 0), 0.1, 1.3)); this._sweep(t, 1.6, 300, 5200, 0.14, 'bandpass', 3); this._lead(t + 0.1, c[0] + 12, 1.3, 0.07, 'choir'); this._lead(t + 0.1, c[2] + 12, 1.3, 0.05, 'choir'); break;
+        case 'unwear': [3, 1, 0].forEach((k, i) => this._chime(t + i * 0.07, c[k] + 12, 0.11, 0.5)); this._blip(t, 300, 900, 0.14, 0.16, 'sine'); break;
+        case 'mist': this._sweep(t, 0.45, 1500, 160, 0.26, 'lowpass', 2); break;
+        case 'back': this._blip(t + 0.05, 300, 640, 0.14, 0.13, 'sine', 0.3); break;
+        case 'uncurse': {
+          if (!e.near) break;
+          // It cracks, everything holds its breath, and then the way comes up note by note.
+          this._kick(t, 1, this.sfxGain); this._snare(t, 0.6, this.sfxGain); this._sweep(t, 0.5, 7000, 300, 0.4);
+          [0, 0.05, 0.11].forEach((d, i) => this._wood(t + d, 900 - i * 210, 0.4, this.sfxGain));
+          this._sweep(t + 0.15, 1.6, 160, 6500, 0.24, 'bandpass', 1.2);
+          for (let i = 0; i < 16; i++) this._chime(t + 0.25 + i * 0.075, c[i % 4] + 12 * Math.floor(i / 4), 0.07 + i * 0.004, 0.7);
+          this._kick(t + 1.5, 1, this.sfxGain);
+          c.forEach((m, i) => { this._chime(t + 1.5 + i * 0.012, m + 24, 0.16, 1.5); this._lead(t + 1.5, m, 0.8, 0.07, 'brass'); });
+          break;
+        }
         case 'rescue': this._blip(t, 300, 640, 0.14, 0.14, 'sine', 0.3); break;
         case 'huff': this._blip(t, 180, 420, 0.16, 0.3, 'sine', 0.2); this._sweep(t, 0.14, 700, 200, 0.2); break;
         case 'spit': this._blip(t, 520, 190, 0.11, 0.16, 'square'); this._sweep(t, 0.08, 1800, 600, 0.12); break;

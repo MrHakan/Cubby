@@ -78,7 +78,7 @@ function flood(level, tx, ty, doors, on) {
   return dist;
 }
 
-export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace = false, from = null, setup = null, goal = null, post = null, referee = null, onProgress } = {}) {
+export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace = false, from = null, setup = null, goal = null, post = null, referee = null, done = null, onProgress } = {}) {
   const world = new World(level);
   if (from) world.load(from);
   setup?.(world);                       // who else is there, and what is open
@@ -87,7 +87,7 @@ export function solve(level, { budget = 300000, hold = 8, greed = 2.2, wantGrace
   const H = h + 6;
   const N = goal ? 0 : level.notes.length;
   const targets = goal ? [] : [...level.notes];
-  const there = () => { const s = world.s; return s.ground && Math.abs(s.x - goal.x) < 0.45 && Math.abs(s.y - (s.big ? BIG : SMALL).hh - goal.y) < 0.2; };
+  const there = done ? () => done(world) : () => { const s = world.s; return s.ground && Math.abs(s.x - goal.x) < 0.45 && Math.abs(s.y - (s.big ? BIG : SMALL).hh - goal.y) < 0.2; };
   const gr = wantGrace ? level.graces : [];
   const plates = [];
   level.tiles.forEach((t, i) => {

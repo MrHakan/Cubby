@@ -69,6 +69,12 @@ export function transplant(old, level) {
   world.shield = 2.6;
   world.released = old.released;
   world.footing = { x: s.x, y: s.y - (s.big ? BIG : SMALL).hh };
+  // Whoever wears a talisman wears it still, if there is one like it here; if not, he is free.
+  world.id = old.id;
+  world.broken = world.solved;
+  world.claims = old.claims.filter((c) => level.talismans[c.eye]);
+  const mine = level.talismans[old.wear];
+  if (mine && !(world.solved & (1 << mine.slot))) { world.wear = old.wear; world.wornAt = old.wornAt; }
   world._phase = world.swapPhase();
   world._placeMovers(); world._placeMovers();
   if (world.on.length) world._ensemble();
@@ -80,6 +86,11 @@ export function transplant(old, level) {
   if (piece.key[0] === 'd' && s.dead <= 0 && !world.free(s.x, s.y, b.hw, b.hh - 0.02)) {
     const d = level.duets.find((k) => `d${k.slot}` === piece.key);
     Object.assign(s, { x: d.x0 + 2.5, y: d.y + b.hh + 0.01, vx: 0, vy: 0, g: 1, slam: false, ground: false, wall: 0, mover: -1 });
+    world.safeAt = { x: s.x, y: s.y };
+  }
+  if (world.wear >= 0) {
+    Object.assign(s, { x: mine.x, y: mine.y - 0.5 + b.hh + 0.001, vx: 0, vy: 0, g: 1, slam: false, ground: true, wall: 0, mover: -1 });
+    world.footing = { x: s.x, y: mine.y - 0.5 };
     world.safeAt = { x: s.x, y: s.y };
   }
   world.events.length = 0;
