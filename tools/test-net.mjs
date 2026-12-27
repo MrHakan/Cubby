@@ -45,7 +45,7 @@ const until = async (f, ms = 4000) => { const t = Date.now(); while (!f() && Dat
 // --- the post office, over a socket
 {
   let grumpy = 0;
-  const r = await relay(0, { delay: () => Math.random() * 30 }), slow = await relay(0, { refuse: () => { grumpy++; return 'rate-limited: slow down'; } });
+  const r = await relay(0, { delay: () => Math.random() * 30 }), slow = await relay(0, { delay: () => 40, refuse: () => { grumpy++; return 'rate-limited: slow down'; } });
   const got = [[], []];
   const post = (i) => new Post({ relays: [r.url, slow.url, 'ws://localhost:1'], onMessage: (word, from, what) => got[i].push([word, from, what]), onUp: () => {} });
   const a = post(0), b = post(1);
@@ -53,6 +53,8 @@ const until = async (f, ms = 4000) => { const t = Date.now(); while (!f() && Dat
   a.listen(['one']); b.listen(['one', 'two']);
   await wait(60);
   await a.say('two', { v: 1, n: 0 });
+  // Its no takes a moment to get here. What counts is that nothing follows once it has.
+  check('a no is heard', await until(() => a.links[1].quiet > Date.now()));
   await a.say('one', { v: 1, n: 1 });
   await a.say('three', { v: 1, n: 2 });
   await until(() => got[1].length >= 2);
