@@ -114,7 +114,7 @@ for (const L of HOME) for (const n of [2, 3, 4]) for (const lag of [30, 300]) {
 
 // Two at once, however slow the line, however far apart their clocks.
 for (let k = 0; k < 40; k++) {
-  const n = 2 + (k % 3), lag = [20, 120, 400, 900][k % 4], { team, run } = ready(n, { lag, jitter: 0.8 }), [a, b] = k % 2 ? team : [...team].reverse();
+  const n = 2 + (k % 3), lag = [20, 120, 400, 1000][k % 4], { team, run } = ready(n, { lag, jitter: 0.8 }), [a, b] = k % 2 ? team : [...team].reverse();
   W(a).tick += (k % 5) * 7;
   onto(a); run([0, 40, 200, 500][(k >> 2) % 4]); if (W(b).wearer(0) === null) onto(b);
   run(3500 + lag * 3);
