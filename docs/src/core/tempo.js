@@ -18,8 +18,8 @@ export class Tempo {
     this.step = Number.isInteger(step) && step >= 0 && step <= this.top ? step : this.top;
     this.slow = 0; this.fast = 0;
     this.wait = TRY; this.since = Infinity;     // how long until more is tried, and since when it last was
-    this.half = false;                          // even at the least it is too much: every other frame, but evenly
-    this.crawl = 0; this.odd = 0;
+    this.half = false;                          // even at the least it is too much: thirty a second, but evenly
+    this.crawl = 0; this.gone = 0;
     this.beat = [];                             // the time between two pictures the screen could show
     this.rate = 0;
   }
@@ -38,8 +38,12 @@ export class Tempo {
   due(gap, { quick = false, idle = false } = {}) {
     if (gap > 0.002 && gap < 0.05) { this.beat.push(gap); if (this.beat.length > 60) { this.rate = [...this.beat].sort((a, b) => a - b)[20]; this.beat.length = 0; } }
     // A screen of 120 a second takes twice the work of one of 60, and a phone gets twice as warm.
-    const skip = (this.half || idle ? 2 : 1) * (this.rate && this.rate < 1 / 105 && !quick ? 2 : 1);
-    return skip === 1 || (this.odd = (this.odd + 1) % skip) === 0;
+    const pace = this.half || idle ? 1 / 30 : this.rate && this.rate < 1 / 105 && !quick ? 1 / 60 : 0;
+    // By the clock and not by turns: a screen that is late already must not be made to wait for another.
+    this.gone += gap;
+    if (this.gone < pace - 0.004) return false;
+    this.gone = 0;
+    return true;
   }
 
   /**
