@@ -126,6 +126,8 @@ be switched in Settings.
 - **Something with long legs waits at the end of the rope.** Its beak gets stuck when it
   stabs at you. Get on either side of it, pull the rope tight across its legs, and over
   it goes.
+- **Tell us.** Pause, and one key takes a picture of the game and opens a GitHub issue with
+  the level, the place and how smoothly it runs filled in, under the right labels.
 - **Take it along.** Your whole progress fits in one link, or in a file. Opened on another
   device it is added to what is there: the better time stays, and nothing is lost.
 - **The 2021 game**, all 59 levels of it, at

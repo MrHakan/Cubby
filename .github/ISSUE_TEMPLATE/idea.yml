@@ -1,0 +1,26 @@
+name: "Fikir / An idea"
+description: "Neyi daha iyi yapabiliriz? What could be better?"
+labels: ["enhancement", "from the game"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: "Neyi değiştirirdin? / What would you change?"
+      description: "Birkaç kelime yeter. A few words will do."
+    validations:
+      required: true
+  - type: textarea
+    id: picture
+    attributes:
+      label: "Ekran görüntüsü / Picture"
+      description: "Oyundan geldiysen resim panoda: buraya yapıştır (Ctrl+V), ya da indirdiğin resmi sürükle. If you came from the game it is on your clipboard: paste it here, or drop in the one you saved."
+    validations:
+      required: false
+  - type: textarea
+    id: facts
+    attributes:
+      label: "Oyundan / From the game"
+      description: "Oyun doldurur. Elle açtıysan boş bırakabilirsin. The game fills this in. Leave it empty if you came here by yourself."
+      render: text
+    validations:
+      required: false
