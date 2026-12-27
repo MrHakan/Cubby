@@ -447,7 +447,7 @@ function teamResult(id) {
 }
 
 /** What each thing that happens feels like: how hard, and for how long. */
-const FEEL = { die: [0.9, 180], slamland: [0.6, 90], bosshit: [1, 220], break: [0.8, 140], squash: [0.7, 90], toot: [0.7, 120], spring: [0.35, 60], leap: [0.4, 60], taut: [0.2, 40], solved: [0.5, 160], pop: [0.35, 50], walljump: [0.15, 30], bell: [0.2, 60], note: [0.3, 90] };
+const FEEL = { die: [0.9, 180], slamland: [0.6, 90], bosshit: [1, 220], break: [0.8, 140], squash: [0.7, 90], toot: [0.7, 120], spring: [0.35, 60], leap: [0.4, 60], taut: [0.2, 40], solved: [0.5, 160], wear: [0.5, 300], mist: [0.4, 90], uncurse: [1, 600], pop: [0.35, 50], walljump: [0.15, 30], bell: [0.2, 60], note: [0.3, 90] };
 game.on.events = (events, world) => {
   book.events(events, world);
   for (const e of events) {
@@ -455,6 +455,19 @@ game.on.events = (events, world) => {
     else if (FEEL[e.type]) input.rumble(...FEEL[e.type]);
   }
 };
+/** A talisman is on somebody. Say what that means: to them, and to those who only see them stare. */
+let staring = '', stared = 0;
+function wonder(dt) {
+  const w = game.world, L = w.level;
+  if (!L.talismans.length || game.mode !== 'play') { staring = ''; return; }
+  const d = L.duets.find((k) => k.slot === L.talismans[0].slot), about = !w.broken && w.s.x > d.x0 - 6 && w.s.x < d.x1;
+  const now = !about ? '' : w.wear >= 0 ? 'me' : L.talismans.some((k) => w.wearer(k.eye) !== null) ? 'them' : '';
+  if (now === 'me') { const was = stared; stared += dt; if (was < 14 && stared >= 14) toast(t('Hold {key} to take it off', { key: t(input.names.shift) }), 5200); }
+  if (now === staring) return;
+  staring = now; stared = 0;
+  if (now === 'me') toast(t('You can’t look away. Show them where to step'), 5200);
+  else if (now === 'them') toast(t('They can see a way across. You can’t'), 5200);
+}
 let seenAt = 0;
 let shown = '';
 game.on.frame = () => {
@@ -475,6 +488,7 @@ game.on.frame = () => {
   }
   if (screen !== null || (game.mode !== 'play' && game.mode !== 'replay')) return;
   if (game.mode === 'play') book.frame(game.world, dt);
+  wonder(dt);
   const now = clock(game.clock).slice(0, -1);
   if (now !== shown) { $('#clock').textContent = now; shown = now; }
 };

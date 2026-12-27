@@ -112,6 +112,11 @@ be switched in Settings.
   rope, lean to swing, or let a friend walk off and pull you up. Falling costs the climb
   back, or puts you down beside whoever is still standing. The invite link leads
   straight to the rope.
+- **Three talismans.** In three levels, and only with company, there is a way across
+  that nobody can see but whoever puts the talisman on. They are too amazed by it to
+  move, so they point while the others walk. Come down on what holds the spell, and
+  it cracks: the way appears for everybody. Three and four players get talismans that
+  show a part each, or gates to hold for one another.
 - **A scrapbook** of things worth trying once, **a band room** where you decide
   who plays, and **a camera**.
 - **It works offline** after the first visit, and installs to a home screen.
@@ -174,6 +179,7 @@ node tools/duets.mjs            # finish every room for company, for two, three 
 node tools/duets.mjs --levels   # and every level with those rooms built in
 node tools/duets.mjs --bosses   # and every fight, from each player's side
 node tools/test-duets.mjs       # change the level under somebody's feet, over and over
+node tools/test-talisman.mjs    # two hands on one talisman, lost lines, people who come and go halfway
 node tools/test-together.mjs    # come out of portals everywhere, and leave no level alone
 node tools/test-net.mjs         # signatures, relays, portals, and strangers who send rubbish
 node tools/test-rope.mjs        # the rope on a slow line, people coming and going, every level on it
@@ -213,7 +219,10 @@ world, starting from the bell it started from.
 
 `src/levels/duets.js` draws seven rooms, each for any number from two to four, and
 `src/levels/party.js` builds two of them into a level wherever two of its own
-rooms meet on open ground.
+rooms meet on open ground. Three more are for the talismans, one each in 2-4, 4-3
+and 6-3. Their blocks are as solid for one player as for another while the talismans
+are worn; who gets to see them is only a matter of drawing. If two people take the
+same one at once, every game works out alike who had it first.
 
 `tools/duets.mjs` searches a duet like a sliding puzzle: at any moment one player
 moves, in the real simulation at human timing, and the rest stand still on a plate

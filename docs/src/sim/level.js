@@ -91,7 +91,10 @@ export function parseLevel(data) {
     notes: [], graces: [], bells: [], flips: [], shells: [], walkers: [],
     movers: [], signs: [], horns: [], strings: [], tune: [],
     // Company: plates to hold, spots to stand on, and what each plate works.
-    holds: [], stands: [], channels: [], chan: null, duets: data.duets || [], party: data.party || 1,
+    holds: [], stands: [], channels: [], chan: null,
+    // Talismans, what breaks their spell, and which talisman shows a block nobody else can see (1 for the first).
+    talismans: [], smashes: [], veil: null,
+    duets: data.duets || [], party: data.party || 1,
     chase: data.chase || null,
     boss: null,
     skyOpen: !!data.skyOpen,
@@ -140,10 +143,13 @@ export function parseLevel(data) {
             break;
           }
           if (spec.stand) { level.stands.push(c); break; }
+          if (spec.smash) { level.smashes.push(c); break; }
+          if (spec.talisman) { level.talismans.push({ ...c, ch: channel(spec.talisman), eye: spec.eye }); break; }
           if (spec.hold) { level.holds.push({ ...c, ch: channel(spec.hold) }); break; }
           if (spec.gate || spec.bridge || spec.sheath) {
             level.tiles[y * w + x] = spec.gate ? T.GATE : spec.bridge ? T.BRIDGE : T.SHEATH;
             level.chan[y * w + x] = channel(spec.gate || spec.bridge || spec.sheath) + 1;
+            if (spec.eye !== undefined) (level.veil ||= new Uint8Array(w * h))[y * w + x] = spec.eye + 1;
             break;
           }
           if (spec.sign) { level.signs.push({ x: x + 0.5, y: y + 0.5, text: spec.sign }); break; }
@@ -176,6 +182,8 @@ export function parseLevel(data) {
     if (k.x1 === null) throw new Error(`${data.id}: string '${k.ch}' has only one end`);
     if (k.x1 < k.x0) [k.x0, k.y0, k.x1, k.y1] = [k.x1, k.y1, k.x0, k.y0];
   }
+  for (const k of [...level.talismans, ...level.smashes]) k.slot = level.duets.find((d) => k.x > d.x0 && k.x < d.x1)?.slot ?? 0;     // (it is read once without its road, to see how high it is)
+  level.talismans.sort((a, b) => a.eye - b.eye);
   // The tune is played from left to right, whatever order it was read in.
   level.tune.sort((a, b) => a.x - b.x || a.y - b.y);
   // A boss has swallowed the notes. Where they turn up depends on the fight.

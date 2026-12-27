@@ -504,6 +504,13 @@ export const TR = {
   'Hold every plate, and one of you can hit it': 'Bütün plakaları tutun, biriniz vursun',
   'Somebody holds the floor open': 'Biri zemini açık tutsun',
 
+  // --- tılsım
+  'Whoever takes it sees the way. The others walk it': 'Tılsımı alan yolu görür, ötekiler yürür',
+  'Each of you will see a part of the way. The others walk it': 'Her tılsım yolun bir kısmını gösterir. Ötekiler yürür',
+  'You can’t look away. Show them where to step': 'Gözünü alamıyorsun! Nereye basacaklarını göster',
+  'They can see a way across. You can’t': 'O bir yol görüyor, sen göremiyorsun',
+  'Hold {key} to take it off': 'Çıkarmak için {key} tuşunu basılı tut',
+
   // --- davet, işaretler, takım süreleri
   'Invite a friend': 'Arkadaşını davet et',
   'Come and play Cubby with me': 'Gel, birlikte Cubby oynayalım',

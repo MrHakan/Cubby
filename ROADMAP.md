@@ -153,6 +153,9 @@ and no list of rooms: the level you are in is the room.
 - **A link brings a friend straight to you**, into a room with no portal, so nobody
   else can see it. The page it opens has a picture of its own for whatever app you
   send it in, and the room's name comes after the `#`, where only the game reads it.
+- **Three talismans in the whole game**, in 2-4, 4-3 and 6-3. Whoever puts one on sees
+  a way across that nobody else can, and can do nothing but stare and point. The
+  blocks are solid for everybody; only the drawing differs, so all games agree.
 - **Eight pictures**, never words. The level's rooms need "wait" and "go", in any
   language.
 - **A menu stops nobody else.** The world goes on behind it, nothing can hurt whoever
@@ -164,6 +167,19 @@ and no list of rooms: the level you are in is the room.
 - **Shared runs set times of their own**, for two, three and four. The same people
   have to be there from the start line to the way out, and everybody's game has to
   say so. The time is the longest any of them counted.
+
+### Tied together
+
+- **A mode of its own**, with levels drawn for it. A rope added to the campaign would
+  only have been in the way there.
+- **Kinder than other rope games.** Bread & Fred was faulted for a rope of fixed length,
+  jumps timed to the frame, and falls that lose a fifth of the game. So this one
+  stretches, there is a bell in every room, and a fall costs the climb back up or puts
+  you down beside whoever is still standing.
+- **It lies round corners**, because that is what made Chained Together fun: being the
+  anchor, being the weight, and being hauled over an edge.
+- **Nothing asks for a jump in step.** Friends are heard of a third of a second late or
+  more, and no rope can hide that, so every level can be done one move at a time.
 
 It borrows its plumbing from the netplay on
 [mrhakan.github.io](https://mrhakan.github.io/): signed messages through public

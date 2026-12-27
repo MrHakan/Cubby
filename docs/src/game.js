@@ -265,7 +265,7 @@ export class Game {
     this.world = new World(this.world.level);
     // With others about it is a start of its own, with nothing found and nothing solved. They can come too.
     if (others.length) { this.round = (Math.max(this.round, ...others.map((f) => f.round)) + 1) % 60000; this._where(); }
-    else this.world.settle(solved, latched);
+    else { this.world.settle(solved, latched); this.world.broken = solved; }
     this._start();
     this.tries = old;
     this.input.release();
@@ -322,6 +322,7 @@ export class Game {
     if (s.chase && friend?.hush != null) { const x = across(partyOf(L, friend.party), L, friend.hush); if (x !== null && x < s.x - 3) s.chase = { on: true, x }; }
     // What is behind us was somebody else's to solve.
     for (const d of L.duets) if (d.below ? s.y < d.below : s.x > d.x1) w.solved |= 1 << d.slot;
+    w.broken |= w.solved;
     w.footing = { x: s.x, y: good.y };
     w.safeAt = { x: s.x, y: s.y };
     w.checkpoint = w._copy(s);
@@ -442,6 +443,8 @@ export class Game {
   _crowd() {
     const w = this.world, { net } = this, now = net.now();
     w.id = net.office.me || '';
+    // A talisman is the same one in every layout that has it.
+    if (w.level.talismans.length) w.claims = net.here().flatMap((f) => (f.wear && w.level.talismans[f.wear.eye] ? [{ id: f.id, ...f.wear }] : []));
     w.crowd = net.here().flatMap((f) => {
       const p = f.pose(now, (i) => w.movers[i] || null), x = p.place === w.level.place && p.round === this.round && !p.dead && !p.hidden ? this.fit(p, w.level) : null;
       return x === null ? [] : [{ id: f.id, x, y: p.y, big: p.big, ground: p.ground && p.g > 0 }];
@@ -549,6 +552,7 @@ export class Game {
       x: s.x, y: s.y, big: s.big, ground: s.ground || s.rail >= 0, slam: s.slam, dead: s.dead > 0, g: s.g, face: s.face, hidden: s.horn >= 0, started: s.started && !s.won,
       ride: m ? s.mover : -1, rx: m ? m.x : 0, ry: m ? m.y : 0, tick: w.tick, notes: w.found, doors: s.doors,
       where: this.where, party: w.level.party, solved: w.solved, latched: w.latched & 65535, boss: s.boss ? s.boss.hits : this.roped ? s.bell + 1 : 0, resting: this.mode === 'paused', line: this.net.office.line?.ms,
+      wear: w.wear >= 0 ? [w.wear, w.wornAt] : null,
       // Whoever is away has no say in where the boss is, or the Hush.
       view: s.boss && s.dead <= 0 && this.mode !== 'paused' ? bossView(s.boss) : null,
       hush: s.chase?.on && s.dead <= 0 && this.mode !== 'paused' ? s.chase.x : null,
@@ -667,6 +671,7 @@ export class Game {
     for (const e of w.events) {
       if (e.type === 'bell' && this.now) this.now.bells.push([e.index, this.now.n]);
       if (e.type === 'spawn') { if (this.now) this._cut(); this.prev.x = w.s.x; this.prev.y = w.s.y; this.on.note?.(this); }
+      else if (e.type === 'back') { this.prev.x = w.s.x; this.prev.y = w.s.y; }
       else if (e.type === 'note' || e.type === 'grace') this.on.note?.(this, e);
       else if (e.type === 'start' && this.mode === 'play') {
         const theirs = this.net?.clock();
