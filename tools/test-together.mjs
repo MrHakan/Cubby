@@ -205,6 +205,10 @@ let races = 0, back = 0, slowest = 0;
     away.drive = 'frames'; away.g.resume(); run(600);
     check(`${where}: nor on coming back`, away.g.world.s.deaths === 0 && ![...stays.net.friends.values()][0].resting, `${away.g.world.s.deaths}`);
     check(`${where}: and then the clocks are right`, Math.abs(away.g.world.tick - stays.g.world.tick) < 60, `${away.g.world.tick} ${stays.g.world.tick}`);
+    // Starting over from the menu closes the menu.
+    away.g.pause(); away.g.audio.song = () => {}; away.g.recorder = null; away.g.now = null; away.g._start = () => {}; away.g.restart();
+    check(`${where}: starting over from the menu plays on`, away.g.mode === 'play' && away.g.round === 1, `${away.g.mode} ${away.g.round}`);
+    away.g.round = 0; away.net.at(away.g.world.level.place, 0); away.g.world.settle(7, 0); run(1500);
     if (index === 7) {
       // Gone for good, as far as the others can tell. And back.
       away.g.pause(); if (how === 'hidden') away.drive = 'hidden';

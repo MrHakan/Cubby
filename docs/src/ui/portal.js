@@ -5,6 +5,7 @@
 import { t } from '../core/i18n.js';
 import { $, el, hand, home } from './dom.js';
 import { EMOTES, icon } from '../render/emotes.js';
+import { glyph } from './icons.js';
 import { Office } from '../net/office.js';
 import { Portals } from '../net/portals.js';
 import { COATS } from '../render/cubby.js';
@@ -13,6 +14,11 @@ import { dayOf, getDaily } from '../levels/daily.js';
 import { locate, partyOf } from '../levels/party.js';
 
 const STALE = 30;                        // minutes after which our own address no longer leads back to a room
+const LEARNT = 3;                        // how often a sign says in words what its picture means
+/** What each state of things looks like. Those that ask something of you keep their words. */
+const DOTS = '<span class="dots"><i></i><i></i><i></i></span>';
+const PICTURE = { open: 'portal', waiting: 'portal', through: 'portal', calling: 'link', together: null, here: 'wait', there: 'flag', coming: 'go', follow: 'go', anew: 'again', before: 'back', leave: 'door' };
+const ASKS = new Set(['anew', 'before', 'leave']);
 const LINGER = 40000;                    // how long the post office stays open with nobody in a level
 
 export class PortalDesk {
@@ -288,7 +294,7 @@ export class PortalDesk {
     // Something new to do makes a sound, so you look up.
     if (['follow', 'anew', 'leave'].includes(what) && !this.said.startsWith(what)) this.audio.portal('open');
     this.said = now;
-    b.className = what;
+    b.classList.remove(...Object.keys(PICTURE)); b.classList.add(what);
     b.disabled = idle;
     $('#portal-who').replaceChildren(...friends.map((f) => {
       const c = el('i', { className: this.net.beside(f) ? '' : 'far' });
@@ -310,6 +316,18 @@ export class PortalDesk {
       together: () => t(friends.length === 1 ? 'You are not alone' : 'There are {n} of you', { n: friends.length + 1 }),
     }[what]();
     $('#portal-text').textContent = line;
+    b.setAttribute('aria-label', line);
+    const f = what === 'follow' && this.gone, pic = PICTURE[what];
+    // Which level they are in says more than any arrow.
+    $('#portal-icon').innerHTML = `${pic ? glyph(pic) : ''}${f ? (f.where < LEVELS.length ? `<b>${LEVELS[f.where].id}</b>` : glyph('today')) : ''}${what === 'waiting' || what === 'calling' ? DOTS : ''}`;
+    // In words the first few times, and only for as long as it takes to read them.
+    clearTimeout(this.folding);
+    if (ASKS.has(what)) b.classList.remove('fold');
+    else {
+      const known = what === 'together' || (this.save.data?.tally[`sign-${what}`] || 0) >= LEARNT;
+      b.classList.toggle('fold', known);
+      if (!known) { this.save.tally(`sign-${what}`); this.folding = setTimeout(() => b.classList.add('fold'), 5000); }
+    }
     $('#portal-key').hidden = idle;
   }
 }

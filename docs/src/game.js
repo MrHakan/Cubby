@@ -238,6 +238,7 @@ export class Game {
   }
 
   restart() {
+    this.resume();                    // from the menu, too
     if (this.run) this.run.lost += this.world.time;
     // Tries from the start line still count as tries.
     if (this.now) this._cut(false);

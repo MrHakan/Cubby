@@ -505,7 +505,6 @@ export const TR = {
   'Somebody holds the floor open': 'Biri zemini açık tutsun',
 
   // --- davet, işaretler, takım süreleri
-  'Invite': 'Davet et',
   'Invite a friend': 'Arkadaşını davet et',
   'Come and play Cubby with me': 'Gel, birlikte Cubby oynayalım',
   'Link copied. Send it to a friend': 'Bağlantı kopyalandı. Arkadaşına gönder',
