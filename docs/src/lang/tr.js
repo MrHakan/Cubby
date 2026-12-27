@@ -495,4 +495,6 @@ export const TR = {
   'Hold it for them. Then they hold it for you': 'Önce sen onlara tut. Sonra onlar sana tutar',
   'They lie down while somebody asks them to': 'Biri rica ettiği sürece yatarlar',
   'One high, one low': 'Biri yukarıdan, biri aşağıdan',
+  'One holds the plate, the other can hit it': 'Biri plakayı tutsun, öteki vursun',
+  'Hold every plate, and one of you can hit it': 'Bütün plakaları tutun, biriniz vursun',
 };

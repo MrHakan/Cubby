@@ -7,7 +7,7 @@ import { getDaily } from '../docs/src/levels/daily.js';
 import { across, partyOf } from '../docs/src/levels/party.js';
 import { transplant } from '../docs/src/sim/transplant.js';
 import { BIG, SMALL, World } from '../docs/src/sim/world.js';
-import { catchUp } from '../docs/src/sim/boss.js';
+import { awake, bossView, catchUp, follow, guarded } from '../docs/src/sim/boss.js';
 import { decodeInputs } from '../docs/src/sim/replay.js';
 import { PARS } from '../docs/src/levels/pars.js';
 
@@ -42,6 +42,12 @@ for (const [id, level, demo] of levels) {
         w.solved = 15; w.shield = 0; if (w.on.length) w._ensemble();
         const home = across(w.level, level, w.s.x);
         if (home === null) break;                              // it has run into a room of its own
+        if (level.boss) {
+          // An arena is not the same arena, but it is the same fight.
+          const p = plain.s.boss, q = w.s.boss;
+          check(`${id} step ${i} into ${to}`, !inWall(w) && w.s.notes === plain.s.notes && Math.abs(q.x - p.x) + Math.abs(q.y - p.y) < 1e-6 && q.mode === p.mode && q.hits === p.hits, `${q.mode} ${q.x} for ${p.mode} ${p.x}`);
+          break;
+        }
         if (Math.abs(home - plain.s.x) > 1e-6 || Math.abs(w.s.y - plain.s.y) > 1e-6) { check(`${id} step ${i} into ${to}`, false, `${home.toFixed(3)},${w.s.y.toFixed(3)} for ${plain.s.x.toFixed(3)},${plain.s.y.toFixed(3)}`); break; }
         check(`${id} keeps its notes`, w.level.boss ? w.s.notes === plain.s.notes : (w.found & 1023) === plain.s.notes, `${w.found} for ${plain.s.notes}`);
       }
@@ -102,5 +108,70 @@ for (const L of LEVELS.filter((l) => l.boss)) {
   for (let i = 0; i < 1500 && w.s.boss.hits < 2; i++) { w.shield = 1; w.step(0); catchUp(w, 2); }
   check(`${L.id} is hit from afar`, w.s.boss.hits === 2 && w.s.loose.filter(Boolean).length === 2);
 }
+// In company it keeps its ink on until every plate is held, and not one fewer.
+for (const L of LEVELS.filter((l) => l.boss)) for (const n of [2, 3, 4]) {
+  const l = partyOf(getLevel(L.index), n), w = new World(l), on = (k) => l.holds.slice(0, k).map((h, id) => ({ id: String(id), x: h.x, y: h.y - 0.5 + BIG.hh, big: true, ground: true }));
+  check(`${L.id} for ${n} has a plate for all but one`, l.holds.length === n - 1);
+  const hit = (k) => {
+    w.crowd = on(k);
+    const b = w.s.boss; Object.assign(b, { mode: 'rest', arg: 9, i: 0, t: 0.1, open: true, hits: 0, reel: 0 });
+    Object.assign(w.s, { x: b.x, y: b.y + l.boss.h + BIG.hh + 0.4, vx: 0, vy: -8, big: true, slam: false, ground: false, started: true, dead: 0 });
+    for (let i = 0; i < 20 && !b.hits; i++) w.step(0);
+    return b.hits;
+  };
+  check(`${L.id} for ${n} keeps its ink on`, hit(n - 2) === 0 && guarded(w));
+  check(`${L.id} for ${n} loses it when held`, hit(n - 1) === 1);
+}
+
+// A stranger's boss can say anything that passes for eleven numbers. It must not break ours.
+for (const L of LEVELS.filter((l) => l.boss)) {
+  const w = new World(partyOf(getLevel(L.index), 2)), r = rand(L.index + 5);
+  Object.assign(w.s, { x: 40, started: true });
+  w.crowd = [{ id: 'z', x: 45, y: 5, big: true, ground: true }];
+  let fine = true;
+  for (let i = 0; i < 3000; i++) {
+    follow(w, Array.from({ length: 11 }, (_, k) => (k === 10 ? w.s.boss.hits : r() < 0.5 ? Math.floor(r() * 12) : Math.floor((r() - 0.5) * 120000))), 0.12);
+    w.shield = 1;
+    for (let k = 0; k < 3; k++) w.step(i % 50 < 25 ? 2 : 1);
+    const b = w.s.boss;
+    if (!Number.isFinite(b.x + b.y + b.t + b.from + b.to) || w.s.shots.length > 60) { fine = false; break; }
+  }
+  for (let i = 0; i < 120 * 30; i++) w.step(0);
+  check(`${L.id} shrugs off a nonsense boss`, fine && w.s.boss.x > w.level.entry.len && w.s.boss.x < w.w && w.s.boss.y < 40, `${w.s.boss.mode} at ${w.s.boss.x},${w.s.boss.y}`);
+}
+
+// One boss for everybody, though every game runs its own and hears from the others late.
+const agree = [];
+for (const L of LEVELS.filter((l) => l.boss)) for (const n of [2, 3]) {
+  const l = partyOf(getLevel(L.index), n), LATE = 26, EVERY = 19, post = [];
+  const all = Array.from({ length: n }, (_, i) => { const w = new World(l); Object.assign(w, { id: 'abc'[i] }); Object.assign(w.s, { x: 36 + i * 2, y: l.boss.y + 1, started: true }); return { w, r: rand(L.index * 7 + i + 1), m: 0, left: 0, trail: [], heard: new Map() }; });
+  let same = 0, counted = 0, most = 0, moved = 0;
+  for (let t = 0; t < 120 * 60; t++) {
+    for (const p of all) {
+      if (--p.left < 0) { p.left = 6 + p.r() * 30; p.m = (p.r() < 0.5 ? 2 : p.r() < 0.8 ? 1 : 0) | (p.r() < 0.4 ? 4 : 0) | (p.r() < 0.1 ? 8 : 0); }
+      // Where the others were a quarter of a second ago is all anybody ever sees.
+      p.w.crowd = all.filter((q) => q !== p).flatMap((q) => { const k = q.trail.at(-31); return k && !k.dead ? [{ id: q.w.id, ...k }] : []; });
+      const s = p.w.s;
+      let lead = null;
+      for (const [id, v] of p.heard) if (awake(v.view) && id < (lead?.id ?? (s.boss.mode !== 'sleep' && s.dead <= 0 ? p.w.id : '~'))) lead = { id, v };
+      if (lead?.v.news) { lead.v.news = false; if (follow(p.w, lead.v.view, 0.12)) moved++; }
+      for (const v of p.heard.values()) if (v.view[10] > s.boss.hits) catchUp(p.w, v.view[10]);
+      p.w.step(p.m);
+      p.trail.push({ x: s.x, y: s.y, big: s.big, ground: s.ground, dead: s.dead > 0 });
+      if (t % EVERY === 0 && s.dead <= 0) post.push({ at: t + LATE, from: p, view: bossView(s.boss) });
+    }
+    while (post.length && post[0].at <= t) { const m = post.shift(); for (const p of all) if (p !== m.from) p.heard.set(m.from.w.id, { view: m.view, news: true }); }
+    const up = all.filter((p) => p.w.s.dead <= 0 && p.w.s.boss.mode !== 'sleep');
+    if (t < 600 || up.length < 2) continue;
+    counted++;
+    const [a, b] = up.map((p) => p.w.s.boss), gap = Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+    if (gap < 2.2) same++;
+    most = Math.max(most, Math.abs(a.hits - b.hits));
+  }
+  agree.push(same / counted);
+  check(`${L.id} for ${n} is one boss`, counted > 1500 && same / counted > 0.85 && most <= 1, `together ${((same / counted) * 100).toFixed(0)}% of ${counted}, put right ${moved} times`);
+}
+console.log(`one boss for everybody ${(Math.min(...agree) * 100).toFixed(0)} to ${(Math.max(...agree) * 100).toFixed(0)}% of the time`);
+
 console.log(failed ? `${failed} failures` : `all good: ${levels.length} levels in four sizes, changed ${changes} times under somebody's feet`);
 process.exit(failed ? 1 : 0);

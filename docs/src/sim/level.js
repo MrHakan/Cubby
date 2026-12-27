@@ -126,7 +126,7 @@ export function parseLevel(data) {
         case 'o': level.shells.push(c); break;
         case 'H': level.walkers.push({ kind: 'hushling', x: x + 0.5, y: y + 0.35, dir: -1 }); break;
         case 'T': level.walkers.push({ kind: 'spitter', x: x + 0.5, y: y + 0.35, dir: -1 }); break;
-        case 'W': level.boss = { ...data.boss, x: x + 0.5, y }; break;
+        case 'W': level.boss = { ...data.boss, x: x + 0.5, y, guard: data.boss.guard ? channel(data.boss.guard) : -1 }; break;
         default: {
           if (!isLegend(ch)) throw new Error(`${data.id}: unknown tile '${ch}' at ${x},${y}`);
           if (seen[y * w + x]) break;

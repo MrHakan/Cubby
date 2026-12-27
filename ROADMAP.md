@@ -131,8 +131,11 @@ and no list of rooms: the level you are in is the room.
 - **Notes and doors are shared**, so you can split up, and a hit on a boss counts
   for everybody.
 - **The level is rebuilt for however many there are.** Two of seven rooms made for
-  company go in between its own, drawn for two, three or four. Bosses, the chase
-  in 5-5 and the tower in 3-5 have nowhere to put them, and stay as they are.
+  company go in between its own, drawn for two, three or four. The chase in 5-5
+  and the tower in 3-5 have nowhere to put them, and stay as they are.
+- **Bosses get an arena of their own for company**, and keep their ink on: it only
+  parts while there is somebody on every plate, and there is a plate for all but
+  one. The others hold, and that one comes down on its head.
 - **The change is the show**: a wave goes out from you, every block jumps, turns
   and comes down as part of the new map.
 - **Nobody is left stuck.** Once anybody gets through a duet it stays open, and if

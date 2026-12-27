@@ -3,6 +3,7 @@
  *
  *   node tools/duets.mjs                 every duet, for two, three and four
  *   node tools/duets.mjs --levels [ids]  every level with its duets built in
+ *   node tools/duets.mjs --bosses        every fight: one to hit it, the rest to hold
  *
  * A duet is searched like a sliding puzzle: at any moment one player moves and
  * the rest stand still on a plate, on a mark, or where they came in. Each move is
@@ -16,6 +17,7 @@ import { partyOf, slotsOf } from '../docs/src/levels/party.js';
 import { LEVELS, getLevel, stand } from '../docs/src/levels/index.js';
 import { getDaily } from '../docs/src/levels/daily.js';
 import { BIG, World } from '../docs/src/sim/world.js';
+import { catchUp, guarded } from '../docs/src/sim/boss.js';
 import { PARS } from '../docs/src/levels/pars.js';
 import { decodeInputs } from '../docs/src/sim/replay.js';
 import { solve } from './solver.mjs';
@@ -109,15 +111,40 @@ function proveLevel(level, n) {
   return { ok: false, stuck: proveLevel.stuck };
 }
 
+/**
+ * A fight for `n`, from one player's side. The one who hits it has to win with the
+ * others on their plates. And each of the others has to live through the same
+ * fight, being on their plate every time it is worn out.
+ */
+function proveFight(level, n, role) {
+  const L = partyOf(level, n), plates = L.holds.map((h, i) => ({ id: String(i + 1), x: h.x, y: h.y - 0.5 + BIG.hh, big: true, ground: true }));
+  const hitter = { id: '9', x: L.boss.x - 7, y: L.boss.y + BIG.hh, big: true, ground: true };
+  for (const [budget, hold] of [[60000, 14], [100000, 14], [100000, 8]]) {
+    const r = role < 0
+      ? solve(L, { budget, hold, setup: (w) => { w.crowd = plates; } })
+      : solve(L, {
+        budget, hold, post: { x: L.holds[role].x, y: L.holds[role].y - 0.5 },
+        setup: (w) => { w.id = plates[role].id; w.crowd = [...plates.filter((_, i) => i !== role), hitter]; },
+        // Somebody comes down on it 1.3 seconds into every rest, if it is held just then.
+        referee: (w) => { const b = w.s.boss; if (b.open && b.t >= 1.3 && b.t < 1.3 + 1.5 / 120 && !guarded(w)) catchUp(w, b.hits + 1); },
+      });
+    if (r.ok) return { ok: true, time: r.time, tight: hold < 14 };
+    proveFight.stuck = r.stuckAt;
+  }
+  return { ok: false, stuck: proveFight.stuck };
+}
+
 if (!isMainThread) parentPort.on('message', (j) => {
   const t0 = Date.now();
   let r;
-  try { r = j.duet ? proveDuet(j.duet, j.n) : proveLevel(j.day ? getDaily(j.day)[1] : getLevel(j.index), j.n); } catch (e) { r = { ok: false, stuck: e.stack }; }
+  try { r = j.duet ? proveDuet(j.duet, j.n) : j.role !== undefined ? proveFight(getLevel(j.index), j.n, j.role) : proveLevel(j.day ? getDaily(j.day)[1] : getLevel(j.index), j.n); } catch (e) { r = { ok: false, stuck: e.stack }; }
   parentPort.postMessage({ ...j, ...r, ms: Date.now() - t0 });
 });
 else {
   const args = process.argv.slice(2), ids = args.filter((a) => /^\d-\d$/.test(a)), jobs = [];
-  if (args.includes('--levels')) {
+  if (args.includes('--bosses')) {
+    for (const l of LEVELS.filter((k) => k.boss && (!ids.length || ids.includes(k.id)))) for (const n of [2, 3, 4]) for (let role = -1; role < n - 1; role++) jobs.push({ index: l.index, n, role, tag: `${l.id} for ${n}, ${role < 0 ? 'hitting' : `plate ${role + 1}`}` });
+  } else if (args.includes('--levels')) {
     for (const l of LEVELS) if ((!ids.length || ids.includes(l.id)) && slotsOf(getLevel(l.index)).length) for (const n of [2, 3, 4]) jobs.push({ index: l.index, n, tag: `${l.id} for ${n}` });
     if (!ids.length) for (let day = 1; day <= 14; day++) jobs.push({ day, n: 2, tag: `day ${day} for 2` });
   } else for (const name of Object.keys(DUETS)) for (const n of [2, 3, 4]) if (!args.length || args.includes(name)) jobs.push({ duet: name, n, tag: `${name} for ${n}` });
@@ -132,7 +159,7 @@ else {
       const next = () => { const j = jobs.shift(); if (j) w.postMessage(j); else { w.terminate(); if (--live === 0) done(); } };
       w.on('message', (r) => {
         if (!r.ok) failed++;
-        const more = r.duet ? (r.won ? r.won.join(', ') : 'no way through') + (r.trapped?.length ? `; stuck behind: ${r.trapped.join(', ')}` : '') + (r.alone ? '; one could do it alone' : '') + (r.spare ? '; not everybody is needed' : '') : r.ok ? `${r.time.toFixed(1)} s` : JSON.stringify(r.stuck);
+        const more = r.duet ? (r.won ? r.won.join(', ') : 'no way through') + (r.trapped?.length ? `; stuck behind: ${r.trapped.join(', ')}` : '') + (r.alone ? '; one could do it alone' : '') + (r.spare ? '; not everybody is needed' : '') : r.ok ? `${r.time.toFixed(1)} s${r.tight ? ', tight' : ''}` : JSON.stringify(r.stuck);
         console.log(`  ${r.ok ? 'ok  ' : 'FAIL'} ${r.tag.padEnd(16)} ${more}  ${r.ms} ms`);
         next();
       });

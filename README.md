@@ -79,7 +79,9 @@ be switched in Settings.
   the whole map comes apart, block by block, and lands as a different one, with
   rooms nobody can get through alone: plates to hold for each other, bridges that
   are only there while somebody stands still, walls you climb off a friend's
-  head. A third and a fourth player change them again. If they leave, the level
+  head. A third and a fourth player change them again. Boss arenas are redrawn
+  too, and the boss keeps its ink on until the others hold every plate, so that
+  one of you can hit it. If they leave, the level
   folds back to one, and you carry on from where you are.
 - **A scrapbook** of things worth trying once, **a band room** where you decide
   who plays, and **a camera**.
@@ -141,6 +143,7 @@ node tools/test.mjs             # demos and ghosts repeat; nothing gets stuck in
 node tools/test-play.mjs        # helping hands, replays, levels in links
 node tools/duets.mjs            # finish every room for company, for two, three and four
 node tools/duets.mjs --levels   # and every level with those rooms built in
+node tools/duets.mjs --bosses   # and every fight, from each player's side
 node tools/test-duets.mjs       # change the level under somebody's feet, over and over
 node tools/test-net.mjs         # signatures, relays, portals, and strangers who send rubbish
 node tools/lint.mjs             # no floating thorns, no missing translations
@@ -195,6 +198,18 @@ never had.
 On screen it is one number in the vertex shader. Both layouts are drawn at once,
 and a wave goes out from Cubby: each block it reaches in the old one lets go, and
 each in the new one turns and lands.
+
+### One boss, several games
+
+Everybody's game runs its own copy of the boss. They agree because nothing in it is
+random and it picks whom to go for in an order they all work out alike. Six times a
+second each player also says what theirs is doing, and if two have drifted apart,
+the one first by key is right: the others take it over, a moment further on. With a
+fifth of a second of delay the copies are in the same place at least 96% of the time.
+
+A fight is proven once for the player who hits, with the others on their plates,
+and once for each of the others, who have to live through it and be on their plate
+every time the boss is worn out.
 
 ### Portals have no server
 

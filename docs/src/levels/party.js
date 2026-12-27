@@ -3,10 +3,12 @@
  *
  * A level is a row of rooms. For company, some duets are built in where two rooms
  * meet, and the row gets longer. Every layout of a level knows which piece of it
- * is which, so that a place in one can be found in another.
+ * is which, so that a place in one can be found in another. A boss has only its
+ * arena, which is drawn again instead (see arenas.js).
  */
 import { joinRooms, parseLevel } from '../sim/level.js';
 import { DUETS, castOf, setAt } from './duets.js';
+import { arenaFor } from './arenas.js';
 
 /** Where a duet can stand: after which room, and how high the ground is there. */
 export function slotsOf(level) {
@@ -54,7 +56,13 @@ export function piecesOf(level) {
 
 /** @returns {object} level data with the duets in it, road and all, ready to parse */
 function arrange(level, n) {
-  const { data } = level, slots = slotsOf(level), rooms = [], pieces = [], duets = [], legend = { ...data.legend }, channels = {};
+  const { data } = level;
+  if (data.boss) {
+    // A boss has one room, and it is that room that changes.
+    const { room, legend, channels, boss } = arenaFor(data.rooms[1], data.boss, n, level.entry.len);
+    return { data: { ...data, rooms: [data.rooms[0], room], legend: { ...data.legend, ...legend }, channels, boss, party: n }, pieces: level.pieces };
+  }
+  const slots = slotsOf(level), rooms = [], pieces = [], duets = [], legend = { ...data.legend }, channels = {};
   let x = 0, next = 0;
   const letter = () => String.fromCodePoint(0x3b1 + next++);
   const lay = (key, text, w) => { rooms.push(text); pieces.push({ key, x, w }); x += w; };

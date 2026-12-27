@@ -3,6 +3,7 @@
  * asleep in the scenery, whatever large animals are passing through, and the
  * boss. Only the last two exist in the simulation. The others are company.
  */
+import { guarded } from '../sim/boss.js';
 import { T } from '../sim/level.js';
 import { FRIENDS, FREED } from '../levels/friends.js';
 import { drawCreature, drawGiant, drawSpitter, BOSS_SCALE } from './creatures.js';
@@ -186,7 +187,7 @@ export class Cast {
   }
 
   _boss(B, dt, t, beat) {
-    const g = this.boss, b = this.place.world.s.boss, spec = this.place.level.boss;
+    const g = this.boss, { world } = this.place, b = world.s.boss, spec = this.place.level.boss;
     const kind = spec.kind, S = BOSS_SCALE[kind], m = b.mode, free = m === 'free';
     g.healed = damp(g.healed, free ? 1.01 : (b.hits / spec.hits) * 0.86, 5, dt);
     g.freed = free ? g.freed + dt : 0;
@@ -222,12 +223,26 @@ export class Cast {
       ink: !free || g.healed < 0.99, healed: g.healed, flash: g.flash, primer: this.primer, t,
     });
 
+    // In company it keeps its ink on, in plates of its own, until everybody is on theirs.
+    const shut = spec.guard >= 0 && !free && b.reel <= 0 && guarded(world);
+    g.shell = damp(g.shell || 0, shut ? 1 : 0, shut ? 5 : 9, dt);
+    if (spec.guard >= 0 && g.shell > 0.02 && !free) {
+      const col = KEY.lent[spec.guard % KEY.lent.length], out = 1.18 + (1 - g.shell) * 1.6, size = 0.3 * Math.sqrt(g.shell), cy = b.y + spec.h * 0.52;
+      for (let k = 0; k < 22; k++) {
+        // Spread evenly over an egg, and slowly turning.
+        const v = 1 - ((k + 0.5) / 22) * 2, r = Math.sqrt(1 - v * v), a = k * 2.39996 + t * (m === 'rest' ? 0.5 : 1.3);
+        const x = b.x + Math.cos(a) * r * (spec.hw + 0.35) * out, y = cy + v * (spec.h * 0.62 + 0.2) * out, z = -0.5 + Math.sin(a) * r * 1.5 * out;
+        B.box(x, y, z, size, size, 0.1, KEY.ink, { ink: 1, rot: a * 0.5 + k, yaw: a, bevel: 0.04 });
+        if (z > -0.7) B.box(x, y, z + 0.1, size * 0.5, size * 0.5, 0.03, col, { rot: a * 0.5 + k, glow: (m === 'rest' ? 0.9 : 0.35) * g.shell, bevel: 0.01 });
+      }
+    }
+
     if (m === 'rest' && b.reel <= 0) {
       // Seeing stars, and an arrow for anyone who wasn't told.
       const top = b.y + spec.h;
       for (let k = 0; k < 4; k++) { const a = t * 4 + k * 1.571; B.box(b.x + Math.cos(a) * spec.hw * 0.8, top + 0.45 + Math.sin(a * 2) * 0.08, Math.sin(a) * 0.7, 0.11, 0.11, 0.05, KEY.note, { rot: a, glow: 1.1, bevel: 0.03 }); }
       const y = top + 1.5 + Math.abs(Math.sin(t * 5)) * 0.35;
-      this.stage.arrow(b.x, y);
+      if (!shut) this.stage.arrow(b.x, y);
     }
     if (!free) this.stage._light(b.x, b.y + spec.h * 0.6, 2.6, 5.5, [0.35, 0.16, 0.8]);
   }

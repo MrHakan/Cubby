@@ -15,7 +15,7 @@ import { PARS } from './levels/pars.js';
 import { requestScenery } from './render/scenery.js';
 import { across, partyOf } from './levels/party.js';
 import { transplant } from './sim/transplant.js';
-import { catchUp } from './sim/boss.js';
+import { awake, bossView, catchUp, follow } from './sim/boss.js';
 
 const MAX_FRAME = 0.1;
 /** Friends know the way by heart, but they stop to look at things. */
@@ -262,11 +262,23 @@ export class Game {
       w.settle(f.solved, f.party === w.level.party ? f.latched : 0);
       if (w.s.boss && f.boss > w.s.boss.hits) catchUp(w, f.boss);
     }
+    if (w.s.boss) this._oneBoss(w);
+  }
+
+  /** One boss for everybody: of those who have woken it, the first by name is right. */
+  _oneBoss(w) {
+    const mine = w.s.boss.mode !== 'sleep' && w.s.dead <= 0 ? w.id : '~';
+    let lead = null;
+    for (const f of this.net.here()) if (f.view && awake(f.view) && f.id < (lead?.id ?? mine)) lead = f;
+    if (!lead?.news) return;
+    lead.news = false;
+    follow(w, lead.view, 0.12);
   }
 
   /** Where the others stand, in our own layout of the level. Once a frame is enough. */
   _crowd() {
     const w = this.world, { net } = this, now = net.now();
+    w.id = net.office.me || '';
     w.crowd = net.here().flatMap((f) => {
       const p = f.pose(now, (i) => w.movers[i] || null), x = p.place === w.level.place && !p.dead && !p.hidden ? this.fit(p, w.level) : null;
       return x === null ? [] : [{ id: f.id, x, y: p.y, big: p.big, ground: p.ground && p.g > 0 }];
@@ -285,7 +297,7 @@ export class Game {
     if (!net || this.mode !== 'play' || this.kind === 'made' || w.s.won) return;
     const have = w.level.party, here = 1 + net.here().length;
     // Nobody is left to hold anything. But don't pull the floor up over a dropped message.
-    const stuck = w.level.duets.some((d) => !(w.solved & (1 << d.slot)));
+    const stuck = w.level.duets.some((d) => !(w.solved & (1 << d.slot))) || (w.s.boss && w.s.boss.mode !== 'free');
     if (here < have && !stuck) { this.coming = null; return; }
     if (here === have) { this.coming = null; } else if (this.coming?.n !== here) this.coming = { n: here, wait: here < have ? 1.2 : 0.25 };
     // Have the next size up standing by, for as long as there is a portal about.
@@ -328,8 +340,8 @@ export class Game {
     const w = this.world, s = w.s, m = s.mover >= 0 ? w.movers[s.mover] : null;
     return {
       x: s.x, y: s.y, big: s.big, ground: s.ground || s.rail >= 0, slam: s.slam, dead: s.dead > 0, g: s.g, face: s.face, hidden: s.horn >= 0, started: s.started && !s.won,
-      ride: m ? s.mover : -1, rx: m ? m.x : 0, ry: m ? m.y : 0, tick: w.tick, notes: w.level.boss ? 0 : w.found, doors: s.doors,
-      party: w.level.party, solved: w.solved, latched: w.latched & 65535, boss: s.boss ? s.boss.hits : 0,
+      ride: m ? s.mover : -1, rx: m ? m.x : 0, ry: m ? m.y : 0, tick: w.tick, notes: w.found, doors: s.doors,
+      party: w.level.party, solved: w.solved, latched: w.latched & 65535, boss: s.boss ? s.boss.hits : 0, view: s.boss && s.dead <= 0 ? bossView(s.boss) : null,
     };
   }
 
