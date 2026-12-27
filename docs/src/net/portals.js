@@ -20,6 +20,7 @@ const STEP = 40;                        // ms between two poses
 const PACK = 160;                       // ms of poses in one message
 const IDLE = 1200;                      // how often somebody standing still says so
 const GONE = 7000;                      // unheard from for this long is gone
+const ROUNDS = 60000;                   // a level can be started over this often
 const MEET = 4000;                      // how long after setting off somebody may still cross our path
 const LAG = 270;                        // how far behind the others are drawn
 
@@ -61,20 +62,22 @@ class Friend {
     this.at = 0;
     this.coat = 0; this.place = ''; this.beat = null;
     this.going = null;                  // the level they have set off for, and when
+    this.round = 0;                     // how often this level has been started over together
+    this.end = null;                    // when they were at the way out with everybody else, by their clock
   }
 
   /** @param {object} m a message that has been checked @param {number} now */
   hear(m, now) {
-    const { place } = this;
+    const { place, round } = this;
     this.at = now;
-    this.coat = m.c; this.place = m.l;
+    this.coat = m.c; this.place = m.l; this.round = m.o || 0;
     this.party = m.z; this.solved = m.u; this.latched = m.q; this.boss = m.b; this.view = m.w || null; this.hush = m.h === undefined ? null : m.h / 10; this.news = true;
     // The quickest message so far says how far apart the clocks are. Creep, in case they part.
     this.drift = Math.min(this.drift + 0.5, now - m.t);
     const last = this.poses.at(-1), n = m.s.length;
     if (last && m.t < last.t - 5000) { this.poses = []; this.drift = now - m.t; }       // they started again
     m.s.forEach((s, i) => {
-      const t = m.t - (n - 1 - i) * STEP, p = { t, place: m.l, x: s[0] / Q, y: s[1] / Q, flags: s[2], ride: s[3], notes: m.n, doors: m.d, party: m.z }, was = this.poses.at(-1);
+      const t = m.t - (n - 1 - i) * STEP, p = { t, place: m.l, round: this.round, x: s[0] / Q, y: s[1] / Q, flags: s[2], ride: s[3], notes: m.n, doors: m.d, party: m.z }, was = this.poses.at(-1);
       if (was && t <= was.t) return;                                                      // late, and already covered
       // Nothing is sent while somebody stands still, so they stood still until just before this.
       if (was && t - was.t > STEP * 1.6 && was.place === p.place) this.poses.push({ ...was, t: t - STEP });
@@ -84,7 +87,7 @@ class Friend {
     const s = this.poses.at(-1);
     this.beat = s.flags & F.started ? { tick: m.k, at: now } : null;
     this.where = m.i;
-    if (place !== m.l) this.since = now;
+    if (place !== m.l || round !== this.round) this.since = now;
   }
 
   _now(now) {
@@ -96,7 +99,7 @@ class Friend {
 
   /** Where they have just been standing in the level they are in now, the latest first, each in their layout of it. */
   footings() {
-    return this.poses.filter((k) => k.place === this.place && k.flags & F.ground && !(k.flags & (F.dead | F.up | F.hidden)) && k.ride < 0)
+    return this.poses.filter((k) => k.place === this.place && k.round === this.round && k.flags & F.ground && !(k.flags & (F.dead | F.up | F.hidden)) && k.ride < 0)
       .map((k) => ({ x: k.x, y: k.y - (k.flags & F.big ? BIG.hh : SMALL.hh), party: k.party })).reverse();
   }
 
@@ -115,7 +118,7 @@ class Friend {
     const u = a === b || far ? 0 : Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t))), dt = a === b || far ? 1 : (b.t - a.t) / 1000;
     const f = a.flags, moving = a !== b && !far;
     return {
-      place: a.place, party: a.party, x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u,
+      place: a.place, round: a.round, party: a.party, x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u,
       vx: moving ? (q.x - p.x) / dt : 0, vy: moving ? (q.y - p.y) / dt : 0,
       big: !!(f & F.big), ground: !!(f & F.ground), slam: !!(f & F.slam), dead: !!(f & F.dead), hidden: !!(f & F.hidden),
       g: f & F.up ? -1 : 1, face: f & F.left ? -1 : 1, charge: true, wall: 0,
@@ -127,7 +130,7 @@ class Friend {
 function readable(m, coats) {
   // A boss is eleven numbers, or not there.
   const boss = m.w === undefined || (Array.isArray(m.w) && m.w.length === 11 && m.w.every((v) => whole(v, -60000, 60000)));
-  return boss && (m.h === undefined || whole(m.h, -1000, 7000)) && HEX16.test(m.l) && whole(m.c, 0, coats - 1) && whole(m.n, 0, 65535) && whole(m.z, 1, MOST) && whole(m.u, 0, 255) && whole(m.q, 0, 65535) && whole(m.b, 0, 9) && whole(m.i, -1, 60000) && whole(m.d, 0, 3) && whole(m.k, 0, 1e8) && Number.isFinite(m.t) && Math.abs(m.t) < 1e13
+  return boss && (m.o === undefined || whole(m.o, 0, ROUNDS)) && (m.h === undefined || whole(m.h, -1000, 7000)) && HEX16.test(m.l) && whole(m.c, 0, coats - 1) && whole(m.n, 0, 65535) && whole(m.z, 1, MOST) && whole(m.u, 0, 255) && whole(m.q, 0, 65535) && whole(m.b, 0, 9) && whole(m.i, -1, 60000) && whole(m.d, 0, 3) && whole(m.k, 0, 1e8) && Number.isFinite(m.t) && Math.abs(m.t) < 1e13
     && Array.isArray(m.s) && m.s.length > 0 && m.s.length <= 8
     && m.s.every((s) => Array.isArray(s) && s.length === 4 && whole(s[0], -100 * Q, 700 * Q) && whole(s[1], -60 * Q, 120 * Q) && whole(s[2], 0, 255) && whole(s[3], -1, 200));
 }
@@ -141,6 +144,7 @@ export class Portals {
     Object.assign(this, { office, coats, now, random });
     this.on = {};                       // appear(portal), join(friend), part(friend), change()
     this.place = null;                  // the level we are in
+    this.round = 0;                     // and which start of it, if it has been started over together
     this.room = null;                   // the room we are in
     this.portal = null;                 // ours, if it is open: { place }
     this.going = null;                  // the last time we set off after a friend: { from, place, n, at }
@@ -148,6 +152,7 @@ export class Portals {
     this.friends = new Map();
     this.found = new Map();             // room -> { room, from, coat, at, first }
     this.told = -Infinity; this.owed = Infinity; this.asked = -Infinity;
+    this.entered = -Infinity; this.anew = -Infinity; this.told4 = new Map();
     this.pack = []; this.sent = -Infinity; this.last = null; this.due = 0;
   }
 
@@ -168,12 +173,13 @@ export class Portals {
   }
 
   /** We are in a level now, or nowhere. Whoever we are with stays with us. */
-  at(place) {
-    if (place === this.place) return;
+  at(place, round = 0) {
+    if (place === this.place && round === this.round) return;
     this._flush();
     if (this.portal) this.shut();
-    this.place = place;
+    this.place = place; this.round = round;
     this.last = null; this.sent = -Infinity;             // tell them at once
+    this.anew = this.now();
     this.found.clear();
     this._listen();
     this.asked = -Infinity;
@@ -185,11 +191,15 @@ export class Portals {
   get portals() { return [...this.found.values()].filter((p) => p.room !== this.room).sort((a, b) => a.first - b.first).slice(0, 3); }
   get full() { return this.friends.size + 1 >= MOST; }
   /** The people here with us, in the same level. */
-  here() { return [...this.friends.values()].filter((f) => f.place === this.place); }
+  here() { return [...this.friends.values()].filter((f) => this.beside(f)); }
+  /** In the same level, and the same start of it. */
+  beside(f) { return f.place === this.place && f.round === this.round; }
+  /** People still in this level who have only just started over, or whom we have: they may be right back. */
+  parted(ms) { const now = this.now(); return [...this.friends.values()].filter((f) => f.place === this.place && f.round !== this.round && now - Math.max(f.since, this.anew) < ms); }
   /** And those who have been in another one for a while, if it is one we could go to. */
-  elsewhere() { const now = this.now(), coming = this.coming(); return [...this.friends.values()].filter((f) => f.place !== this.place && f.where >= 0 && now - f.since > 2500 && !coming.includes(f)); }
+  elsewhere() { const now = this.now(), coming = this.coming(); return [...this.friends.values()].filter((f) => !this.beside(f) && f.where >= 0 && now - f.since > (f.place === this.place ? 300 : 2500) && !coming.includes(f)); }
   /** Those on their way to this one. */
-  coming() { const now = this.now(); return [...this.friends.values()].filter((f) => f.going?.place === this.place && f.place !== this.place && now - f.going.at < MEET); }
+  coming() { const now = this.now(); return [...this.friends.values()].filter((f) => f.going?.place === this.place && !this.beside(f) && now - f.going.at < MEET); }
 
   /** We are off to a friend's level. Saying so first keeps two people from passing each other on the way. */
   go(place) {
@@ -208,10 +218,25 @@ export class Portals {
     return [...this.friends.values()].find((f) => f.going?.place === me.from && now - f.going.at < MEET && (f.going.n - me.n || (f.id < this.office.me ? -1 : 1)) < 0) || null;
   }
 
+  /** Those who say that everybody was at the way out of this level, just now. */
+  left(ms) { const now = this.now(); return [...this.friends.values()].filter((f) => f.end?.place === this.place && now - f.end.at < ms); }
+
+  /** We are at the way out with everybody. `n` is how many of us this run counts for, or 0. */
+  finish(tick, n) { this.office.say(this._word('room', this.room), { v: 1, a: 'end', l: this.place, k: tick, n }); }
+
+  /** A picture over our head. */
+  emote(e) { this.office.say(this._word('room', this.room), { v: 1, a: 'em', e }); }
+
+  /** A room of our own, that nobody can see from outside. A portal opens it to the level, a link to whoever has it. */
+  host() { if (!this.room) { this._enter(Array.from({ length: 16 }, () => Math.floor(this.random() * 16).toString(16)).join('')); this.on.change?.(); } }
+
+  /** Into a room we were given the name of. */
+  join(room) { this.leave(); this._enter(room); this.on.change?.(); }
+
   /** @param {{x:number, y:number, party:number}} spot where it stands, and in which layout of the level */
   open(spot) {
     if (this.portal || !this.place) return;
-    if (!this.room) this._enter(Array.from({ length: 16 }, () => Math.floor(this.random() * 16).toString(16)).join(''));
+    this.host();
     this.portal = { place: this.place, ...spot };
     this._tell();
     this.on.change?.();
@@ -247,6 +272,8 @@ export class Portals {
     this.room = room;
     this.friends.clear();
     this.going = null;
+    this.entered = this.now();
+    this.told4 = new Map();
     this.pack = []; this.last = null; this.sent = -Infinity;
     this._listen();
   }
@@ -254,7 +281,7 @@ export class Portals {
   _tell() {
     this.told = this.now();
     this.owed = Infinity;
-    if (!this.full) this.office.say(this._word('level', this.portal.place), { v: 1, a: 'open', r: this.room, c: this.coat, x: Math.round(this.portal.x * Q), y: Math.round(this.portal.y * Q), z: this.portal.party });
+    if (!this.full) this.office.say(this._word('level', this.portal.place), { v: 1, a: 'open', r: this.room, c: this.coat, x: Math.round(this.portal.x * Q), y: Math.round(this.portal.y * Q), z: this.portal.party, ...(this.round ? { o: this.round } : {}) });
   }
 
   /** @param {string} word @param {string} from @param {object} m */
@@ -265,8 +292,8 @@ export class Portals {
       if (typeof m.r !== 'string' || !HEX16.test(m.r)) return;
       const was = this.found.get(m.r);
       if (m.a === 'shut') { if (was?.from === from) { this.found.delete(m.r); this.on.change?.(); } return; }
-      if (m.a !== 'open' || !whole(m.c, 0, this.coats - 1) || !whole(m.x, 0, 700 * Q) || !whole(m.y, 0, 120 * Q) || !whole(m.z, 1, MOST) || (was && was.from !== from)) return;
-      const spot = { x: m.x / Q, y: m.y / Q, party: m.z };
+      if (m.a !== 'open' || !whole(m.c, 0, this.coats - 1) || !whole(m.x, 0, 700 * Q) || !whole(m.y, 0, 120 * Q) || !whole(m.z, 1, MOST) || !(m.o === undefined || whole(m.o, 0, ROUNDS)) || (was && was.from !== from)) return;
+      const spot = { x: m.x / Q, y: m.y / Q, party: m.z, round: m.o || 0 };
       if (was) { Object.assign(was, spot, { at: now, coat: m.c }); return; }
       // One portal a person, and not so many that they could fill the memory.
       for (const [k, p] of this.found) if (p.from === from) this.found.delete(k);
@@ -280,9 +307,17 @@ export class Portals {
     const f = this.friends.get(from);
     if (m.a === 'bye') { if (f) this._part(f); return; }
     if (m.a === 'go') { if (f && typeof m.l === 'string' && HEX16.test(m.l) && whole(m.n, 1, MOST)) { f.going = { place: m.l, n: m.n, at: now }; this.on.change?.(); } return; }
+    if (m.a === 'end') { if (f && typeof m.l === 'string' && HEX16.test(m.l) && whole(m.k, 0, 1e8) && whole(m.n, 0, MOST)) f.end = { place: m.l, tick: m.k, n: m.n, at: now }; return; }
+    // Not faster than anybody could mean them.
+    if (m.a === 'em') { if (f && whole(m.e, 0, 31) && now - (f.showed || -Infinity) > 250) { f.showed = now; this.on.emote?.(f, m.e); } return; }
+    // Four is all there is room for. Only somebody new can be turned away.
+    if (m.a === 'full') { if (m.to === this.office.me && now - this.entered < 10000) { this.leave(); this.on.full?.(); } return; }
     if (m.a !== 'is' || !readable(m, this.coats)) return;
     if (f) { f.hear(m, now); return; }
-    if (this.full) return;
+    if (this.full) {
+      if (this.told4.size < 40 && now - (this.told4.get(from) || -Infinity) > 2000) { this.told4.set(from, now); this.office.say(word, { v: 1, a: 'full', to: from }); }
+      return;
+    }
     const fresh = new Friend(from);
     fresh.hear(m, now);
     this.friends.set(from, fresh);
@@ -323,7 +358,7 @@ export class Portals {
     if (!this.pack.length || !this.room || !this.me) { this.pack = []; return; }
     const { me } = this;
     this.office.say(this._word('room', this.room), {
-      v: 1, a: 'is', l: this.place, i: me.where, c: this.coat, n: me.notes & 65535, d: me.doors & 3, z: me.party, u: me.solved, q: me.latched, b: me.boss, ...(me.view ? { w: me.view } : {}), ...(me.hush === null || me.hush === undefined ? {} : { h: Math.round(me.hush * 10) }), k: me.tick, t: Math.round(this.end), s: this.pack,
+      v: 1, a: 'is', l: this.place, ...(this.round ? { o: this.round } : {}), i: me.where, c: this.coat, n: me.notes & 65535, d: me.doors & 3, z: me.party, u: me.solved, q: me.latched, b: me.boss, ...(me.view ? { w: me.view } : {}), ...(me.hush === null || me.hush === undefined ? {} : { h: Math.round(me.hush * 10) }), k: me.tick, t: Math.round(this.end), s: this.pack,
     });
     this.sent = this.now();
     this.pack = [];

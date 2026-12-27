@@ -413,6 +413,14 @@ export class Audio {
     if (kind !== 'join') this._sweep(t, 0.6, kind === 'part' ? 1800 : 260, kind === 'part' ? 200 : 2600, 0.1, 'bandpass', 2);
   }
 
+  /** A few notes for a picture: which steps of the chord, how long after each other, how long they ring. */
+  emote(what) {
+    if (!this.ctx || !this.song_) return;
+    const t = this.ctx.currentTime + 0.01, b = this.song_.band, c = b.chords[0].map((k) => b.root + k + 24);
+    const [run, gap, ring] = { wave: [[1, 3, 1, 3], 0.1, 0.25], here: [[3, 1, 0], 0.09, 0.3], go: [[0, 1, 3], 0.07, 0.25], wait: [[2, 2], 0.24, 0.2], yes: [[1, 3], 0.09, 0.4], love: [[0, 2, 3, 2], 0.13, 0.6], laugh: [[3, 2, 3, 2, 3], 0.08, 0.12], cry: [[2, 1, 0], 0.22, 0.6] }[what];
+    run.forEach((k, i) => this._chime(t + i * gap, c[k % c.length] - (what === 'cry' ? 12 : 0), 0.08, ring));
+  }
+
   _blip(t, f0, f1, dur, v, type = 'triangle', wet = 0) {
     const g = this._env(t, 0.003, v, dur * 0.5, 0, dur * 0.3, dur * 0.3, this.sfxGain);
     if (wet) { const s = this.ctx.createGain(); s.gain.value = wet; g.connect(s); s.connect(this.sfxVerb); }

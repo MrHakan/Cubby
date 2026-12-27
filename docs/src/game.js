@@ -27,6 +27,7 @@ const MEMORY = 120;
 export const friendTime = (id) => (PARS[id] ? PARS[id].time / PACE : null);
 export const friendOf = (meta) => FRIENDS[meta.world];
 
+const PATIENCE = 10000;                 // ms at the way out before we are asked whether to go on alone
 const WAY_OUT = 7;                      // how near the end counts as being there, in tiles
 
 export class Game {
@@ -47,6 +48,13 @@ export class Game {
     this.jam = null;                // the band room's clock
     this.net = null;                // portals, and whoever came through one
     this.holding = null;            // who is waiting for whom at the way out
+    this.held = null;               // and since when we have been
+    this.alone = null;              // since when nobody else has been in this level
+    this.short = null;              // and since when the team has not been whole
+    this.round = 0;                 // how often this level has been started over with company
+    this.team = 0;                  // how many have been in this run from the start line on, if it is more than one
+    this.mates = [];                // and the others
+    this.finish = null;             // a team time that still needs everybody's word
     this.first = null;              // where the road out of the title goes
     this._last = 0;
     this._slow = 0; this._fast = 0;
@@ -61,18 +69,18 @@ export class Game {
   }
 
   /** @param {'play'|'demo'} mode */
-  load(index, mode = 'play') {
+  load(index, mode = 'play', round = 0) {
     this.index = index;
     this.kind = 'song';
-    this._open(LEVELS[index], getLevel(index), mode);
+    this._open(LEVELS[index], getLevel(index), mode, round);
   }
 
   /** A level from outside the campaign. */
-  open(meta, level, kind) {
+  open(meta, level, kind, round = 0) {
     this.index = -1;
     this.run = null;
     this.kind = kind;
-    this._open(meta, level, 'play');
+    this._open(meta, level, 'play', round);
   }
 
   /** Every level from one to another, against one clock. */
@@ -96,9 +104,10 @@ export class Game {
     }
   }
 
-  _open(meta, level, mode) {
+  _open(meta, level, mode, round = 0) {
     this.meta = meta;
     this.mode = mode;
+    this.round = round;
     // Another level is no reason to part. Going home is.
     if (mode !== 'play' || this.kind === 'made') this.net?.leave();
     this.world = new World(level);
@@ -117,7 +126,7 @@ export class Game {
   }
 
   /** Tell the portals which level this is. Levels still being made are nobody's business. */
-  _where() { this.net?.at(this.mode === 'play' && this.kind !== 'made' ? this.world.level.place : null); }
+  _where() { this.net?.at(this.mode === 'play' && this.kind !== 'made' ? this.world.level.place : null, this.round); }
 
   /** Everything that begins afresh with each level, however it was reached. */
   _start() {
@@ -125,7 +134,9 @@ export class Game {
     this.prev = { x: w.s.x, y: w.s.y };
     this.assisted = false;            // slowed down, or helped
     this.helped = false;
+    this.slowed = false;
     this.together = false;            // with somebody else
+    this.team = 0;
     this.recorder = null;             // both wait for the start line
     this.arrival = null;
     this.tries = [];
@@ -214,6 +225,7 @@ export class Game {
     this.meta = LEVELS[to.index];
     this.mode = 'play';
     this.demo = null;
+    this.round = 0;
     this._start();
     this._prepare();
     this._where();
@@ -225,9 +237,11 @@ export class Game {
     // Tries from the start line still count as tries.
     if (this.now) this._cut(false);
     const old = this.tries.filter((k) => k.snap.s.bell < 0);
-    const { solved, latched } = this.world;
+    const { solved, latched } = this.world, others = this.net?.here() || [];
     this.world = new World(this.world.level);
-    this.world.settle(solved, latched);
+    // With others about it is a start of its own, with nothing found and nothing solved. They can come too.
+    if (others.length) { this.round = (Math.max(this.round, ...others.map((f) => f.round)) + 1) % 60000; this._where(); }
+    else this.world.settle(solved, latched);
     this._start();
     this.tries = old;
     this.input.release();
@@ -247,6 +261,8 @@ export class Game {
   through(door) {
     if (!this.net.through(door.room)) return;
     this.run = null;
+    this.round = door.round || 0;
+    this._where();
     this.land([door]);
   }
 
@@ -301,18 +317,59 @@ export class Game {
   _wait() {
     const w = this.world, s = w.s, L = w.level, here = this.net.here();
     this.holding = null;
+    const held = this.held;
+    this.held = null;
     if (w.released) return;
-    if (!here.length) { w.waiting = false; return; }
+    // Somebody with a quicker line may have seen all of us there first, and be on the road by now.
+    const gone = this.net.left(3000);
+    if (here.length || gone.length) this.alone = null;
+    else {
+      // Word that they left can overtake word that we all got there.
+      this.alone ??= this.net.now();
+      if (!w.waiting || this.net.now() - this.alone > 700) w.waiting = false;
+      return;
+    }
     const near = (x, y) => x !== null && x > w.w - WAY_OUT && Math.abs(y - L.exit.y) < 5, now = this.net.now();
-    const there = here.map((f) => { const p = f.pose(now, (i) => w.movers[i] || null); return p.place === L.place && near(this.fit(p, L), p.y); }), me = near(s.x, s.y);
-    if (w.open && me && there.every(Boolean)) {
-      w.released = true; w.waiting = false;
-      const e = [{ type: 'open', x: L.exit.x, y: L.exit.y }];
-      this.stage.handle(e, w); this.audio.events(e, w);
+    const there = here.map((f) => { const p = f.pose(now, (i) => w.movers[i] || null); return p.place === L.place && p.round === this.round && near(this.fit(p, L), p.y); }), me = near(s.x, s.y);
+    if (w.open && (gone.length || (me && there.every(Boolean)))) {
+      this._release();
+      // How long it took all of us. The others say what their clocks say.
+      const n = this.team === L.party && !this.helped && !this.slowed ? this.team : 0;
+      this.finish = { id: this.kind === 'daily' ? `d${this.meta.day}` : this.kind === 'song' ? this.meta.id : null, place: L.place, n, tick: w.tick, with: this.mates, at: now };
+      this.net.finish(w.tick, n);
       return;
     }
     if (s.x < w.w - 1) w.waiting = true;                // never shut it on somebody who is in it
     if (w.open) this.holding = me ? 'here' : there.some(Boolean) ? 'there' : null;
+    if (this.holding === 'here') this.held = held ?? now;
+  }
+
+  _release() {
+    const w = this.world, L = w.level, e = [{ type: 'open', x: L.exit.x, y: L.exit.y }];
+    w.released = true; w.waiting = false;
+    this.stage.handle(e, w); this.audio.events(e, w);
+  }
+
+  /** Whether we have stood at the way out long enough to be asked, and what happens if we have. */
+  get impatient() { return this.holding === 'here' && this.net.now() - this.held >= PATIENCE; }
+  goAhead() { if (this.impatient) { this.holding = null; this._release(); } }
+
+  /** A team time counts for the same people from the start line to the way out. */
+  _team() {
+    const w = this.world, n = w.level.party, all = n > 1 && 1 + this.net.here().length === n;
+    if (!w.s.started) { this.team = all && !w.s.notes && !w.solved ? n : 0; this.mates = this.net.here(); }
+    else if (all || w.released) this.short = null;
+    else if (this.net.now() - (this.short ??= this.net.now()) > 1500) this.team = 0;
+    const f = this.finish;
+    if (!f) return;
+    const said = f.with.map((k) => (k.end?.place === f.place && Math.abs(k.end.at - f.at) < 6000 ? k.end : null));
+    if (said.every(Boolean)) {
+      this.finish = null;
+      if (!f.id || !f.n || f.n !== f.with.length + 1 || said.some((k) => k.n !== f.n)) return;
+      const time = Math.max(f.tick, ...said.map((k) => k.tick)) * DT;
+      const news = this.save.recordTeam(f.id, f.n, time);
+      this.on.team?.({ id: f.id, n: f.n, time, ...news });
+    } else if (this.net.now() - f.at > 6000) this.finish = null;
   }
 
   /** From here on this run is shared, so it sets no times and can't be replayed. */
@@ -322,8 +379,8 @@ export class Game {
   _share(w) {
     for (const f of this.net.here()) {
       if (!this.together) this._withCompany();
-      const { place, notes, doors } = f.has(this.net.now());
-      if (place !== w.level.place) continue;
+      const { place, round, notes, doors } = f.has(this.net.now());
+      if (place !== w.level.place || round !== this.round) continue;
       w.gift(notes, doors);
       w.settle(f.solved, f.party === w.level.party ? f.latched : 0);
       if (w.s.boss && f.boss > w.s.boss.hits) catchUp(w, f.boss);
@@ -352,7 +409,7 @@ export class Game {
     const w = this.world, { net } = this, now = net.now();
     w.id = net.office.me || '';
     w.crowd = net.here().flatMap((f) => {
-      const p = f.pose(now, (i) => w.movers[i] || null), x = p.place === w.level.place && !p.dead && !p.hidden ? this.fit(p, w.level) : null;
+      const p = f.pose(now, (i) => w.movers[i] || null), x = p.place === w.level.place && p.round === this.round && !p.dead && !p.hidden ? this.fit(p, w.level) : null;
       return x === null ? [] : [{ id: f.id, x, y: p.y, big: p.big, ground: p.ground && p.g > 0 }];
     });
   }
@@ -367,7 +424,8 @@ export class Game {
   _muster(dt) {
     const w = this.world, { net } = this;
     if (!net || this.mode !== 'play' || this.kind === 'made' || w.s.won) return;
-    const have = w.level.party, here = 1 + net.here().length;
+    // Somebody who starts over is not gone yet.
+    const have = w.level.party, here = Math.max(1 + net.here().length, Math.min(have, 1 + net.here().length + net.parted(9000).length));
     // Nobody is left to hold anything. But don't pull the floor up over a dropped message.
     const stuck = w.level.duets.some((d) => !(w.solved & (1 << d.slot))) || (w.s.boss && w.s.boss.mode !== 'free');
     if (here < have && !stuck) { this.coming = null; return; }
@@ -448,7 +506,8 @@ export class Game {
     const running = this.mode !== 'idle' && this.mode !== 'paused' && !this.jam;
     const speed = this.mode === 'play' ? this.save.settings.speed : 1;
     if (this.net && this.mode === 'play') { this._muster(dt); this._crowd(); this._wait(); }
-    if (speed < 1) this.assisted = true;
+    if (this.net && this.mode !== 'paused') this._team();
+    if (speed < 1) this.assisted = this.slowed = true;
     if (running) {
       this.acc += dt * speed;
       while (this.acc >= DT) {

@@ -11,6 +11,7 @@
  */
 import { T } from '../sim/level.js';
 import { BIG, SMALL, DT } from '../sim/world.js';
+import { LASTS, drawEmote } from './emotes.js';
 import { Batch } from './batch.js';
 import { CubbyView, COATS, SPARE, frame } from './cubby.js';
 import { t } from '../core/i18n.js';
@@ -177,6 +178,7 @@ export class Stage {
     this.fx = new Batch(700);
     this.front = renderer.group();      // Cubby and the particles
     this.cubby = new CubbyView();
+    this.saying = new Map();
     this.company = new Map();           // the others: id -> { view, coat, was }
     this.gates = new Map();             // portals, and how open each one is
     this.setCoat('blue');
@@ -301,7 +303,8 @@ export class Stage {
     p.g.carry[2] = old.g.carry[2];
     p.swing = p.swing.map((v, i) => old.swing[i] || 0);
     p.cast.adopt(old.cast);
-    for (const l of old.labels) l.el.remove();
+    // The board over the road stays up: the road is the same in every layout.
+    for (const l of old.labels) if (l.fixed) p.labels.push(l); else l.el.remove();
     old.labels = [];
     this.cur = p;
     if (!this.back) p.edge('left');
@@ -643,6 +646,7 @@ export class Stage {
     if (company) this._company(F, dt, places, company);
 
     if (s.dead <= 0 && s.horn < 0) this.cubby.draw(F, px, py, s, b.hh);
+    this._emotes(X, dt, px, py);
     this._drawParticles(X, dt);
     this.front.paint = cur.g.paint;
     this.front.carry = cur.g.carry;
@@ -1109,6 +1113,38 @@ export class Stage {
       if (s.dead || s.hidden) continue;
       this._light(x, y + 0.2, 1, 3.5, scalec(cloth.small, 0.1 + (this._theme().night || 0) * 0.6));
       v.view.draw(F, x, y, s, b.hh, 0.5);
+    }
+  }
+
+  /** Somebody has something to say. @param {string|null} id whose, or null for us */
+  emote(id, what) {
+    this.saying.set(id, { what, t: 0 });
+    const v = id === null ? this.cubby : this.company.get(id)?.view;
+    if (v) { v.kick({ cry: -7, here: -6, laugh: 7 }[what] ?? 5); if (what === 'love' || what === 'yes' || what === 'wave') v.cheer = 0.9; }
+  }
+
+  /** What is over whose head. If they are out of sight it waits at the edge of the screen, on their side. */
+  _emotes(X, dt, px, py) {
+    const halfH = this.view.viewH / 2, halfW = halfH * this.r.aspect, { x: cx, y: cy } = this.cam;
+    // Clear of the buttons, which are as big as they are on any screen.
+    const px1 = this.view.viewH / this.r.canvas.clientHeight, side = 0.9 + 12 * px1, top = 0.9 + 88 * px1, foot = 0.9 + 96 * px1;
+    // Signs and speech make way for them.
+    this.host.classList.toggle('aside', this.saying.size > 0);
+    for (const [id, e] of this.saying) {
+      e.t += dt;
+      const v = id === null ? null : this.company.get(id);
+      if (e.t >= LASTS || (id !== null && !v)) { this.saying.delete(id); continue; }
+      if (v && !v.was) continue;
+      const x = v ? v.x : px, y = v ? v.y : py, face = v ? v.was.face : this.cubby.face || 1;
+      const ax = v ? clamp(x, cx - halfW + side, cx + halfW - side) : x, ay = v ? clamp(y + 1.62, cy - halfH + foot, cy + halfH - top) : y + 1.62;
+      const out = Math.abs(ax - x) > 0.6 || Math.abs(ay - y - 1.62) > 1.6;
+      if (out) {
+        // Theirs, and that way.
+        const a = Math.atan2(y - ay, x - ax), col = v.view.coat.body, k = Math.min(1, e.t * 6) * (0.92 + Math.sin(this.time * 7) * 0.08);
+        for (const [d, w] of [[0.78, 0.2], [0.88, 0.13], [0.97, 0.06]]) X.box(ax + Math.cos(a) * d * k, ay + Math.sin(a) * d * k, 1.15, 0.06, w, 0.05, col, { rot: a, glow: 0.7, bevel: 0 });
+      }
+      drawEmote(X, e.what, ax, ay, e.t, { face, size: out ? 1.05 : 1.4, calm: this.calm });
+      if (v && e.what === 'laugh' && Math.floor(e.t * 4) !== Math.floor((e.t - dt) * 4)) v.view.kick(4);
     }
   }
 

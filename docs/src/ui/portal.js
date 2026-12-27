@@ -3,7 +3,8 @@
  * that says what can be done about it.
  */
 import { t } from '../core/i18n.js';
-import { $, el } from './dom.js';
+import { $, el, hand, home } from './dom.js';
+import { EMOTES, icon } from '../render/emotes.js';
 import { Office } from '../net/office.js';
 import { Portals } from '../net/portals.js';
 import { COATS } from '../render/cubby.js';
@@ -11,6 +12,7 @@ import { LEVELS, getLevel } from '../levels/index.js';
 import { dayOf, getDaily } from '../levels/daily.js';
 import { locate, partyOf } from '../levels/party.js';
 
+const STALE = 30;                        // minutes after which our own address no longer leads back to a room
 const LINGER = 40000;                    // how long the post office stays open with nobody in a level
 
 export class PortalDesk {
@@ -20,6 +22,11 @@ export class PortalDesk {
     this.spots = new Map();               // where in our layout each portal stands, and how much room it has
     this.ways = new Map();                // levels a friend has gone to, and how we get there
     this.home = null;                     // where we were when we last went after somebody
+    this.called = null;                   // the room we were asked into, until we have found somebody there
+    this.rang = null;                     // the room we have sent somebody a link to, until they come
+    this.kept = '';                       // what our address says
+    // Alt-tab is no goodbye. A phone stops everything all the same.
+    this.heart = setInterval(() => { if (document.hidden && this.net?.room && ['play', 'paused'].includes(game.mode)) this.net.tick(game._me()); }, 1000);
     this.away = 0;
     this.said = '';
     game.doors = () => this.doors();
@@ -42,7 +49,9 @@ export class PortalDesk {
     net.on = {
       // The sign at the top already says so; a sound makes you look.
       appear: () => this.audio.portal('open'),
-      join: () => this.audio.portal('join'),
+      join: () => { this.rang = null; this.audio.portal('join'); },
+      full: () => { this.called = null; this.audio.portal('part'); this.toast(t('It is full in there. Four is the most')); },
+      emote: (f, k) => { const what = EMOTES[k]; if (what && this.net.beside(f)) { this.stage.emote(f.id, what); this.audio.emote(what); } },
       part: () => { this.audio.portal('part'); this.toast(t('They went their own way')); },
       change: () => this.sign(),
     };
@@ -66,6 +75,8 @@ export class PortalDesk {
     this.away = this.net.place ? 0 : this.away + dt * 1000;
     if (this.away > LINGER) { this.away = 0; this.close(); return; }
     if (this.net.going && this.net.place === this.net.going.place) this._back();
+    this._answer();
+    this._address();
     this.sign();
   }
 
@@ -79,7 +90,7 @@ export class PortalDesk {
   }
 
   /** A portal, moved to where that place is in our layout, and no bigger than there is room for. */
-  _door({ room, coat, x, y, party }) {
+  _door({ room, coat, x, y, party, round = 0 }) {
     const w = this.game.world, key = [w.level.place, w.level.party, party, x, y].join();
     let at = this.spots.get(room);
     if (at?.key !== key) {
@@ -89,7 +100,7 @@ export class PortalDesk {
       this.spots.set(room, at);
     }
     // Where it was opened is what the others need to hear; where it stands is ours.
-    return { room, coat: COATS[coat], x: at.x, y: at.y, size: at.size, spot: { room, x, y, party } };
+    return { room, coat: COATS[coat], x: at.x, y: at.y, size: at.size, spot: { room, x, y, party, round } };
   }
 
   /** The nearest portal we could go through. */
@@ -99,39 +110,40 @@ export class PortalDesk {
   }
 
   /** How to get to the level a friend is in. Null if it is none of ours. */
-  _way({ where: i, place }) {
+  _way({ where: i, place }) { const way = this._to(i); return way?.place === place ? way : null; }          // theirs may be from another version of the game
+  _to(i) {
     const day = i - 1000;
     if (i < 0) return null;
     if (!this.ways.has(i)) {
       let way = null;
-      if (i < LEVELS.length) way = { place: getLevel(i).place, go: () => this.game.load(i) };
-      else if (day >= 1 && Math.abs(day - dayOf()) <= 1) { const [meta, level] = getDaily(day); way = { place: level.place, go: () => this.game.open(meta, level, 'daily') }; }
+      if (i < LEVELS.length) way = { place: getLevel(i).place, go: (round) => this.game.load(i, 'play', round) };
+      else if (day >= 1 && Math.abs(day - dayOf()) <= 1) { const [meta, level] = getDaily(day); way = { place: level.place, go: (round) => this.game.open(meta, level, 'daily', round) }; }
       if (!way) return null;
       this.ways.set(i, way);
     }
-    const way = this.ways.get(i);
-    return way.place === place ? way : null;            // theirs may be from another version of the game
+    return this.ways.get(i);
   }
 
   /** A friend who has gone on to another level. */
   get gone() { return this.net.elsewhere().find((f) => this._way(f)); }
 
   /** After them, to wherever in it they are standing. */
-  follow() {
-    const { game } = this, f = this.gone, way = f && this._way(f);
-    if (!way) return;
-    const home = { where: game.where, place: this.net.place, world: game.world };
+  follow(f = this.gone) {
+    const { game } = this, way = f && this._way(f);
+    if (!way) return false;
+    const home = { where: game.where, place: this.net.place, round: game.round, world: game.world };
     const off = this.enter(() => {
       // They set off for us at the same moment, and it is for them to come.
       if (this.net?.crossing) { this.net.going = null; return; }
       game.run = null;
-      way.go();
+      way.go(f.round);
       // They may have gone on in the meantime.
-      if (this.net?.friends.get(f.id) === f && f.place === this.net.place) game.land(f.footings(), f);
+      if (this.net?.friends.get(f.id) === f && this.net.beside(f)) game.land(f.footings(), f);
     });
-    if (!off) return;
+    if (!off) return false;
     this.home = home;
     this.net.go(f.place);
+    return true;
   }
 
   /** We heard too late that they were coming to us: go back, to where we left off. */
@@ -139,7 +151,7 @@ export class PortalDesk {
     const { game, home } = this, way = this.net.crossing && this._way(home);
     if (!way || game.mode !== 'play') return;
     const off = this.enter(() => {
-      way.go();
+      way.go(home.round);
       game.again(home.world);
     });
     if (off) this.net.going = null;
@@ -149,9 +161,15 @@ export class PortalDesk {
   get offer() {
     const { net, game } = this;
     if (!net || !this.up || game.mode !== 'play' || game.kind === 'made') return null;
-    if (net.friends.size) return this.gone ? 'follow' : net.coming().length ? 'coming' : game.holding || 'together';
+    if (net.friends.size) {
+      const f = this.gone;
+      if (game.impatient) return 'leave';
+      if (f) return f.place !== net.place ? 'follow' : f.round > net.round ? 'anew' : 'before';
+      return net.coming().length ? 'coming' : game.holding || 'together';
+    }
     if (!net.portal && net.portals.length && !game.world.s.won) return 'through';
     if (net.portal) return 'waiting';
+    if (net.room && (this.called || this.rang === net.room)) return 'calling';
     return game.canOpen ? 'open' : null;
   }
 
@@ -161,27 +179,118 @@ export class PortalDesk {
     if (what === 'open') { net.open(game.spot); this.audio.portal('open'); }
     else if (what === 'waiting') { net.shut(); this.audio.portal('part'); }
     else if (what === 'through') { game.through(this.nearest().spot); this.audio.portal('through'); }
-    else if (what === 'follow') { this.follow(); this.audio.portal('through'); }
+    else if (what === 'follow' || what === 'anew' || what === 'before') { this.follow(); this.audio.portal('through'); }
+    else if (what === 'leave') game.goAhead();
     this.sign();
   }
 
+  /** Whether there is anybody to part from, or anybody we have asked. */
+  get tied() { return !!this.net?.room && !!(this.net.friends.size || this.called || this.rang === this.net.room); }
+
+  /** Whether this is a level somebody could be asked into. */
+  get canInvite() { return this.game.where >= 0 && (this.game.mode === 'play' || this.game.mode === 'paused'); }
+
+  /**
+   * A link to where we are. Whoever opens it comes out beside us. The room is
+   * named after the #, which is never sent to anybody who only fetches the page.
+   */
+  async invite(lang) {
+    if (!this.canInvite) return;
+    if (!this.wanted) { this.save.set('portals', true); }
+    this.wake();
+    this.net.host();
+    if (!this.net.friends.size) this.rang = this.net.room;
+    const url = `${home()}${lang === 'tr' ? 'gel' : 'join'}/${location.search}#${this.net.room}.${this.game.where}`;
+    this.sign();
+    const how = await hand(t('Come and play Cubby with me'), url);
+    if (how === 'copied') this.toast(t('Link copied. Send it to a friend'));
+    else if (how === 'no') this.toast(t('This browser won’t let me copy it.'));
+  }
+
+  /** What an address says about a room. Null if it says nothing we can use. */
+  read(hash) {
+    const m = /^#(join|back)=([0-9a-f]{16})\.(\d{1,5})(?:\.([0-9a-z]{1,8}))?$/.exec(hash), way = m && this._to(Number(m[3]));
+    if (!m || (m[1] === 'back' && !(Math.abs(Date.now() / 6e4 - parseInt(m[4] || '0', 36)) < STALE))) return null;
+    return { again: m[1] === 'back', room: m[2], where: Number(m[3]), way };
+  }
+
+  /** Go where a link says. Whoever sent it may be looking at their messages just now, so there is no hurry. */
+  accept({ room, way }) {
+    this.enter(() => {
+      this.game.run = null;
+      if (!this.wanted) this.save.set('portals', true);
+      way.go(0);
+      this.wake();
+      this.net.join(room);
+      this.called = { room, at: this.net.now() };
+      this.sign();
+    });
+  }
+
+  /** The first sign of life from the room we were asked into: go and stand beside them. */
+  _answer() {
+    const c = this.called, { net, game } = this;
+    if (!c || game.mode !== 'play') return;
+    if (net.room !== c.room) { this.called = null; return; }
+    const f = net.friends.values().next().value;
+    if (!f) return;
+    if (!net.beside(f)) { if (!this._way(f) || this.follow(f)) this.called = null; return; }
+    const spots = f.footings(), { s } = game.world;
+    if (!spots.length && net.now() - f.since < 1500) return;
+    this.called = null;
+    // Not if we have long been playing, or are next to them already.
+    if (spots.length && net.now() - c.at < 45000 && Math.abs(game.fit({ party: spots[0].party, x: spots[0].x }, game.world.level) - s.x) > 10) { game.land(spots, f); this.audio.portal('through'); }
+  }
+
+  /** Phones throw pages away while you look at something else. Ours leads back to the room. */
+  _address() {
+    const { net, game } = this, on = net.room && net.place && game.where >= 0;
+    const now = on ? `#back=${net.room}.${game.where}.${Math.floor(Date.now() / 6e4).toString(36)}` : '';
+    if (now === this.kept) return;
+    this.kept = now;
+    try { history.replaceState(null, '', now || location.pathname + location.search); } catch { /* some frames won't allow it */ }
+  }
+
+  /** Show the others a picture. */
+  emote(k) {
+    const { net, game } = this, what = EMOTES[k];
+    if (!what || !net?.here().length || game.mode !== 'play' || game.world.s.dead > 0) return;
+    this.tray(false);
+    if (net.now() - (this.said_ || -Infinity) < 400) return;
+    this.said_ = net.now();
+    net.emote(k);
+    this.stage.emote(null, what);
+    this.audio.emote(what);
+  }
+
+  /** The pictures to choose from. */
+  tray(open = $('#emotes-all').hidden) {
+    const all = $('#emotes-all');
+    if (!all.childElementCount) all.append(...EMOTES.map((id, k) => { const b = el('button', { innerHTML: `${icon(id)}<kbd translate="no">${k + 1}</kbd>` }); b.dataset.emote = k; b.setAttribute('aria-label', String(k + 1)); return b; }));
+    all.hidden = !open;
+    clearTimeout(this.shutting);
+    if (open) this.shutting = setTimeout(() => this.tray(false), 6000);
+  }
+
   /** Go our own way, from the pause menu. */
-  part() { this.net?.leave(); this.audio.portal('part'); this.sign(); }
+  part() { this.called = this.rang = null; this.net?.leave(); this.audio.portal('part'); this.sign(); }
 
   sign() {
-    const b = $('#portal'), what = this.offer;
+    const b = $('#portal'), what = this.offer, talk = !!this.net?.here().length && this.game.mode === 'play';
     b.hidden = !what;
+    $('#invite').hidden = !['open', 'waiting', 'calling'].includes(what);
+    if ($('#emotes').hidden === talk) { $('#emotes').hidden = !talk; this.tray(false); if (!$('#emotes-open').childElementCount) $('#emotes-open').innerHTML = icon('laugh'); }
     if (!what) { this.said = ''; return; }
-    const friends = [...this.net.friends.values()], idle = ['together', 'here', 'there', 'coming'].includes(what);
-    const now = [what, document.documentElement.lang, ...friends.map((f) => `${f.id}${f.coat}${f.place === this.net.place}`)].join();
+    const friends = [...this.net.friends.values()], idle = ['together', 'here', 'there', 'coming', 'calling'].includes(what);
+    const now = [what, document.documentElement.lang, ...friends.map((f) => `${f.id}${f.coat}${this.net.beside(f)}`)].join();
     if (now === this.said) return;
     // Something new to do makes a sound, so you look up.
-    if (what === 'follow' && !this.said.startsWith('follow')) this.audio.portal('open');
+    if (['follow', 'anew', 'leave'].includes(what) && !this.said.startsWith(what)) this.audio.portal('open');
     this.said = now;
     b.className = what;
     b.disabled = idle;
     $('#portal-who').replaceChildren(...friends.map((f) => {
-      const c = el('i', { className: f.place === this.net.place ? '' : 'far' });
+      const c = el('i', { className: this.net.beside(f) ? '' : 'far' });
       c.style.setProperty('--c', this.stage.coatOf(f).body);
       return c;
     }));
@@ -190,6 +299,10 @@ export class PortalDesk {
       waiting: () => t('Portal open. Anybody in this level can see it'),
       through: () => t('Go through the portal'),
       follow: () => t('Go to your friend, in another level'),
+      anew: () => t('Your friend has started over. Join in'),
+      before: () => t('Waiting for them to start over too. Or go back to them'),
+      leave: () => t('Shall we go on without waiting?'),
+      calling: () => t('Waiting for your friend to turn up'),
       here: () => t(friends.length === 1 ? 'Waiting for your friend' : 'Waiting for the others'),
       coming: () => t(friends.length === 1 ? 'Your friend is on the way to you' : 'Somebody is on the way to you'),
       there: () => t('They are waiting for you at the end'),

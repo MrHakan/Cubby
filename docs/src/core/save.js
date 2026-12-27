@@ -11,6 +11,7 @@ const FRESH = () => ({
   levels: {},      // id -> { time, grace, clean, friend, run }
   coat: 'blue',
   runs: {},        // world runs: id -> { time, splits }
+  teams: {},       // level, or d and a day -> { 2, 3, 4: the best time of that many }
   daily: { log: {}, run: null },          // day -> { first, tries, best, grace }, and the best run of the latest
   made: [],        // levels from the workshop
   stickers: {},    // id -> day it was earned
@@ -26,6 +27,7 @@ export class Save {
       if (raw && raw.v === 2) {
         this.data = { ...FRESH(), ...raw, settings: { ...FRESH().settings, ...raw.settings } };
         if (!this.data.levels || typeof this.data.levels !== 'object') this.data.levels = {};
+        if (!this.data.teams || typeof this.data.teams !== 'object') this.data.teams = {};
         // It used to be a tick box.
         const s = this.data.settings;
         if (typeof s.ghost === 'boolean') s.ghost = s.ghost ? 'best' : 'off';
@@ -82,6 +84,14 @@ export class Save {
     daily.log[day] = now;
     this.flush();
     return news;
+  }
+
+  /** The best time of a team of `n`. */
+  team(id, n) { return this.data.teams[id]?.[n] ?? null; }
+  recordTeam(id, n, time) {
+    const was = this.team(id, n), best = was === null || time < was;
+    if (best) { (this.data.teams[id] ||= {})[n] = Math.round(time * 1000) / 1000; this.flush(); }
+    return { was, best };
   }
 
   dailyRun(day) { const r = this.data.daily.run; return r?.day === day ? r : null; }

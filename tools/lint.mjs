@@ -1,6 +1,7 @@
 /** Catch the drawing mistakes the solver is happy to play around. */
 import { LEVELS, getLevel } from '../docs/src/levels/index.js';
 import { T } from '../docs/src/sim/level.js';
+import { readFileSync } from 'node:fs';
 
 import { partyOf } from '../docs/src/levels/party.js';
 
@@ -36,6 +37,14 @@ for (const [L, l] of LEVELS.flatMap((L, i) => [1, 2, 3, 4].map((n) => [n > 1 ? {
   if (l.noteIds && (new Set(l.noteIds).size !== l.notes.length || l.noteIds.some((k) => k < 0 || k > 15))) say(L.id, `notes numbered ${l.noteIds}`);
   if (l.channels.length > 16) say(L.id, `${l.channels.length} channels`);
 }
+// The pages a link opens on: somebody else's program reads these, and only once.
+for (const [dir, lang] of [['gel', 'tr'], ['join', 'en']]) {
+  const html = readFileSync(new URL(`../docs/${dir}/index.html`, import.meta.url), 'utf8'), has = (k) => html.match(new RegExp(`(?:property|name)="${k}" content="([^"]+)"`))?.[1];
+  for (const k of ['og:title', 'og:description', 'og:image', 'og:image:alt', 'og:url', 'twitter:card']) if (!has(k)) say(dir, `no ${k}`);
+  if (!html.includes(`<html lang="${lang}">`)) say(dir, 'speaks another language');
+  const jpg = readFileSync(new URL(`../docs/${has('og:image').split('/Cubby/')[1]}`, import.meta.url));
+  if (jpg.length > 300000) say(dir, `its picture is ${jpg.length} bytes, too big for some`);
+}
 // Every word in the game has a Turkish one, with the same {blanks} in it.
 {
   const { TR } = await import('../docs/src/lang/tr.js');
@@ -45,7 +54,6 @@ for (const [L, l] of LEVELS.flatMap((L, i) => [1, 2, 3, 4].map((n) => [n > 1 ? {
   const { NAMES } = await import('../docs/src/levels/daily.js');
   const { STICKERS } = await import('../docs/src/core/stickers.js');
   const { PIECES } = await import('../docs/src/levels/workshop.js');
-  const { readFileSync } = await import('node:fs');
   const read = (p) => readFileSync(new URL(`../docs/${p}`, import.meta.url), 'utf8');
   const blanks = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
   const main = ['src/main.js', 'src/ui/workshop.js', 'src/ui/editor.js', 'src/ui/extras.js', 'src/ui/portal.js'].map(read).join('\n'), page = read('index.html').split('<body>')[1].replace(/<script[\s\S]*|<noscript>.*<\/noscript>|<select name="lang"[\s\S]*?<\/select>/g, '');

@@ -147,8 +147,16 @@ and no list of rooms: the level you are in is the room.
 - **You stay together.** The way out stays shut until everybody is there, and then
   you walk on into the next level. Whoever picks another one from the map can be
   followed with one key, to wherever in it they stand, until somebody goes their
-  own way. If two set off for each other at once, one of them stays put.
-- **Shared runs set no times**, like any run with help.
+  own way. If two set off for each other at once, one of them stays put. After ten
+  seconds at the way out you are asked whether to go on without the others.
+- **A link brings a friend straight to you**, into a room with no portal, so nobody
+  else can see it. The page it opens has a picture of its own for whatever app you
+  send it in, and the room's name comes after the `#`, where only the game reads it.
+- **Eight pictures**, never words. The level's rooms need "wait" and "go", in any
+  language.
+- **Shared runs set times of their own**, for two, three and four. The same people
+  have to be there from the start line to the way out, and everybody's game has to
+  say so. The time is the longest any of them counted.
 
 It borrows its plumbing from the netplay on
 [mrhakan.github.io](https://mrhakan.github.io/): signed messages through public
