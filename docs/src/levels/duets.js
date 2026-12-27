@@ -18,7 +18,7 @@ const FLOOR = 4;                              // rows of ground, until it is set
 function sheet(w, h = FLOOR + TALL) {
   const g = Array.from({ length: h }, () => Array(w).fill(' '));
   const s = {
-    w, legend: {}, channels: {},
+    w, legend: {}, channels: {}, veil: false,
     put(x, y, ch) { if (y < h) g[y][x] = ch; return s; },
     fill(x0, y0, x1, y1, ch) { for (let y = y0; y <= Math.min(y1, h - 1); y++) for (let x = x0; x <= x1; x++) g[y][x] = ch; return s; },
     pit(x0, x1) { return s.fill(x0, 0, x1, FLOOR - 1, ' ').fill(x0, 0, x1, 0, '#').fill(x0, 1, x1, 1, '^'); },
@@ -30,12 +30,66 @@ function sheet(w, h = FLOOR + TALL) {
     burrow(x, ch) { return s.fill(x - 2, FLOOR + 1, x + 2, FLOOR + 2, '#').put(x - 2, FLOOR, '"').put(x - 1, FLOOR, '"').put(x, FLOOR, ch).put(x + 1, FLOOR, '"').put(x + 2, FLOOR, '"'); },
     def(ch, spec) { s.legend[ch] = spec; return s; },
     channel(name, spec = {}) { s.channels[name] = spec; return s; },
-    done() { return { art: g.map((r) => r.join('')).reverse().join('\n'), legend: s.legend, channels: s.channels, w }; },
+    done() { return { art: g.map((r) => r.join('')).reverse().join('\n'), legend: s.legend, channels: s.channels, w, ...(s.veil ? { veil: true } : {}) }; },
   };
   s.fill(0, 0, w - 1, FLOOR - 1, '#').put(1, FLOOR, 'B');
   return s;
 }
 const G = 'αβγδεζηθικλμ';                      // letters the levels themselves never use
+
+/**
+ * The courses nobody can see but whoever wears a talisman. Each block is
+ * [gap before it, width, height of its top, how thick], from the edge of one
+ * island to the next. A list with two courses in it has an island between them,
+ * with a gate the walkers hold open for each other. `eyes` is how many talismans
+ * there are: each shows every so many-th block, and all of them have to be worn.
+ */
+const COURSES = {
+  spell1: {
+    2: { eyes: 1, ways: [[[3, 3, 0], [3, 2, 1], [3, 2, 2], [4, 3, 0], [2, 2, 1], [4, 2, -1], [3, 2, 1]]] },
+    3: { eyes: 1, ways: [[[3, 3, 1], [3, 2, 2], [4, 2, 0], [3, 2, 1]], [[3, 2, -1], [3, 2, 1], [2, 2, 2], [4, 3, 0]]] },
+    4: { eyes: 2, ways: [[[2, 2, 1], [3, 2, -1], [3, 3, 1], [3, 2, 2]], [[3, 2, 1], [4, 2, 0], [2, 2, 2], [3, 3, 1]]] },
+  },
+  spell2: {
+    2: { eyes: 1, ways: [[[3, 2, 1], [2, 2, 3], [4, 2, 2], [4, 2, -1], [2, 2, 1], [3, 1, 3, 3], [3, 2, 0], [4, 2, 1]]] },
+    3: { eyes: 2, ways: [[[2, 2, 1], [3, 2, 2], [2, 2, 4], [4, 2, 1], [4, 2, -1], [2, 2, 1], [4, 2, 0], [3, 2, 2]]] },
+    4: { eyes: 2, ways: [[[4, 2, 0], [2, 2, 2], [3, 1, 4, 3], [4, 2, 1], [3, 2, 2]], [[3, 2, 2], [4, 2, -1], [2, 2, 1], [3, 2, 3], [4, 2, 0]]] },
+  },
+  spell3: {
+    2: { eyes: 1, ways: [[[4, 2, 1], [2, 2, 3], [3, 1, 5, 4], [4, 2, 2], [4, 2, 0], [2, 1, 2, 3], [4, 2, 1], [2, 2, -1], [4, 2, 1]]] },
+    3: { eyes: 2, ways: [[[3, 2, 2], [4, 1, 1], [2, 2, 3], [3, 2, 5], [4, 2, 3], [4, 2, 0], [2, 2, 2], [4, 1, 1], [3, 2, -1], [3, 2, 1]]] },
+    4: { eyes: 3, ways: [[[3, 2, 1], [3, 2, 3], [2, 1, 5, 4], [4, 2, 3], [4, 2, 1], [4, 2, -1], [2, 2, 1], [3, 1, 3, 3], [4, 2, 1], [3, 2, 2], [4, 2, 0]]] },
+  },
+};
+const VEILS = 'κλμ';
+
+/** Whoever takes the talisman sees the way, and can do nothing but look. The others walk it. */
+function spell(name, n) {
+  const { eyes, ways } = COURSES[name][n], relay = ways.length > 1;
+  const shore = 7 + eyes * 4 + (relay ? 4 : 0) + 2, middle = 12, far = 16;
+  const long = (way) => way.reduce((sum, [gap, w]) => sum + gap + w, 0) + 3;
+  const s = sheet(shore + ways.reduce((sum, way) => sum + long(way), 0) + (relay ? middle : 0) + far);
+  s.veil = true;
+  s.put(4, FLOOR + 4, 'σ').def('σ', { sign: eyes > 1 ? 'Each of you will see a part of the way. The others walk it' : 'Whoever takes it sees the way. The others walk it' });
+  s.channel('a', { need: eyes }).channel('z', { need: 0 }).def('ζ', { gate: 'z' }).def('ω', { smash: true });
+  for (let k = 0; k < eyes; k++) s.fill(6 + k * 4, FLOOR + 1, 8 + k * 4, FLOOR + 1, '=').put(7 + k * 4, FLOOR + 2, G[k]).def(G[k], { talisman: 'a', eye: k }).def(VEILS[k], { bridge: 'a', eye: k });
+  let x = shore, i = 0;
+  if (relay) s.channel('c').def('δ', { hold: 'c' }).def('ε', { gate: 'c' }).put(shore - 3, FLOOR, 'δ');
+  ways.forEach((way, part) => {
+    if (part) {
+      s.wall(x + 3, 'ε').put(x + 8, FLOOR, 'δ');
+      x += middle;
+    }
+    s.fill(x, 0, x + long(way) - 1, FLOOR - 1, ' ');
+    for (const [gap, w, top, thick = 1] of way) {
+      x += gap;
+      s.fill(x, FLOOR + top - thick, x + w - 1, FLOOR + top - 1, VEILS[i++ % eyes]);
+      x += w;
+    }
+    x += 3;
+  });
+  return s.put(x + 4, FLOOR, 'ω').wall(x + 8, 'ζ').put(x + 12, FLOOR + 1, '*').done();
+}
 
 export const DUETS = {
   /** Hold the door. */
@@ -125,18 +179,24 @@ export const DUETS = {
     s.fill(16, FLOOR + 5, 16, FLOOR + 7, 'β').fill(22, FLOOR, 22, FLOOR + 2, 'δ').fill(29, FLOOR + 5, 29, FLOOR + 7, 'ζ');
     return s.put(32, FLOOR + 6, '*').done();
   },
+
+  spell1: (n) => spell('spell1', n),
+  spell2: (n) => spell('spell2', n),
+  spell3: (n) => spell('spell3', n),
 };
 
 /** Which duets each level is given: one new idea at a time, then all of them. */
 const CAST = {
   '1-1': ['doorman', 'bridge'], '1-2': ['relay', 'doorman'], '1-3': ['bridge', 'chord'], '1-4': ['legup', 'chord'], '1-5': ['legup'],
-  '2-1': ['chord', 'legup'], '2-2': ['thorns', 'bridge'], '2-3': ['bridge', 'relay'], '2-4': ['doorman', 'thorns'], '2-5': ['split', 'chord'],
+  '2-1': ['chord', 'legup'], '2-2': ['thorns', 'bridge'], '2-3': ['bridge', 'relay'], '2-4': ['spell1', 'thorns'], '2-5': ['split', 'chord'],
   '3-1': ['legup', 'bridge'], '3-2': ['thorns', 'split'], '3-3': ['relay', 'legup'], '3-4': ['split', 'doorman'], '3-5': [],
-  '4-1': ['bridge', 'thorns'], '4-2': ['doorman', 'split'], '4-3': ['chord', 'relay'], '4-4': ['thorns', 'legup'], '4-5': ['relay', 'bridge'],
+  '4-1': ['bridge', 'thorns'], '4-2': ['doorman', 'split'], '4-3': ['chord', 'spell2'], '4-4': ['thorns', 'legup'], '4-5': ['relay', 'bridge'],
   '5-1': ['legup', 'split'], '5-2': ['relay', 'thorns'], '5-3': ['bridge', 'chord'], '5-4': ['split', 'legup'], '5-5': ['doorman', 'bridge', 'chord'],
-  '6-1': ['chord', 'doorman'], '6-2': ['bridge', 'legup'], '6-3': ['legup', 'relay'], '6-4': ['split', 'bridge'], '6-5': ['thorns', 'chord'], '6-6': ['relay', 'split'],
+  '6-1': ['chord', 'doorman'], '6-2': ['bridge', 'legup'], '6-3': ['legup', 'spell3'], '6-4': ['split', 'bridge'], '6-5': ['thorns', 'chord'], '6-6': ['relay', 'split'],
 };
-const ALL = Object.keys(DUETS);
+/** The talismans turn up three times in the whole game, and nowhere else. */
+const ALL = Object.keys(DUETS).filter((k) => !COURSES[k]);
+export const spellIn = (id) => (CAST[id] || []).find((k) => COURSES[k]);
 
 /** Levels from anywhere else are cast by their name. */
 export function castOf(id, word) {

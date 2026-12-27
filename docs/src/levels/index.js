@@ -13,6 +13,7 @@ import world6 from './world6.js';
 import { TITLE } from './title.js';
 import { placeOf } from '../net/portals.js';
 import { piecesOf } from './party.js';
+import { spellIn } from './duets.js';
 
 export const WORLDS = [
   { name: 'Morning Side', note: 'Learn to be two sizes at once', bpm: 104, levels: world1 },
@@ -47,7 +48,9 @@ export function stand(data, last) {
   const chase = data.chase && { ...data.chase, trigger: data.chase.trigger + ROAD, start: data.chase.start + ROAD };
   const level = parseLevel({ ...data, before, chase, entry: ROAD, rooms: [road, ...data.rooms] });
   // What this level is called among players: the same only where it is the same level.
-  level.place = placeOf(data.id, [...data.rooms, JSON.stringify(data.legend || {}), String(data.bpm)]);
+  // With a talisman in it, it is not the level an older copy of the game has: there another room stands in its place.
+  const spell = spellIn(data.id);
+  level.place = placeOf(data.id, [...data.rooms, JSON.stringify(data.legend || {}), String(data.bpm), ...(spell ? [spell] : [])]);
   level.pieces = piecesOf(level);
   return level;
 }

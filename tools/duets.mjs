@@ -9,6 +9,8 @@
  * the rest stand still on a plate, on a mark, or where they came in. Each move is
  * played out by the solver in the real simulation, at human timing. It is solved
  * when somebody gets to the far end, and proven when everybody else can follow.
+ * A talisman is a spot like any other, but whoever stands on it stays, and the far
+ * end is what breaks the spell.
  */
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { cpus } from 'node:os';
@@ -29,7 +31,7 @@ function duet(name, n, height = 4) {
   for (const [k, c] of Object.entries(d.channels)) channels[k] = { ...c, slot: 0 };
   for (const [ch, spec] of Object.entries(d.legend)) legend[ch] = spec;
   const pad = (text) => `\n${text}\n${Array(height).fill('######').join('\n')}`;
-  return stand({ id: 'duet', title: name, world: 0, bpm: 120, legend, channels, party: n, rooms: [pad('   @'), `\n${setAt(d, height)}`, pad('     G')], duets: [{ slot: 0, x0: 36, x1: 36 + d.w - 2.5 }] });
+  return stand({ id: 'duet', title: name, world: 0, bpm: 120, legend, channels, party: n, rooms: [pad('   @'), `\n${setAt(d, height)}`, pad('     G')], duets: [{ slot: 0, x0: 36, x1: 36 + d.w - 2.5, y: height, ...(d.veil ? { veil: true } : {}) }] });
 }
 
 function proveDuet(name, n) {
@@ -54,24 +56,26 @@ function proveTower(level, n) {
 function prove(L, n, slot, start, end, idle) {
   const holds = L.holds.filter((h) => L.channels[h.ch].slot === slot), d = L.duets.find((k) => k.slot === slot), marks = d.below ? [] : L.stands.filter((m) => m.x > d.x0 && m.x < d.x1);
   const before = (1 << slot) - 1, SETTLED = before | (1 << slot);
-  const spots = [{ ...start, name: 'start' }, ...holds.map((h, i) => ({ x: h.x, y: h.y - 0.5, name: `plate ${i}` })), ...marks.map((h, i) => ({ x: h.x, y: h.y - 0.5, name: `mark ${i}` }))];
+  const spots = [{ ...start, name: 'start' }, ...holds.map((h, i) => ({ x: h.x, y: h.y - 0.5, name: `plate ${i}` })), ...marks.map((h, i) => ({ x: h.x, y: h.y - 0.5, name: `mark ${i}` })), ...L.talismans.map((h) => ({ x: h.x, y: h.y - 0.5, name: `talisman ${h.eye}`, eye: h.eye }))];
+  const smash = L.smashes[0], worn = (list) => list.flatMap((k) => (spots[k].eye === undefined ? [] : [{ id: String(k), eye: spots[k].eye, at: 0 }]));
   const at = (k) => ({ x: spots[k].x, y: spots[k].y + BIG.hh + 1e-3, big: true, ground: true, id: k });
   const place = (w, k) => Object.assign(w.s, { x: at(k).x, y: at(k).y, big: true, ground: true, started: true });
   const known = new Map();
   let moves = 0;
+  const broke = (w) => !!(w.solved & (1 << slot));
   /** Can somebody go from one spot to another while the others stand where they are? */
   const go = (from, others, to, latched, solved = before) => {
     const key = [from, others, to, latched, solved].join('|');
     if (known.has(key)) return known.get(key);
     moves++;
-    const setup = (w) => { place(w, from); w.crowd = others.map(at); w.latched = latched; w.solved = solved; w._ensemble(); };
-    const goal = to === 'end' ? end : spots[to];
-    const r = solve(L, { ...SET, setup, goal: { x: goal.x, y: goal.y + 0.01 } });
+    const setup = (w) => { place(w, from); w.crowd = others.map(at); w.claims = worn(others); w.latched = latched; w.solved = solved; w._ensemble(); };
+    const goal = to === 'end' ? (smash && solved === before ? smash : end) : spots[to];
+    const r = solve(L, { ...SET, setup, goal: { x: goal.x, y: goal.y + 0.01 }, ...(goal === smash ? { done: broke } : {}) });
     known.set(key, r.ok);
     return r.ok;
   };
   /** What is latched once everybody stands where they stand. */
-  const settle = (who, latched) => { const w = new World(L); w.silent = true; place(w, who[0]); w.crowd = who.slice(1).map(at); w.latched = latched; w.solved = before; w._ensemble(); return w.latched; };
+  const settle = (who, latched) => { const w = new World(L); w.silent = true; place(w, who[0]); w.crowd = who.slice(1).map(at); w.claims = worn(who.slice(1)); w.latched = latched; w.solved = before; w._ensemble(); return w.latched; };
 
   const search = (players) => {
     const open = [{ who: Array(players).fill(0), latched: 0, path: [], score: 0 }], seen = new Set();
@@ -80,6 +84,7 @@ function prove(L, n, slot, start, end, idle) {
       open.sort((a, b) => b.score - a.score);
       const s = open.shift();
       for (const from of new Set(s.who)) {
+        if (spots[from].eye !== undefined) continue;            // awestruck
         const i = s.who.indexOf(from), others = s.who.filter((_, k) => k !== i);
         if (go(from, others, 'end', s.latched)) return [...s.path, `${spots[from].name} to the end`];
         for (let to = 1; to < spots.length; to++) {
@@ -96,10 +101,10 @@ function prove(L, n, slot, start, end, idle) {
   };
   const won = search(n);
   // Somebody who never moved may still have been the step. Try it without them.
-  const spare = won && won.length < n && n > 2 && !idle && !!search(n - 1);
+  const spare = won && (won.length < n || smash) && n > 2 && !idle && !!search(n - 1);
   const trapped = spots.map((_, k) => k).filter((k) => !go(k, [], 'end', 0, SETTLED)).map((k) => spots[k].name);
   // It would be no duet if one could do it.
-  const alone = solve(L, { ...SET, budget: 12000, setup: (w) => { place(w, 0); w.solved = before; w._ensemble(); }, goal: { x: end.x, y: end.y + 0.01 } }).ok;
+  const alone = solve(L, { ...SET, budget: 12000, setup: (w) => { place(w, 0); w.solved = before; w._ensemble(); }, goal: smash ? { x: smash.x, y: smash.y } : { x: end.x, y: end.y + 0.01 }, ...(smash ? { done: broke } : {}) }).ok;
   return { ok: !!won && !trapped.length && !alone && !spare, spare, won, trapped, alone, moves };
 }
 

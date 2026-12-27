@@ -60,6 +60,9 @@ const SLIDE_MAX = 16.5;
 const CREEP = 1.2;              // how fast the Hush comes on while a duet is being worked out, shared between them
 const CREEP_FROM = 12;         // and how far short of it that begins
 
+const TEAR = 1.2;               // how long the size button is held to pull a talisman off
+const MIST = 1.8;              // how far down into the mist of a hidden course anybody gets
+
 const DEATH_TIME = 0.55;
 const PAPER_CREAK = 0.16;
 const PAPER_REGROW = 2.6;
@@ -101,6 +104,10 @@ export class World {
     this.on = new Uint8Array(level.channels.length);
     this.latched = 0; this.solved = 0;                // channels, and duets, that stay open
     this.shield = 0;                                  // seconds in which nothing can hurt: the map is changing
+    /** Talismans: which one we wear, since when by the level's clock, and what the others say they wear: { id, eye, at }. */
+    this.wear = -1; this.wornAt = 0; this.claims = [];
+    this.pull = 0; this.shy = -1;                     // how long we have been pulling at it, and the one we have just let go of
+    this.broken = 0;                                  // spells whose end has been told
 
     const { w, h, tiles } = level;
     this.w = w;
@@ -170,7 +177,7 @@ export class World {
   }
 
   /** Full snapshot including the clock. Used by the solver. */
-  save() { return { tick: this.tick, s: this._copy(this.s), cp: this.checkpoint, ci: this.checkpointIndex, at: this.safeAt, on: this.on.slice(), latched: this.latched, solved: this.solved }; }
+  save() { return { tick: this.tick, s: this._copy(this.s), cp: this.checkpoint, ci: this.checkpointIndex, at: this.safeAt, on: this.on.slice(), latched: this.latched, solved: this.solved, spell: [this.wear, this.wornAt, this.pull, this.shy, this.broken] }; }
 
   load(snap) {
     this.tick = snap.tick;
@@ -179,6 +186,7 @@ export class World {
     this.checkpointIndex = snap.ci;
     this.safeAt = snap.at || null;
     this.on.set(snap.on); this.latched = snap.latched; this.solved = snap.solved;
+    [this.wear, this.wornAt, this.pull, this.shy, this.broken] = snap.spell;
     this._phase = this.swapPhase();      // or the next step would think the blocks just swapped
     this._placeMovers();
   }
@@ -310,6 +318,7 @@ export class World {
 
     this._ride();
     if (s.dead > 0) return;
+    if (this.level.talismans.length) input = this._spell(input);
     this._player(input);
     this._triggers();
     if (!s.started && s.x > this.level.startX) { s.started = true; this.emit('start', {}); }
@@ -389,6 +398,15 @@ export class World {
       const past = (k, ground) => ground && (d.below ? k.y < d.below : k.x > d.x1);
       if (past(s, s.ground && s.dead <= 0) || this.crowd.some((c) => past(c, c.ground))) { this.solved |= 1 << d.slot; this.emit('solved', { x: s.x, y: s.y, slot: d.slot }); }
     }
+    for (const t of L.talismans) if (this.wearer(t.eye) !== null) held[t.ch]++;
+    for (const k of L.smashes) {
+      const bit = 1 << k.slot;
+      if (!(this.solved & bit) || this.broken & bit) continue;
+      this.broken |= bit;
+      const d = L.duets.find((q) => q.slot === k.slot);
+      this.emit('uncurse', { x: k.x, y: k.y, slot: k.slot, near: s.x > d.x0 - 14 && s.x < d.x1 + 14, freed: this.wear >= 0 });
+      if (this.wear >= 0) this._letGo(6);
+    }
     L.channels.forEach((c, i) => {
       if (c.latch && held[i] >= c.need) this.latched |= 1 << i;
       const on = s.boss?.mode === 'free' || this.solved & (1 << c.slot) || this.latched & (1 << i) || (c.need > 0 && held[i] >= c.need) ? 1 : 0;
@@ -407,6 +425,73 @@ export class World {
       if (cx >= 0 && cy >= 0 && cx < this.w && cy < this.h && chan[cy * this.w + cx] === c) return true;
     }
     return false;
+  }
+
+  // --------------------------------------------------------- talismans
+
+  /** Who wears this one: a name, or null. If two say so it is whoever took it first, and every game works that out alike. */
+  wearer(eye) {
+    let best = this.wear === eye ? { id: this.id, at: this.wornAt } : null;
+    for (const c of this.claims) if (c.eye === eye && (!best || c.at < best.at || (c.at === best.at && c.id < best.id))) best = c;
+    return best && best.id;
+  }
+
+  /** Free again. Whatever is held down does not count as pressed. */
+  _letGo(hop) {
+    const s = this.s;
+    this.shy = this.wear; this.wear = -1; this.pull = 0;
+    s.vy = hop; s.ground = false; s.coyote = 0; s.prev = 15;
+  }
+
+  /** Take the talisman, and stand there. Returns what is left of the input: nothing, for whoever wears one. */
+  _spell(input) {
+    const s = this.s, L = this.level, b = s.big ? BIG : SMALL, feet = s.y - s.g * b.hh;
+    if (this.wear >= 0) {
+      const t = L.talismans[this.wear], lost = this.wearer(this.wear) !== this.id;
+      this.shield = Math.max(this.shield, 0.5);
+      // There is always a way out: hold the size button, and it comes off.
+      this.pull = input & IN.SHIFT ? this.pull + DT : 0;
+      // And if somebody else had it first, it is theirs.
+      if (lost || this.pull >= TEAR) { this.emit('unwear', { x: s.x, y: s.y, eye: this.wear, lost }); this._letGo(5); return input; }
+      s.x = approach(s.x, t.x, 3 * DT); s.vx = 0; s.face = 1; s.buf = 0;
+      return 0;
+    }
+    const near = (t) => Math.abs(s.x - t.x) < 0.6 && Math.abs(feet - t.y + 0.5) < 0.35;
+    if (this.shy >= 0) { const t = L.talismans[this.shy]; if (!t || Math.abs(s.x - t.x) > 1.4 || Math.abs(feet - t.y + 0.5) > 1.4) this.shy = -1; }
+    if (this.resting || !s.ground || s.g < 0) return input;
+    for (const t of L.talismans) {
+      if (t.eye === this.shy || this.solved & (1 << t.slot) || !near(t) || this.wearer(t.eye) !== null) continue;
+      this.wear = t.eye; this.wornAt = this.tick; this.pull = 0;
+      if (!s.big && this.free(s.x, feet + BIG.hh + EPS, BIG.hw, BIG.hh)) { s.big = true; s.y = feet + BIG.hh + EPS; }
+      s.vx = 0; s.vy = 0;
+      this.emit('wear', { x: t.x, y: t.y, eye: t.eye });
+      return 0;
+    }
+    return input;
+  }
+
+  /** Come down on what keeps the spell, and that is the end of it. */
+  _smash(b, before) {
+    const s = this.s;
+    if (s.g < 0 || s.vy > -3) return;
+    for (const k of this.level.smashes) {
+      const top = k.y + 0.4;
+      if (this.solved & (1 << k.slot) || Math.abs(s.x - k.x) > b.hw + 0.5 || before - b.hh < top - 0.1 || s.y - b.hh > top) continue;
+      s.y = top + b.hh; s.vy = 15; s.slam = false; s.charge = true; s.cut = false; s.ground = false; s.coyote = 0;
+      this.solved |= 1 << k.slot;
+      return;
+    }
+  }
+
+  /** Off the hidden course: the mist gives everybody back at the start of the room, with all they had. */
+  _mist() {
+    const s = this.s;
+    for (const d of this.level.duets) {
+      if (!d.veil || s.y > d.y - MIST || s.x < d.x0 || s.x > d.x1) continue;
+      this.emit('mist', { x: s.x, y: s.y });
+      Object.assign(s, { x: d.x0 + 2.5, y: d.y + (s.big ? BIG : SMALL).hh + EPS, vx: 0, vy: 0, slam: false, horn: -1, rail: -1, fly: 0, boost: 0, lock: 0, ground: false, wall: 0, wcoyote: 0, coyote: 0, charge: true, mover: -1 });
+      this.emit('back', { x: s.x, y: s.y });
+    }
   }
 
   /** Come down on a friend's head and be thrown up again. */
@@ -710,6 +795,7 @@ export class World {
     this._moveX(b);
     const before = s.y, landed = this._moveY(b);
     if (!landed && this.crowd.length) this._leap(b, before);
+    if (!landed && this.level.smashes.length) this._smash(b, before);
     this._probe(b, landed);
 
     if (s.ghostBeat && !this._touches(s.x, s.y, b.hw, b.hh, s.ghostBeat === 1 ? T.BEAT_A : T.BEAT_B)) s.ghostBeat = 0;
@@ -1044,6 +1130,7 @@ export class World {
     const b = s.big ? BIG : SMALL;
     const L = this.level;
 
+    if (L.smashes.length) this._mist();
     // Fell out of the world, in whichever direction down is.
     if (s.y < -3 || s.y > this.h + 6) return this._die('fall');
 

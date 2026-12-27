@@ -81,7 +81,7 @@ function arrange(level, n) {
     for (const [name, c] of Object.entries(d.channels)) channels[`${slot}${name}`] = { ...c, slot };
     for (const [ch, spec] of Object.entries(d.legend)) {
       const k = map[ch] = letter(), to = { ...spec };
-      for (const f of ['hold', 'gate', 'bridge', 'sheath']) if (to[f]) to[f] = `${slot}${to[f]}`;
+      for (const f of ['hold', 'gate', 'bridge', 'sheath', 'talisman']) if (to[f]) to[f] = `${slot}${to[f]}`;
       legend[k] = to;
     }
     let text = setAt({ ...d, art: d.art.replace(/[α-ω]/g, (ch) => map[ch]) }, here.height);
@@ -91,7 +91,7 @@ function arrange(level, n) {
       rows[y] = `${rows[y].slice(0, d.w - 1)}G`;
       text = rows.join('\n');
     }
-    duets.push({ slot, name: here.name, x0: x, x1: x + d.w - 2.5, y: here.height });
+    duets.push({ slot, name: here.name, x0: x, x1: x + d.w - 2.5, y: here.height, ...(d.veil ? { veil: true } : {}) });
     lay(`d${slot}`, `\n${text}`, d.w);
   });
   return { data: { ...data, rooms, legend, channels, duets, party: n }, pieces };

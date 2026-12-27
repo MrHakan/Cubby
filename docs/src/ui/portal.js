@@ -33,6 +33,7 @@ export class PortalDesk {
     this.kept = '';                       // what our address says
     this.wasUp = false;                   // before that, nothing has been lost
     this.away = 0;
+    this.mute = false;                    // a talisman is on us
     this.said = '';
     game.doors = () => this.doors();
   }
@@ -83,6 +84,9 @@ export class PortalDesk {
     this.away = this.net.place ? 0 : this.away + dt * 1000;
     if (this.away > LINGER) { this.away = 0; this.close(); return; }
     if (this.net.going && this.net.place === this.net.going.place) this._back();
+    // Whoever can only watch has nothing but pictures, so they stay out.
+    const mute = this.game.world?.wear >= 0;
+    if (mute !== this.mute) { this.mute = mute; document.body.classList.toggle('staring', mute); this.tray(mute); }
     this._answer();
     this._address();
     this.sign();
@@ -271,7 +275,7 @@ export class PortalDesk {
   emote(k) {
     const { net, game } = this, what = EMOTES[k];
     if (!what || !net?.here().length || game.mode !== 'play' || game.world.s.dead > 0) return;
-    this.tray(false);
+    if (!this.mute) this.tray(false);
     if (net.now() - (this.said_ || -Infinity) < 400) return;
     this.said_ = net.now();
     net.emote(k);
@@ -285,7 +289,7 @@ export class PortalDesk {
     if (!all.childElementCount) all.append(...EMOTES.map((id, k) => { const b = el('button', { innerHTML: `${icon(id)}<kbd translate="no">${k + 1}</kbd>` }); b.dataset.emote = k; b.setAttribute('aria-label', String(k + 1)); return b; }));
     all.hidden = !open;
     clearTimeout(this.shutting);
-    if (open) this.shutting = setTimeout(() => this.tray(false), 6000);
+    if (open && !this.mute) this.shutting = setTimeout(() => this.tray(false), 6000);
   }
 
   /** Go our own way, from the pause menu. */
