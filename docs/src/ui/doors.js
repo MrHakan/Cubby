@@ -16,8 +16,8 @@ export class Doorway {
 
   /** Show what is open, and nothing else. */
   fit() {
-    for (const n of document.querySelectorAll('[data-door]')) n.classList.toggle('shut', !this.doors.open(n.dataset.door));
-    const nav = $('#s-title .cubes'), seen = (q) => [...nav.querySelectorAll(q)].filter((n) => !n.hidden && !n.classList.contains('shut')).length;
+    for (const n of document.querySelectorAll('[data-door]')) n.classList.toggle('unmet', !this.doors.open(n.dataset.door));
+    const nav = $('#s-title .cubes'), seen = (q) => [...nav.querySelectorAll(q)].filter((n) => !n.hidden && !n.classList.contains('unmet')).length;
     // However many there are, they fill the space they are given: see "The title, as it fills up".
     nav.dataset.small = seen('.key:not(.go, .wide, .long)');
     nav.classList.toggle('some', seen('.wide') > 0);

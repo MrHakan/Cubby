@@ -508,9 +508,9 @@ game.on.frame = () => {
   const at = performance.now(), dt = Math.min(0.1, (at - seenAt) / 1000);
   seenAt = at;
   portals.frame(dt);
-  if (game.net?.room && !doors.open('together')) { doors.notice(game); doorway.fit(); }
   // Somebody has gone on while we were still looking at how it went.
   if (screen === 'done') $('#done-follow').hidden = !portals.gone;
+  if (game.net?.room && !doors.open('together')) { doors.notice(game); doorway.fit(); }
   clips.frame(dt, screen === null && ['play', 'won', 'replay'].includes(game.mode));
   if ($('#clip').hidden === clips.can) $('#clip').hidden = !clips.can;
   offerDare();

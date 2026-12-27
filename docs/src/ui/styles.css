@@ -596,7 +596,7 @@ body.touch #card { bottom: calc(max(1.3em, env(safe-area-inset-bottom)) + clamp(
 /* ---------------------------------------------------------------- doors */
 
 /* What has not opened yet is not there. */
-.shut { display: none !important; }
+.unmet { display: none !important; }
 /* The title, as it fills up. Settings, the last of the small ones, takes whatever room is left. */
 .title[data-small='1'] [data-do='settings'], .title[data-small='3'] [data-do='settings'], .title[data-small='5'] [data-do='settings'] { grid-row: span 2; height: 100%; }
 .title.lone { grid-auto-flow: row; grid-template: 9.95em 2.8em / 12em; justify-items: center; gap: 1.5em; }
