@@ -13,6 +13,7 @@ import { LEVELS, getLevel } from '../levels/index.js';
 import { dayOf, getDaily } from '../levels/daily.js';
 import { locate, partyOf } from '../levels/party.js';
 import { ROPES, ROPE_AT, getRope } from '../levels/ropes.js';
+import { MADE_AT } from '../levels/workshop.js';
 
 const STALE = 30;                        // minutes after which our own address no longer leads back to a room
 const LEARNT = 3;                        // how often a sign says in words what its picture means
@@ -28,6 +29,7 @@ export class PortalDesk {
     Object.assign(this, { game, save, stage, audio, toast, enter, relays });
     this.spots = new Map();               // where in our layout each portal stands, and how much room it has
     this.ways = new Map();                // levels a friend has gone to, and how we get there
+    this.posts = new Map();               // the same for levels people have made, by what each is called
     this.home = null;                     // where we were when we last went after somebody
     this.called = null;                   // the room we were asked into, until we have found somebody there
     this.rang = null;                     // the room we have sent somebody a link to, until they come
@@ -123,7 +125,9 @@ export class PortalDesk {
   }
 
   /** How to get to the level a friend is in. Null if it is none of ours. */
-  _way({ where: i, place }) { const way = this._to(i); return way?.place === place ? way : null; }          // theirs may be from another version of the game
+  _way({ where: i, place }) { const way = i === MADE_AT ? this.posts.get(place) : this._to(i); return way?.place === place ? way : null; }          // theirs may be from another version of the game
+  /** A level somebody has made, once we have it. */
+  know({ meta, level }) { const way = { place: level.place, go: (round) => this.game.open(meta, level, 'post', round) }; this.posts.set(level.place, way); return way; }
   _to(i) {
     const day = i - 1000;
     if (i < 0) return null;
@@ -186,7 +190,7 @@ export class PortalDesk {
     if (!net.portal && net.portals.length && !game.world.s.won) return 'through';
     if (net.portal) return 'waiting';
     if (net.room && (this.called || this.rang === net.room)) return 'calling';
-    return !game.canOpen ? null : game.roped ? 'untied' : 'open';
+    return !game.canOpen ? null : game.tied ? 'untied' : 'open';
   }
 
   press() {
@@ -222,15 +226,20 @@ export class PortalDesk {
     this.wake();
     this.net.host();
     if (!this.net.friends.size) this.rang = this.net.room;
-    const url = `${home()}${lang === 'tr' ? 'gel' : 'join'}/${location.search}#${this.net.room}.${this.game.where}`;
+    const url = `${home()}${lang === 'tr' ? 'gel' : 'join'}/${location.search}#${this.net.room}.${this.game.where}${this._along}`;
     this.sign();
     const how = await hand(t('Come and play Cubby with me'), url);
     if (how === 'copied') this.toast(t('Link copied. Send it to a friend'));
     else if (how === 'no') this.toast(t('This browser won’t let me copy it.'));
   }
 
-  /** What an address says about a room. Null if it says nothing we can use. */
+  /** A level that somebody made is in no other game yet, so an address takes it along. */
+  get _along() { return this.game.where === MADE_AT ? `.${this.game.meta.code}` : ''; }
+
+  /** What an address says about a room, with the level if it is one that somebody made. Null if it says nothing we can use. */
   read(hash) {
+    const made = /^#(join|back)=([0-9a-f]{16})\.58000(?:\.([0-9a-z]{1,8}))?\.([\w-]{20,})$/.exec(hash);
+    if (made) return made[1] === 'back' && !(Math.abs(Date.now() / 6e4 - parseInt(made[3] || '0', 36)) < STALE) ? null : { again: made[1] === 'back', room: made[2], where: MADE_AT, way: null, code: made[4] };
     const m = /^#(join|back)=([0-9a-f]{16})\.(\d{1,5})(?:\.([0-9a-z]{1,8}))?$/.exec(hash), way = m && this._to(Number(m[3]));
     if (!m || (m[1] === 'back' && !(Math.abs(Date.now() / 6e4 - parseInt(m[4] || '0', 36)) < STALE))) return null;
     return { again: m[1] === 'back', room: m[2], where: Number(m[3]), way };
@@ -267,7 +276,7 @@ export class PortalDesk {
   /** Phones throw pages away while you look at something else. Ours leads back to the room. */
   _address() {
     const { net, game } = this, on = net.room && net.place && game.where >= 0;
-    const now = on ? `#back=${net.room}.${game.where}.${Math.floor(Date.now() / 6e4).toString(36)}` : '';
+    const now = on ? `#back=${net.room}.${game.where}.${Math.floor(Date.now() / 6e4).toString(36)}${this._along}` : '';
     if (now === this.kept) return;
     this.kept = now;
     try { history.replaceState(null, '', now || location.pathname + location.search); } catch { /* some frames won't allow it */ }
@@ -345,7 +354,7 @@ export class PortalDesk {
     b.setAttribute('aria-label', line);
     const f = what === 'follow' && this.gone, pic = PICTURE[what];
     // Which level they are in says more than any arrow.
-    $('#portal-icon').innerHTML = `${pic ? glyph(pic) : ''}${f ? (f.where < LEVELS.length ? `<b>${LEVELS[f.where].id}</b>` : f.where >= ROPE_AT ? `${glyph('rope')}<b>${f.where - ROPE_AT + 1}</b>` : glyph('today')) : ''}${what === 'waiting' || what === 'calling' || what === 'lost' ? DOTS : ''}`;
+    $('#portal-icon').innerHTML = `${pic ? glyph(pic) : ''}${f ? (f.where < LEVELS.length ? `<b>${LEVELS[f.where].id}</b>` : f.where >= ROPE_AT ? f.where === MADE_AT ? glyph('workshop') : `${glyph('rope')}<b>${f.where - ROPE_AT + 1}</b>` : glyph('today')) : ''}${what === 'waiting' || what === 'calling' || what === 'lost' ? DOTS : ''}`;
     // In words the first few times, and only for as long as it takes to read them.
     if (what !== this.shown) clearTimeout(this.folding);
     if (ASKS.has(what)) b.classList.remove('fold');

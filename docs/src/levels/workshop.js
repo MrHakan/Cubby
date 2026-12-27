@@ -13,6 +13,8 @@ export const HIGH = 16;                       // rows
 export const WIDE = [24, 200];                // columns, between the two ends
 export const END = 4;                         // columns at each end that are always floor
 export const MOST_NOTES = 6;
+/** What any of these is called among players. Which one it is, its place says. */
+export const MADE_AT = 58000;
 
 /** Letters mean the same in every level people make. */
 const FIXED = {
@@ -45,7 +47,7 @@ export function fresh(world = 0) {
   for (let y = 0; y < 3; y++) rows[y] = '#'.repeat(w);
   rows[3] = `${' '.repeat(22)}####${' '.repeat(22)}`;
   rows[5] = `${' '.repeat(23)}*${' '.repeat(24)}`;
-  return { id: Math.random().toString(36).slice(2, 10), title: '', world, a: 3, b: 3, rows, signs: ['', '', ''], proof: null };
+  return { id: Math.random().toString(36).slice(2, 10), title: '', world, a: 3, b: 3, rows, signs: ['', '', ''], rope: false, proof: null };
 }
 
 /** Rows count from the bottom here; the level text counts from the top. */
@@ -63,7 +65,8 @@ export function toData(draft) {
   SIGNS.forEach((ch, i) => { legend[ch] = { sign: draft.signs[i] || '…' }; });
   const own = [...toText(draft)].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7);
   return {
-    id: 'made', title: draft.title, world: draft.world, bpm: WORLDS[draft.world].bpm,
+    // On a rope other rules hold, so it is another level.
+    id: draft.rope ? 'tied' : 'made', ...(draft.rope ? { rope: true } : {}), title: draft.title, world: draft.world, bpm: WORLDS[draft.world].bpm,
     seed: 200 + (own % 97), nth: -1, last: true, legend, rooms: [`\n${toText(draft)}`], run: draft.proof,
   };
 }
@@ -123,7 +126,7 @@ async function squeeze(bytes, Stream) {
 }
 
 /** A level and its maker's run, if there is one yet, with as little around them as possible. */
-export const folded = ({ title, world, a, b, rows, signs, proof }) => ({ t: title, w: world, a, b, n: rows[0].length, r: rows.map((k) => k.trimEnd()), s: signs, ...(proof ? { f: proof.from, k: proof.keys } : {}) });
+export const folded = ({ title, world, a, b, rows, signs, rope, proof }) => ({ t: title, w: world, a, b, n: rows[0].length, r: rows.map((k) => k.trimEnd()), s: signs, ...(rope ? { o: 1 } : {}), ...(proof ? { f: proof.from, k: proof.keys } : {}) });
 export const pack = (draft) => seal(folded(draft));
 
 /** Anything, as text that can stand in a link. */
@@ -166,9 +169,12 @@ export function readDraft(d, id = '') {
   return {
     id, title: words(d.t, 40), world: whole(d.w, 0, WORLDS.length - 1),
     a: whole(d.a, 1, HIGH - 5), b: whole(d.b, 1, HIGH - 5), rows,
-    signs: [0, 1, 2].map((i) => words(d.s?.[i] ?? '', 90)), proof: d.k === undefined ? null : readRun(d),
+    signs: [0, 1, 2].map((i) => words(d.s?.[i] ?? '', 90)), rope: d.o === 1, proof: d.k === undefined ? null : readRun(d),
   };
 }
+
+/** How a level is played once it is out in the world: under a name of its own, with its maker's time and the link it came by. */
+export const posted = ({ draft, data, level, time }, code, mine = false) => ({ draft, level, meta: { ...data, id: 'post', plain: data, theirs: time, code, mine } });
 
 /** Read a link. */
 export async function unpack(code) {

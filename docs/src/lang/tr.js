@@ -596,6 +596,15 @@ export const TR = {
   'Everybody at once, as far as it goes': 'Herkes aynı anda, ip yettiğince',
   'You know all of it now': 'Artık hepsini biliyorsunuz',
 
+  // --- atölyede birlikte
+  'Play it with a friend': 'Arkadaşınla oyna',
+  'A rope for whoever plays it together': 'Birlikte oynayanlara ip',
+  'With a friend you are on a rope': 'Arkadaşınla oynarsan iple bağlısınız',
+  'Together you are on a rope here. Alone there is none.': 'Birlikte oynayanlar burada iple bağlı. Tek başına oynayana ip yok.',
+  'No rope. Everybody walks for themselves.': 'İp yok. Herkes serbest yürür.',
+  'You made it to the end together.': 'Sonuna birlikte vardınız.',
+  'This is how it looks to whoever gets it from you.': 'Gönderdiğin kişi bölümü böyle görecek.',
+
   // --- ilerlemeyi taşıma
   'Your progress': 'İlerlemen',
   'It is kept in this browser and nowhere else. Take it along to another phone or computer, or keep a copy.': 'Yalnızca bu tarayıcıda duruyor. Başka bir telefona ya da bilgisayara taşıyabilir, kopyasını saklayabilirsin.',

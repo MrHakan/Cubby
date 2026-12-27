@@ -68,7 +68,7 @@ export class Scrapbook {
   finished(r, { helped, streak }) {
     if (r.together) this.give('portal');
     if (r.kind === 'made' && !helped) this.give('maker');
-    if (r.kind === 'post') this.give('post');
+    if (r.kind === 'post' && !r.meta.mine) this.give('post');
     if (r.kind === 'daily') { this.give('daily'); if (streak >= 7) this.give('week'); }
     if (r.kind === 'song') {
       if (!this.sized) this.give('still');

@@ -11,7 +11,7 @@ import { LEVELS, WORLDS } from './levels/index.js';
 import { PARS } from './levels/pars.js';
 import { ROPES, ROPE_AT } from './levels/ropes.js';
 import { dateOf, dayOf, getDaily } from './levels/daily.js';
-import { unpack } from './levels/workshop.js';
+import { MADE_AT, posted, unpack } from './levels/workshop.js';
 import { Scrapbook } from './core/stickers.js';
 import { $, el, hand, home, ICON } from './ui/dom.js';
 import { bars, cubs, glyph, outline, sign } from './ui/icons.js';
@@ -134,7 +134,7 @@ function toast(text, ms = 3600) {
 /** What a level is called. A daily song's name is two words, each with its own translation. */
 const nameOf = (meta) => (meta.words ? meta.words.map((w) => t(w)).join(' ') : t(meta.title));
 const dateText = (day, opt = { day: 'numeric', month: 'long' }) => dateOf(day).toLocaleDateString(language(), { ...opt, timeZone: 'UTC' });
-const labelOf = (meta) => (meta.day ? dateText(meta.day, { day: 'numeric', month: 'short' }) : meta.rope ? String(meta.nthRope + 1) : LEVELS.includes(meta) ? meta.id : '');
+const labelOf = (meta) => (meta.day ? dateText(meta.day, { day: 'numeric', month: 'short' }) : meta.nthRope >= 0 ? String(meta.nthRope + 1) : LEVELS.includes(meta) ? meta.id : '');
 
 // -------------------------------------------------------------------- title
 
@@ -325,7 +325,7 @@ function fillPause() {
   $('#pause-watch').hidden = !(kind === 'song' && game.last?.tries.length && game.last.index === game.index - 1 && !game.world.s.started && !game.run);
   $('#pause-levels').hidden = kind !== 'song';
   $('#pause-rope').hidden = kind !== 'rope' && !company();
-  $('#pause-workshop').hidden = kind !== 'made';
+  $('#pause-workshop').hidden = kind !== 'made' && !game.meta.mine;
   $('#pause-line').hidden = !game.resting;
   $('#pause-dare').hidden = !boast();
   if (game.resting) fillLines();
@@ -584,18 +584,18 @@ function results(r) {
 function fillDone() {
   const r = done, day = r.meta.day, n = day ? save.streak(day) : 0, first = day && save.data.daily.log[day].first;
   $('#done-name').textContent = nameOf(r.meta);
-  const marks = el('div', { className: 'result' }, marksFor(r), ...(r.together && (day || r.kind === 'rope') ? [teamResult(day ? `d${day}` : r.meta.id)] : []));
+  const marks = el('div', { className: 'result' }, marksFor(r), ...(r.together && r.kind !== 'made' ? [teamResult(day ? `d${day}` : r.meta.id)] : []));
   $('#done-marks').replaceChildren(marks);
   $('#done-line').textContent = {
     daily: () => [first != null && t('Your first finish today was {time}.', { time: clock(first) }), n > 1 && t('{n} days in a row.', { n }), t('There is a new song tomorrow.')].filter(Boolean).join(' '),
     made: () => t(r.helped ? 'Finish it without helping hands to share it.' : 'You finished it, so it’s fair. Now you can share it.'),
     rope: () => t('That was the last of the rope. Now you know each other.'),
-    post: () => t(r.time < r.meta.theirs ? 'You beat its maker’s {time}.' : 'Its maker took {time}.', { time: clock(r.meta.theirs) }),
+    post: () => r.together ? t('You made it to the end together.') : r.meta.mine ? t('This is how it looks to whoever gets it from you.') : t(r.time < r.meta.theirs ? 'You beat its maker’s {time}.' : 'Its maker took {time}.', { time: clock(r.meta.theirs) }),
   }[r.kind]();
   $('#done-share').hidden = r.kind === 'rope' || (r.kind === 'made' && !workshop.draft?.proof);
   $('#done-watch').hidden = !game.last.tries.length;
-  $('#done-keep').hidden = r.kind !== 'post';
-  $('#done-workshop').hidden = r.kind !== 'made';
+  $('#done-keep').hidden = r.kind !== 'post' || r.meta.mine;
+  $('#done-workshop').hidden = r.kind !== 'made' && !r.meta.mine;
   $('#done-rope').hidden = r.kind !== 'rope';
 }
 
@@ -752,6 +752,9 @@ async function sendDare() {
 
 function restart() { walkedIn = false; game.restart(); }
 
+/** Into a level somebody made, with an invitation on its way to somebody else. */
+function callInto(level) { enter(() => { portals.know(level).go(0); portals.invite(language()); }); }
+
 const ACTIONS = {
   today() { const day = dayOf(); enter(() => game.open(...getDaily(day), 'daily')); },
   play() { if (save.cleared >= LEVELS.length) show('levels'); else play(nextIndex()); },
@@ -791,7 +794,11 @@ const ACTIONS = {
   watch,
   share,
   again() { const { meta, level, kind } = game.last; enter(() => (kind === 'rope' ? game.loadRope(meta.nthRope) : game.open(meta, level, kind))); },
-  openpost() { if (post) enter(() => game.open(post.meta, post.level, 'post')); },
+  openpost() { if (post) enter(() => portals.know(post).go(0)); },
+  /** The same with somebody: call them, and wait where they will turn up. */
+  openwith() { if (post) callInto(post); },
+  async together() { const mine = await workshop.out(); if (mine) callInto(mine); },
+  edrope() { workshop.rope(); },
   keep() {
     if (!post) return;
     if (!workshop.adopt(post.draft)) toast(t('Your workshop is full. Throw a level away first.'));
@@ -799,7 +806,7 @@ const ACTIONS = {
   },
   workshop() {
     // From the board to the shelf, or from trying a level out back to the board.
-    if (game.kind === 'made' && workshop.draft && screen !== 'editor' && game.mode !== 'title') {
+    if ((game.kind === 'made' || game.meta.mine) && workshop.draft && screen !== 'editor' && game.mode !== 'title') {
       wipe(() => { game.title(save.cleared > 0); workshop.edit(); trail.splice(0, trail.length, 'title', 'workshop'); });
       return;
     }
@@ -957,13 +964,15 @@ show('title');
 
 /** Somebody has sent us a link to where they are. Asking first also lets the sound start. */
 let call = null;
-function ring(k) {
+async function ring(k) {
   if (!k) return;                       // our own address, from long ago
+  if (k.code) { const made = await openLevel(k.code); if (made) { k.way = portals.know(made); k.name = made.meta.title; k.rope = made.meta.rope; } }
   call = k.way ? k : null;
   const tell = () => {
     if (game.mode !== 'title') game.title(save.cleared > 0);
     $('#invite-name').textContent = t(!call ? 'That link didn’t work' : k.again ? 'Back to your friends?' : 'A friend is calling you');
     $('#invite-line').textContent = !call ? t('It leads to a level this game does not have. Ask for it again.')
+      : k.where === MADE_AT ? t(k.rope ? 'They are holding a rope in {level}, and the other end is yours.' : 'They are in {level}.', { level: `“${k.name}”` })
       : k.where >= ROPE_AT ? t('They are holding a rope in {level}, and the other end is yours.', { level: t(ROPES[k.where - ROPE_AT].title) })
       : k.where < LEVELS.length ? t('They are in {level}.', { level: `${LEVELS[k.where].id} ${t(LEVELS[k.where].title)}` }) : t('They are playing today’s song.');
     $('#invite-go').setAttribute('aria-label', t(k.again ? 'Go back' : 'Go to them'));
@@ -989,6 +998,15 @@ async function answer(code) {
   if (game.mode !== 'title') wipe(tell); else tell();
 }
 
+/** What somebody made, out of its link. Null if there is no level in it. */
+async function openLevel(code) {
+  try {
+    const got = posted(await unpack(code), code);
+    got.meta.title ||= t('Untitled');
+    return got;
+  } catch (err) { console.warn('This link holds no level:', err.message); return null; }
+}
+
 /** #save=… brings our progress from somewhere else. #daily opens today's song. #level=… opens somebody's level. #join=… goes to somebody. */
 let post = null;
 async function follow() {
@@ -1000,18 +1018,14 @@ async function follow() {
   if (link.startsWith('#dare=')) { answer(link.slice(6)); return; }
   if (link.startsWith('#save=')) { unpacked(() => readLink(link.slice(6))); return; }
   if (!link.startsWith('#level=')) return;
-  const code = link.slice(7);
-  post = null;
-  try {
-    const { draft, data, level, time } = await unpack(code);
-    post = { draft, level, meta: { ...data, id: 'post', title: draft.title || t('Untitled'), theirs: time, code } };
-  } catch (err) { console.warn('This link holds no level:', err.message); }
+  post = await openLevel(link.slice(7));
   const leave = game.mode !== 'title';
   const tell = () => {
     if (leave) game.title(save.cleared > 0);
     $('#post-name').textContent = post ? post.meta.title : t('That link didn’t work');
     $('#post-line').textContent = post ? t('Somebody made you a level. They finished it in {time}, and their ghost will show you how.', { time: clock(post.meta.theirs) }) : t('It may have been cut short on the way. Ask for it again.');
-    $('#post-play').hidden = $('#post-keep').hidden = !post;
+    $('#post-play').hidden = $('#post-with').hidden = $('#post-keep').hidden = !post;
+    $('#post-rope').hidden = !post?.meta.rope;
     show('post');
   };
   if (leave) wipe(tell); else tell();
