@@ -173,6 +173,19 @@ and no list of rooms: the level you are in is the room.
   have to be there from the start line to the way out, and everybody's game has to
   say so. The time is the longest any of them counted.
 
+### Tied together
+
+- **A mode of its own**, with levels drawn for it. A rope added to the campaign would
+  only have been in the way there.
+- **Kinder than other rope games.** Bread & Fred was faulted for a rope of fixed length,
+  jumps timed to the frame, and falls that lose a fifth of the game. So this one
+  stretches, there is a bell in every room, and a fall costs the climb back up or puts
+  you down beside whoever is still standing.
+- **It lies round corners**, because that is what made Chained Together fun: being the
+  anchor, being the weight, and being hauled over an edge.
+- **Nothing asks for a jump in step.** Friends are heard of a third of a second late or
+  more, and no rope can hide that, so every level can be done one move at a time.
+
 It borrows its plumbing from the netplay on
 [mrhakan.github.io](https://mrhakan.github.io/): signed messages through public
 relays, and no server of our own. It leaves out the direct connections, because

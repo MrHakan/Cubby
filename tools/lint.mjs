@@ -4,10 +4,12 @@ import { T } from '../docs/src/sim/level.js';
 import { readFileSync } from 'node:fs';
 
 import { partyOf } from '../docs/src/levels/party.js';
+import { ROPES, getRope } from '../docs/src/levels/ropes.js';
 
 let bad = 0;
 const say = (id, msg) => { bad++; console.log(`  ${id}  ${msg}`); };
-for (const [L, l] of LEVELS.flatMap((L, i) => [1, 2, 3, 4].map((n) => [n > 1 ? { ...L, id: `${L.id}/${n}` } : L, partyOf(getLevel(i), n)]))) {
+const layouts = (list, get) => list.flatMap((L, i) => [1, 2, 3, 4].map((n) => [n > 1 ? { ...L, id: `${L.id}/${n}` } : L, partyOf(get(i), n)]));
+for (const [L, l] of [...layouts(LEVELS, getLevel), ...layouts(ROPES, getRope)]) {
   const { w, h, tiles } = l, more = l.duets.length;
   const at = (x, y) => (y < 0 ? tiles[x] : x < 0 || x >= w || y >= h ? T.SOLID : tiles[y * w + x]);
   const firm = (t) => [T.SOLID, T.SLICK, T.SLAB_HI, T.SLAB_LO, T.CRACK, T.KEY].includes(t);
@@ -28,9 +30,9 @@ for (const [L, l] of LEVELS.flatMap((L, i) => [1, 2, 3, 4].map((n) => [n > 1 ? {
   for (let x = l.entry.len; x < l.spawn.x; x++) if (firm(at(x, l.entry.y)) || firm(at(x, l.entry.y + 1))) say(L.id, 'the road in is blocked');
   l.bells.forEach((b) => stand(b, 'bell'));
   l.walkers.forEach((b) => stand(b, 'hushling'));
-  if (l.graces.length !== 1) say(L.id, `${l.graces.length} grace notes`);
+  if (!L.rope && l.graces.length !== 1) say(L.id, `${l.graces.length} grace notes`);
   if (l.boss) stand({ x: l.boss.x, y: l.boss.y + 0.5 }, 'boss');
-  if (l.notes.length < 3 + (l.redrawn ? 0 : more) || l.notes.length > 5 + more) say(L.id, `${l.notes.length} notes`);
+  if (l.notes.length < 3 + (l.redrawn ? 0 : more) || l.notes.length > (L.rope ? 8 : 5) + more) say(L.id, `${l.notes.length} notes`);
   l.holds.forEach((b) => stand({ x: b.x, y: b.y }, 'plate'));
   l.stands.forEach((b) => stand({ x: b.x, y: b.y }, 'mark'));
   // Every layout has to agree on which note is which.
@@ -61,6 +63,7 @@ for (const [dir, lang] of [['gel', 'tr'], ['join', 'en'], ['gec', 'tr'], ['beat'
     ...LEVELS.map((l) => l.title), ...NAMES.flat(), ...STICKERS.flatMap((s) => [s.name, s.how]), ...PIECES.flatMap(([d, list]) => [d, ...list.map(([, name]) => name)]),
     'Rub out', 'Move along', 'Drums', 'Bass', 'Chords', 'Sparkle', 'Melody', 'Last song', 'Next song', 'Song', 'World',
     ...[...read('src/levels/workshop.js').matchAll(/return '([^']+ [^']+)';/g)].map((m) => m[1]), ...LEVELS.flatMap((l) => [1, 2, 3].flatMap((n) => partyOf(getLevel(l.index), n).signs.map((s) => s.text))), 'Solo', 'Duet', 'Trio', 'Quartet',
+    ...ROPES.flatMap((L, i) => [L.title, ...[1, 2, 3, 4].flatMap((n) => partyOf(getRope(i), n).signs.map((s) => s.text))]),
     ...WORLDS.flatMap((w) => [w.name, w.note]), ...COATS.map((c) => c.name),
     ...FRIENDS.flatMap((f) => [f.name, ...f.lines]), ...Object.values(FREED), 'jump', 'size', 'stick',
     ...[...main.matchAll(/\bt\(([^;]*?)\)/g)].flatMap((m) => [...m[1].matchAll(/'((?:[^'\\]|\\.)+)'/g)].map((k) => k[1].replace(/\\'/g, "'"))),

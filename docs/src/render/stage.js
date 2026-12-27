@@ -12,6 +12,7 @@
 import { T } from '../sim/level.js';
 import { BIG, SMALL, DT } from '../sim/world.js';
 import { LASTS, drawEmote, framed } from './emotes.js';
+import { LENGTH, lie } from '../sim/rope.js';
 import { Batch } from './batch.js';
 import { CubbyView, COATS, SPARE, frame } from './cubby.js';
 import { t } from '../core/i18n.js';
@@ -191,6 +192,7 @@ export class Stage {
     this.cubby = new CubbyView();
     this.saying = new Map();
     this.company = new Map();           // the others: id -> { view, coat, was }
+    this.ropes = new Map();             // ropes, and how each of them hangs: id -> { sag, v, tight }
     this.gates = new Map();             // portals, and how open each one is
     this.setCoat('blue');
     this.friends = ['#fff0dc', '#ff9a3d', '#8fce6d', '#5c7cff', '#9883ea', '#c79bff'].map(rgb);
@@ -463,6 +465,7 @@ export class Stage {
           this.company.get(e.id)?.view.kick(-10);
           break;
         }
+        case 'taut': this.cubby.kick(-3); break;
         case 'solved': this.ringOut(e.x, e.y, KEY.note, 26, 11); this.shake(0.3); break;
         case 'wear':
           this.cur.seeing = 0;
@@ -666,6 +669,7 @@ export class Stage {
     }
     this.ox = this.oy = 0;
     if (company) this._company(F, dt, places, company);
+    this._ropes(F, dt, world, px, py);
 
     if (s.dead <= 0 && s.horn < 0) this.cubby.draw(F, px, py, s, b.hh);
     if (world.wear >= 0) this._awe(F, X, dt, px, py + this.cubby.awe * 0.5, world.wear);
@@ -748,7 +752,7 @@ export class Stage {
 
   _camera(dt, s, px, py, snap, fixed, focus = null) {
     const c = this.cam, L = this.cur.level, aspect = this.r.aspect;
-    let viewH = 13.8 * (L.boss ? 1.18 : 1);          // step back for a fight
+    let viewH = 13.8 * (L.boss ? 1.18 : L.data.rope ? 1.14 : 1);          // step back for a fight, or for company at arm's length
     if (viewH * aspect < 14) viewH = Math.min(25, 14 / aspect);     // phones held upright
     c.zoom = damp(c.zoom, 1, 2.6, dt);
     if (fixed) viewH = fixed.viewH;
@@ -762,7 +766,11 @@ export class Stage {
     c.lx = damp(c.lx, focus ? 0 : clamp(s.vx * 0.3, -3.2, 3.2) + s.face * 0.9, 2.6, dt);
     c.ly = damp(c.ly, focus ? 0 : clamp(s.vy * 0.12, -2.4, 0.6), 4, dt);
     const halfH = viewH / 2, halfW = halfH * aspect;
-    let tx = px + c.lx, ty = py + 1.4 + c.ly;
+    // Whoever is on our rope is worth seeing, too.
+    let rx = 0, ry = 0, n = 0;
+    for (const id of this.ropes.keys()) { const f = this.company.get(id); if (f?.was) { rx += f.x - px; ry += f.y - py; n++; } }
+    c.rx = damp(c.rx || 0, n ? clamp((rx / n) * 0.35, -3, 3) : 0, 3, dt); c.ry = damp(c.ry || 0, n ? clamp((ry / n) * 0.45, -3.4, 3.4) : 0, 3, dt);
+    let tx = px + c.lx + c.rx, ty = py + 1.4 + c.ly + c.ry;
     if (fixed) { tx = fixed.x; ty = fixed.y; }
     else {
       // It never shows what is behind the blocks, and it never scrolls back to them.
@@ -1187,6 +1195,53 @@ export class Stage {
     }
   }
 
+  /**
+   * The rope to each neighbour, from where we are drawn to where they are. Loose, it
+   * hangs in a bow and swings about; tight, it is a line, thin and red, and it hums.
+   */
+  _ropes(F, dt, world, px, py) {
+    const L = world.level, s = world.s, t = this.time, h = Math.min(dt, 0.05);
+    for (const id of this.ropes.keys()) if (!world.ropes.some((r) => r.id === id)) this.ropes.delete(id);
+    if (s.dead > 0) return;
+    for (const r of world.ropes) {
+      const f = this.company.get(r.id);
+      if (!f?.was || f.was.dead) continue;
+      const way = lie(L, px, py, f.x, f.y, 5) || { pts: [{ x: px, y: py }, { x: f.x, y: f.y }], len: Math.hypot(px - f.x, py - f.y) };
+      let k = this.ropes.get(r.id);
+      if (!k) this.ropes.set(r.id, k = { sag: 0, v: 0, tight: 0 });
+      // As much as is left over hangs down, and takes a moment to get there.
+      const loose = Math.max(0, r.len - way.len), want = Math.min(2.6, Math.sqrt(0.375 * loose * Math.max(0.6, way.len)));
+      k.v += ((want - k.sag) * 120 - k.v * 9) * h; k.sag = Math.max(-0.2, k.sag + k.v * h);
+      k.tight = damp(k.tight, Math.max(r.strain, clamp((way.len - LENGTH) / 1.9, 0, 1)), 12, dt);
+      const mine = this.cubby.coat.small, theirs = f.view.coat.small, hum = this.calm ? 0 : k.tight * k.tight * 0.05, wide = lerp(0.085, 0.055, k.tight);
+      const n = Math.max(8, Math.round((way.len + loose * 0.5) / 0.24)), pts = [];
+      for (let i = 0; i <= n; i++) {
+        // Along the way it lies, with the bow shared out between its corners.
+        let d = (i / n) * way.len, j = 1;
+        while (j < way.pts.length - 1) { const l = Math.hypot(way.pts[j].x - way.pts[j - 1].x, way.pts[j].y - way.pts[j - 1].y); if (d <= l) break; d -= l; j++; }
+        const a = way.pts[j - 1], b = way.pts[j], l = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = Math.min(1, d / l);
+        const x = a.x + (b.x - a.x) * u;
+        let y = a.y + (b.y - a.y) * u - k.sag * 4 * u * (1 - u) * (l / way.len) + Math.sin(t * 55 + i * 1.9) * hum * Math.sin((i / n) * Math.PI);
+        // It lies on the ground, not in it.
+        for (let up = 0; up < 4 && [T.SOLID, T.SLICK, T.KEY].includes(world.tile(Math.floor(x), Math.floor(y - 0.06))) && x > 0 && x < L.w; up++) y = Math.floor(y - 0.06) + 1.07;
+        pts.push([x, y]);
+      }
+      for (let i = 0; i < n; i++) {
+        const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], half = Math.hypot(x1 - x0, y1 - y0) / 2;
+        const u = i / (n - 1), cloth = i % 2 ? KEY.paper : mixc(mine, theirs, u);
+        F.box((x0 + x1) / 2, (y0 + y1) / 2, 0.36, half + 0.025, wide * (i % 2 ? 0.86 : 1), wide, mixc(cloth, KEY.drum, k.tight * 0.85), { rot: Math.atan2(y1 - y0, x1 - x0), bevel: 0.03, glow: 0.1 + k.tight * 0.55 });
+      }
+      const near = Math.min(4, n >> 1);
+      this._knot(F, px, py, s, pts[near]); this._knot(F, f.x, f.y, f.was, pts[n - near]);
+    }
+  }
+
+  /** The knot, where the rope comes out from behind somebody. */
+  _knot(F, x, y, s, to) {
+    const d = Math.hypot(to[0] - x, to[1] - y) || 1, r = (s.big ? BIG : SMALL).hw + 0.05, k = s.big ? 0.13 : 0.1;
+    F.box(x + ((to[0] - x) / d) * r, y + ((to[1] - y) / d) * r, 0.36, k, k, k, KEY.paperTrim, { rot: 0.785, bevel: 0.04, glow: 0.12 });
+  }
+
   /** Somebody has something to say. @param {string|null} id whose, or null for us */
   emote(id, what, eye = 0) {
     this.saying.set(id, { what, t: 0, eye });
@@ -1308,7 +1363,7 @@ export class Stage {
       // A thread from the plate to whatever it works.
       const to = p.cells.held.find((c) => L.chan[c.i] - 1 === i);
       if (to) {
-        const duet = L.duets.find((q) => q.slot === L.channels[i].slot), y = (duet?.below ? floor : (duet || L.boss).y) - 0.55 - (i % 3) * 0.16, x1 = to.x + 0.5, n = Math.max(1, Math.round(Math.abs(x1 - h.x) / 0.8));
+        const duet = L.duets.find((q) => q.slot === L.channels[i].slot), y = (duet?.below || !(duet || L.boss) ? floor : (duet || L.boss).y) - 0.55 - (i % 3) * 0.16, x1 = to.x + 0.5, n = Math.max(1, Math.round(Math.abs(x1 - h.x) / 0.8));
         for (let q = 0; q < n; q++) {
           const u = (q + 0.5) / n, run = Math.max(0, 1 - Math.abs(((t * 1.6) % 1.4) - u) * 7);
           B.box(lerp(h.x, x1, u), y, 0.53, 0.22, 0.045, 0.02, col, { glow: d > 0.5 ? 1.1 : 0.12 + run * 0.7, bevel: 0.01 });
