@@ -1110,9 +1110,15 @@ export class Stage {
       }
       v.was = s;
       v.view.update(dt, s);
+      if (f.resting) v.view.blink = -0.05;              // eyes shut
       if (s.dead || s.hidden) continue;
       this._light(x, y + 0.2, 1, 3.5, scalec(cloth.small, 0.1 + (this._theme().night || 0) * 0.6));
       v.view.draw(F, x, y, s, b.hh, 0.5);
+      // Two bars, as on the button: a menu is open over there.
+      if (f.resting && !this.saying.has(f.id)) {
+        const up = y + b.hh + 0.62 + Math.sin(this.time * 2) * 0.05;
+        for (const k of [-1, 1]) { F.box(x + k * 0.15, up, 0.56, 0.12, 0.27, 0.05, KEY.dark, { bevel: 0.02 }); F.box(x + k * 0.15, up, 0.63, 0.075, 0.215, 0.04, KEY.white, { bevel: 0.02, glow: 0.4 }); }
+      }
     }
   }
 

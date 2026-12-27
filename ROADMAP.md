@@ -139,7 +139,8 @@ and no list of rooms: the level you are in is the room.
   up on a duet while you work it out, so those are against the clock.
 - **Bosses get an arena of their own for company**, and keep their ink on: it only
   parts while there is somebody on every plate, and there is a plate for all but
-  one. The others hold, and that one comes down on its head.
+  one. The others hold, and that one comes down on its head. A plank over a boss that
+  is out of breath is no shelter: a slam goes through it.
 - **The change is the show**: a wave goes out from you, every block jumps, turns
   and comes down as part of the new map.
 - **Nobody is left stuck.** Once anybody gets through a duet it stays open, and if
@@ -154,6 +155,9 @@ and no list of rooms: the level you are in is the room.
   send it in, and the room's name comes after the `#`, where only the game reads it.
 - **Eight pictures**, never words. The level's rooms need "wait" and "go", in any
   language.
+- **A menu stops nobody else.** The world goes on behind it, nothing can hurt whoever
+  has it open, and they have no say over where the boss or the Hush is. After a
+  minute and a half the others go on without them.
 - **Shared runs set times of their own**, for two, three and four. The same people
   have to be there from the start line to the way out, and everybody's game has to
   say so. The time is the longest any of them counted.

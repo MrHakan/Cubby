@@ -10,6 +10,8 @@ onmessage = ({ data }) => {
       onUp: (up) => postMessage({ up }),
     });
     postMessage({ me: post.me });
+    // A hidden page gets no frames, and its own timers all but stop. Ours do not.
+    setInterval(() => postMessage({ beat: true }), 1000);
   } else if (data.do === 'listen') post?.listen(data.words);
   else if (data.do === 'say') post?.say(data.word, data.what);
   else if (data.do === 'close') { post?.close(); close(); }

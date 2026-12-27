@@ -520,6 +520,7 @@ export const TR = {
   'Waiting for your friend to turn up': 'Arkadaşının gelmesi bekleniyor',
   'Your friend has started over. Join in': 'Arkadaşın baştan başladı. Sen de katıl',
   'Waiting for them to start over too. Or go back to them': 'Onların da baştan başlaması bekleniyor. İstersen yanlarına dön',
+  'The others play on. Nothing can hurt you here.': 'Ötekiler oynamaya devam ediyor. Sana burada bir şey olmaz.',
   'Shall we go on without waiting?': 'Beklemeden geçelim mi?',
   'Pictures for your friends': 'Arkadaşların için işaretler',
   'Show your friends a picture': 'Arkadaşlarına işaret göster',

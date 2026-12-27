@@ -25,8 +25,6 @@ export class PortalDesk {
     this.called = null;                   // the room we were asked into, until we have found somebody there
     this.rang = null;                     // the room we have sent somebody a link to, until they come
     this.kept = '';                       // what our address says
-    // Alt-tab is no goodbye. A phone stops everything all the same.
-    this.heart = setInterval(() => { if (document.hidden && this.net?.room && ['play', 'paused'].includes(game.mode)) this.net.tick(game._me()); }, 1000);
     this.away = 0;
     this.said = '';
     game.doors = () => this.doors();
@@ -38,12 +36,15 @@ export class PortalDesk {
 
   /** Called when a level starts, and when the setting changes. */
   wake() {
+    const { game } = this;
     if (!this.wanted) { this.close(); return; }
     if (this.office || this.game.mode !== 'play' || this.game.kind === 'made') return;
     const office = this.office = new Office({
       relays: this.relays,
       onUp: (up) => { if (up && this.office === office) this.net?.hello(); this.sign(); },
       onMessage: (word, from, what) => this.net?.hear(word, from, what),
+      // Alt-tab is no goodbye. A phone stops everything all the same.
+      onBeat: () => { if (document.hidden && this.office === office) game.behindYou(); },
     });
     const net = this.game.net = new Portals({ office, coats: COATS.length });
     net.on = {

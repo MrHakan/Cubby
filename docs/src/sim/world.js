@@ -95,6 +95,7 @@ export class World {
     /** Company: where the others stand, what is being held, and what is settled for good. */
     this.crowd = [];                                  // { id, x, y, big, ground }
     this.id = '';                                     // who we are, among them
+    this.resting = false;                             // somebody has a menu open while the others play on
     this.waiting = false; this.released = false;      // at the way out, for somebody; and not any more
     this.footing = { x: level.spawn.x, y: Math.floor(level.spawn.y) };   // the last firm ground we stood on
     this.on = new Uint8Array(level.channels.length);
@@ -852,6 +853,18 @@ export class World {
   }
 
   /** @returns {boolean} true when this step ended standing on something */
+  /**
+   * Is there a boss catching its breath right under this plank? Then the plank is
+   * no shelter: a slam goes through it, and so does any real fall if there is no
+   * room between the plank and the boss's head.
+   */
+  _breather(top) {
+    const s = this.s, b = s.boss;
+    if (!b?.open || b.reel > 0 || !s.big || s.g < 0) return false;
+    const spec = this.level.boss, gap = top - b.y - spec.h;
+    return gap > 0 && gap < 3.5 && Math.abs(s.x - b.x) < BIG.hw + spec.hw - 0.2 && (s.slam || (s.vy < -3 && gap < 0.6));
+  }
+
   _moveY(b) {
     const s = this.s;
     const oldFeet = s.y - s.g * b.hh;
@@ -866,7 +879,7 @@ export class World {
         const r = this._rects[i];
         const surf = s.g > 0 ? r.y1 : -r.y0;
         // A plank only catches feet that were above it.
-        if (r.type === T.PLANK && oldFeet * s.g < surf - 0.02) continue;
+        if (r.type === T.PLANK && (oldFeet * s.g < surf - 0.02 || this._breather(surf))) continue;
         // Slams go straight through anything that can break.
         if (s.slam && (r.type === T.CRACK || r.type === T.PAPER)) { this._break(r.cell); continue; }
         if (surf > top || (surf === top && best && best.type === T.SPRING)) {
@@ -1199,7 +1212,7 @@ export class World {
     const slow = this.level.duets.some((d) => !(this.solved & (1 << d.slot)) && s.chase.x > d.x0 - CREEP_FROM);
     const gap = s.x - s.chase.x;
     s.chase.x += (slow ? CREEP / this.level.party : c.speed + Math.max(0, last - s.chase.x - (c.leash ?? 13)) * 1.5) * DT;
-    if (gap < 0.2) this._die('hush');
+    if (gap < 0.2 && !this.resting) this._die('hush');         // it goes by whoever is away
   }
 
   /** Each note won back from a boss stays won. The fight picks up from there. */

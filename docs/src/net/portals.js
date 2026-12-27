@@ -63,6 +63,7 @@ class Friend {
     this.coat = 0; this.place = ''; this.beat = null;
     this.going = null;                  // the level they have set off for, and when
     this.round = 0;                     // how often this level has been started over together
+    this.resting = false;               // they have a menu open, or are looking at something else
     this.end = null;                    // when they were at the way out with everybody else, by their clock
   }
 
@@ -70,7 +71,7 @@ class Friend {
   hear(m, now) {
     const { place, round } = this;
     this.at = now;
-    this.coat = m.c; this.place = m.l; this.round = m.o || 0;
+    this.coat = m.c; this.place = m.l; this.round = m.o || 0; this.resting = m.p === 1;
     this.party = m.z; this.solved = m.u; this.latched = m.q; this.boss = m.b; this.view = m.w || null; this.hush = m.h === undefined ? null : m.h / 10; this.news = true;
     // The quickest message so far says how far apart the clocks are. Creep, in case they part.
     this.drift = Math.min(this.drift + 0.5, now - m.t);
@@ -130,7 +131,7 @@ class Friend {
 function readable(m, coats) {
   // A boss is eleven numbers, or not there.
   const boss = m.w === undefined || (Array.isArray(m.w) && m.w.length === 11 && m.w.every((v) => whole(v, -60000, 60000)));
-  return boss && (m.o === undefined || whole(m.o, 0, ROUNDS)) && (m.h === undefined || whole(m.h, -1000, 7000)) && HEX16.test(m.l) && whole(m.c, 0, coats - 1) && whole(m.n, 0, 65535) && whole(m.z, 1, MOST) && whole(m.u, 0, 255) && whole(m.q, 0, 65535) && whole(m.b, 0, 9) && whole(m.i, -1, 60000) && whole(m.d, 0, 3) && whole(m.k, 0, 1e8) && Number.isFinite(m.t) && Math.abs(m.t) < 1e13
+  return boss && (m.o === undefined || whole(m.o, 0, ROUNDS)) && (m.p === undefined || m.p === 1) && (m.h === undefined || whole(m.h, -1000, 7000)) && HEX16.test(m.l) && whole(m.c, 0, coats - 1) && whole(m.n, 0, 65535) && whole(m.z, 1, MOST) && whole(m.u, 0, 255) && whole(m.q, 0, 65535) && whole(m.b, 0, 9) && whole(m.i, -1, 60000) && whole(m.d, 0, 3) && whole(m.k, 0, 1e8) && Number.isFinite(m.t) && Math.abs(m.t) < 1e13
     && Array.isArray(m.s) && m.s.length > 0 && m.s.length <= 8
     && m.s.every((s) => Array.isArray(s) && s.length === 4 && whole(s[0], -100 * Q, 700 * Q) && whole(s[1], -60 * Q, 120 * Q) && whole(s[2], 0, 255) && whole(s[3], -1, 200));
 }
@@ -152,6 +153,7 @@ export class Portals {
     this.friends = new Map();
     this.found = new Map();             // room -> { room, from, coat, at, first }
     this.told = -Infinity; this.owed = Infinity; this.asked = -Infinity;
+    this.met = -Infinity;               // when somebody last turned up
     this.entered = -Infinity; this.anew = -Infinity; this.told4 = new Map();
     this.pack = []; this.sent = -Infinity; this.last = null; this.due = 0;
   }
@@ -321,6 +323,7 @@ export class Portals {
     const fresh = new Friend(from);
     fresh.hear(m, now);
     this.friends.set(from, fresh);
+    this.met = now;
     this.last = null;                                    // say where we are, even if we have not moved
     this.sent = -Infinity;
     this.on.join?.(fresh);
@@ -342,6 +345,7 @@ export class Portals {
     if (this.portal && (now >= this.owed || now - this.told > TELL)) this._tell();
     if (changed) this.on.change?.();
     if (!this.room || !me || !this.place) return;
+    if (!!me.resting !== !!this.me?.resting) this.last = null;      // they should know at once
     this.me = me;
     if (now < this.due) return;
     // Steps of our own clock, however uneven the frames are.
@@ -358,16 +362,15 @@ export class Portals {
     if (!this.pack.length || !this.room || !this.me) { this.pack = []; return; }
     const { me } = this;
     this.office.say(this._word('room', this.room), {
-      v: 1, a: 'is', l: this.place, ...(this.round ? { o: this.round } : {}), i: me.where, c: this.coat, n: me.notes & 65535, d: me.doors & 3, z: me.party, u: me.solved, q: me.latched, b: me.boss, ...(me.view ? { w: me.view } : {}), ...(me.hush === null || me.hush === undefined ? {} : { h: Math.round(me.hush * 10) }), k: me.tick, t: Math.round(this.end), s: this.pack,
+      v: 1, a: 'is', l: this.place, ...(this.round ? { o: this.round } : {}), ...(me.resting ? { p: 1 } : {}), i: me.where, c: this.coat, n: me.notes & 65535, d: me.doors & 3, z: me.party, u: me.solved, q: me.latched, b: me.boss, ...(me.view ? { w: me.view } : {}), ...(me.hush === null || me.hush === undefined ? {} : { h: Math.round(me.hush * 10) }), k: me.tick, t: Math.round(this.end), s: this.pack,
     });
     this.sent = this.now();
     this.pack = [];
   }
 
-  /** What the level's clock says for whoever is already running, or null. */
+  /** What the level's clock says for whoever is already running, or null. Nobody's runs fast, so the one furthest on is right. */
   clock() {
-    const now = this.now();
-    for (const f of this.here()) if (f.beat) return Math.round(f.beat.tick + ((now - f.beat.at + 120) * 120) / 1000);
-    return null;
+    const now = this.now(), all = this.here().filter((f) => f.beat).map((f) => Math.round(f.beat.tick + ((now - f.beat.at + 120) * 120) / 1000));
+    return all.length ? Math.max(...all) : null;
   }
 }
