@@ -153,6 +153,9 @@ and no list of rooms: the level you are in is the room.
 - **A link brings a friend straight to you**, into a room with no portal, so nobody
   else can see it. The page it opens has a picture of its own for whatever app you
   send it in, and the room's name comes after the `#`, where only the game reads it.
+- **Three talismans in the whole game**, in 2-4, 4-3 and 6-3. Whoever puts one on sees
+  a way across that nobody else can, and can do nothing but stare and point. The
+  blocks are solid for everybody; only the drawing differs, so all games agree.
 - **Eight pictures**, never words. The level's rooms need "wait" and "go", in any
   language.
 - **A menu stops nobody else.** The world goes on behind it, nothing can hurt whoever

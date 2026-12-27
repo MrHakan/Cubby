@@ -242,6 +242,16 @@ body.touch #clipcard kbd { display: none; }
 #emotes-all button { width: 3.3em; height: 3.3em; background: rgb(255 255 255 / 0.12); }
 #emotes-all kbd { position: absolute; right: -0.2em; bottom: -0.3em; font-size: 0.62em; }
 body.touch #emotes-all kbd { display: none; }
+/* Whoever wears a talisman has to see the way ahead, so the pictures lie along the bottom. */
+.staring #emotes-open { display: none; }
+.staring #emotes-all { position: fixed; left: 50%; bottom: max(1em, env(safe-area-inset-bottom)); translate: -50% 0; grid-template-columns: repeat(8, auto); }
+/* There is nowhere to go, so of the big buttons only the one that takes it off again is left. */
+.staring #touch .pad:not(.shift) { display: none; }
+.staring #touch .pad.shift { right: max(1em, env(safe-area-inset-right)); }
+@media (max-width: 640px) {
+  .staring #emotes-all { left: max(0.9em, env(safe-area-inset-left)); translate: 0 0; grid-template-columns: repeat(4, auto); }
+  .staring #emotes-all button { width: 2.9em; height: 2.9em; }
+}
 
 #toast { position: fixed; left: 50%; bottom: max(1.6em, env(safe-area-inset-bottom)); translate: -50% 0; z-index: 5; max-width: 90vw; padding: 0.7em 1.2em 0.75em; border-radius: 0.6em; background: var(--face); color: var(--ink); font-weight: 700; box-shadow: 0 0.3em 0 var(--lip), 0 0.8em 1.6em rgb(26 20 48 / 0.35); pointer-events: none; animation: toast 260ms cubic-bezier(.2, 1.4, .4, 1); }
 @keyframes toast { from { opacity: 0; transform: translateY(1em); } }
