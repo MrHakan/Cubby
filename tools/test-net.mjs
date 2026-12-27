@@ -207,6 +207,8 @@ const here = (p) => p.net.here().length, SPOT = { x: 33.5, y: 4, party: 1 };
       const m = JSON.parse(JSON.stringify({ ...good, [key]: v }) || '{}');
       a.net.hear(w, `z${key}${Math.random()}`, m);
       a.net.hear(w, 'y', { v: 1, a: 'open', r: v, c: v });
+      for (const who of ['y', [...a.net.friends.keys()][0]]) for (const m of [{ l: v, n: v }, { l: A, n: v }, { l: v, n: 1 }]) a.net.hear(w, who, { v: 1, a: 'go', ...m });
+      a.net.coming(); a.net.elsewhere();
       for (const at of ['x', 'y', 'z']) a.net.hear(a.words[0], `w${Math.random()}`, { v: 1, a: 'open', r: hash(`${Math.random()}`), c: 1, x: 100, y: 100, z: 1, [at]: v });
       run(20);
       for (const f of a.net.friends.values()) { const p = f.pose(a.net.now(), () => null); check('poses are numbers', Number.isFinite(p.x + p.y + p.vx + p.vy)); f.has(a.net.now()); }

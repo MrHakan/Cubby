@@ -1216,6 +1216,9 @@ export class Stage {
     }
   }
 
+  /** A level as it was a moment ago, colours and all. */
+  rewind(world) { this.restart(world); this._repaint(world); this.arrive(world); }
+
   /** We have just come out somewhere else: beside the others. */
   land(world, far) {
     if (far) { const { min } = this.cam; this._settle(world); this.cam.min = min; }

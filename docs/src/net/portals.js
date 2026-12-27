@@ -20,6 +20,7 @@ const STEP = 40;                        // ms between two poses
 const PACK = 160;                       // ms of poses in one message
 const IDLE = 1200;                      // how often somebody standing still says so
 const GONE = 7000;                      // unheard from for this long is gone
+const MEET = 4000;                      // how long after setting off somebody may still cross our path
 const LAG = 270;                        // how far behind the others are drawn
 
 const HEX16 = /^[0-9a-f]{16}$/;
@@ -59,6 +60,7 @@ class Friend {
     this.drift = Infinity;              // our clock less theirs, at its quickest
     this.at = 0;
     this.coat = 0; this.place = ''; this.beat = null;
+    this.going = null;                  // the level they have set off for, and when
   }
 
   /** @param {object} m a message that has been checked @param {number} now */
@@ -141,6 +143,7 @@ export class Portals {
     this.place = null;                  // the level we are in
     this.room = null;                   // the room we are in
     this.portal = null;                 // ours, if it is open: { place }
+    this.going = null;                  // the last time we set off after a friend: { from, place, n, at }
     this.coat = 0;
     this.friends = new Map();
     this.found = new Map();             // room -> { room, from, coat, at, first }
@@ -184,7 +187,26 @@ export class Portals {
   /** The people here with us, in the same level. */
   here() { return [...this.friends.values()].filter((f) => f.place === this.place); }
   /** And those who have been in another one for a while, if it is one we could go to. */
-  elsewhere() { const now = this.now(); return [...this.friends.values()].filter((f) => f.place !== this.place && f.where >= 0 && now - f.since > 2500); }
+  elsewhere() { const now = this.now(), coming = this.coming(); return [...this.friends.values()].filter((f) => f.place !== this.place && f.where >= 0 && now - f.since > 2500 && !coming.includes(f)); }
+  /** Those on their way to this one. */
+  coming() { const now = this.now(); return [...this.friends.values()].filter((f) => f.going?.place === this.place && f.place !== this.place && now - f.going.at < MEET); }
+
+  /** We are off to a friend's level. Saying so first keeps two people from passing each other on the way. */
+  go(place) {
+    this.going = { from: this.place, place, n: 1 + this.here().length, at: this.now() };
+    this.office.say(this._word('room', this.room), { v: 1, a: 'go', l: place, n: this.going.n });
+  }
+
+  /**
+   * Whoever has set off for the level we set off from, if it is for them to go and
+   * for us to stay. Those with more company stay; if that is the same, the later
+   * name does. Both sides go by what was said, so they always agree.
+   */
+  get crossing() {
+    const me = this.going, now = this.now();
+    if (!me || now - me.at > MEET) return null;
+    return [...this.friends.values()].find((f) => f.going?.place === me.from && now - f.going.at < MEET && (f.going.n - me.n || (f.id < this.office.me ? -1 : 1)) < 0) || null;
+  }
 
   /** @param {{x:number, y:number, party:number}} spot where it stands, and in which layout of the level */
   open(spot) {
@@ -224,6 +246,7 @@ export class Portals {
   _enter(room) {
     this.room = room;
     this.friends.clear();
+    this.going = null;
     this.pack = []; this.last = null; this.sent = -Infinity;
     this._listen();
   }
@@ -256,6 +279,7 @@ export class Portals {
     if (!this.room || word !== this._word('room', this.room)) return;
     const f = this.friends.get(from);
     if (m.a === 'bye') { if (f) this._part(f); return; }
+    if (m.a === 'go') { if (f && typeof m.l === 'string' && HEX16.test(m.l) && whole(m.n, 1, MOST)) { f.going = { place: m.l, n: m.n, at: now }; this.on.change?.(); } return; }
     if (m.a !== 'is' || !readable(m, this.coats)) return;
     if (f) { f.hear(m, now); return; }
     if (this.full) return;

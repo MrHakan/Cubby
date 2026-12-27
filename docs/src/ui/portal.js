@@ -14,11 +14,12 @@ import { locate, partyOf } from '../levels/party.js';
 const LINGER = 40000;                    // how long the post office stays open with nobody in a level
 
 export class PortalDesk {
-  /** @param {(open: () => void) => void} o.enter cover the screen, do this, and uncover it */
+  /** @param {(open: () => void) => boolean} o.enter cover the screen, do this, and uncover it. False if it is busy */
   constructor({ game, save, stage, audio, toast, enter, relays }) {
     Object.assign(this, { game, save, stage, audio, toast, enter, relays });
     this.spots = new Map();               // where in our layout each portal stands, and how much room it has
     this.ways = new Map();                // levels a friend has gone to, and how we get there
+    this.home = null;                     // where we were when we last went after somebody
     this.away = 0;
     this.said = '';
     game.doors = () => this.doors();
@@ -64,6 +65,7 @@ export class PortalDesk {
     this.net.coat = Math.max(0, COATS.findIndex((c) => c.id === this.save.coat));
     this.away = this.net.place ? 0 : this.away + dt * 1000;
     if (this.away > LINGER) { this.away = 0; this.close(); return; }
+    if (this.net.going && this.net.place === this.net.going.place) this._back();
     this.sign();
   }
 
@@ -97,8 +99,8 @@ export class PortalDesk {
   }
 
   /** How to get to the level a friend is in. Null if it is none of ours. */
-  _way(f) {
-    const i = f.where, day = i - 1000;
+  _way({ where: i, place }) {
+    const day = i - 1000;
     if (i < 0) return null;
     if (!this.ways.has(i)) {
       let way = null;
@@ -108,7 +110,7 @@ export class PortalDesk {
       this.ways.set(i, way);
     }
     const way = this.ways.get(i);
-    return way.place === f.place ? way : null;            // theirs may be from another version of the game
+    return way.place === place ? way : null;            // theirs may be from another version of the game
   }
 
   /** A friend who has gone on to another level. */
@@ -118,19 +120,36 @@ export class PortalDesk {
   follow() {
     const { game } = this, f = this.gone, way = f && this._way(f);
     if (!way) return;
-    this.enter(() => {
+    const home = { where: game.where, place: this.net.place, world: game.world };
+    const off = this.enter(() => {
+      // They set off for us at the same moment, and it is for them to come.
+      if (this.net?.crossing) { this.net.going = null; return; }
       game.run = null;
       way.go();
       // They may have gone on in the meantime.
       if (this.net?.friends.get(f.id) === f && f.place === this.net.place) game.land(f.footings(), f);
     });
+    if (!off) return;
+    this.home = home;
+    this.net.go(f.place);
+  }
+
+  /** We heard too late that they were coming to us: go back, to where we left off. */
+  _back() {
+    const { game, home } = this, way = this.net.crossing && this._way(home);
+    if (!way || game.mode !== 'play') return;
+    const off = this.enter(() => {
+      way.go();
+      game.again(home.world);
+    });
+    if (off) this.net.going = null;
   }
 
   /** What pressing the button would do. */
   get offer() {
     const { net, game } = this;
     if (!net || !this.up || game.mode !== 'play' || game.kind === 'made') return null;
-    if (net.friends.size) return this.gone ? 'follow' : game.holding || 'together';
+    if (net.friends.size) return this.gone ? 'follow' : net.coming().length ? 'coming' : game.holding || 'together';
     if (!net.portal && net.portals.length && !game.world.s.won) return 'through';
     if (net.portal) return 'waiting';
     return game.canOpen ? 'open' : null;
@@ -153,7 +172,7 @@ export class PortalDesk {
     const b = $('#portal'), what = this.offer;
     b.hidden = !what;
     if (!what) { this.said = ''; return; }
-    const friends = [...this.net.friends.values()], idle = what === 'together' || what === 'here' || what === 'there';
+    const friends = [...this.net.friends.values()], idle = ['together', 'here', 'there', 'coming'].includes(what);
     const now = [what, document.documentElement.lang, ...friends.map((f) => `${f.id}${f.coat}${f.place === this.net.place}`)].join();
     if (now === this.said) return;
     // Something new to do makes a sound, so you look up.
@@ -172,6 +191,7 @@ export class PortalDesk {
       through: () => t('Go through the portal'),
       follow: () => t('Go to your friend, in another level'),
       here: () => t(friends.length === 1 ? 'Waiting for your friend' : 'Waiting for the others'),
+      coming: () => t(friends.length === 1 ? 'Your friend is on the way to you' : 'Somebody is on the way to you'),
       there: () => t('They are waiting for you at the end'),
       together: () => t(friends.length === 1 ? 'You are not alone' : 'There are {n} of you', { n: friends.length + 1 }),
     }[what]();

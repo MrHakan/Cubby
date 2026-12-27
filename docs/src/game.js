@@ -283,6 +283,17 @@ export class Game {
     this.stage.land(w, Math.abs(s.x - was.x) + Math.abs(s.y - was.y) > 12);
   }
 
+  /** Back in a level we had only just left, as if we never had. */
+  again(old) {
+    const w = this.world, from = old.level === w.level ? old : transplant(old, w.level).world;
+    w.load(from.save());
+    w.footing = { ...from.footing };
+    w.shield = 2.6;
+    this.prev = { x: w.s.x, y: w.s.y };
+    this._withCompany();
+    this.stage.rewind(w);
+  }
+
   /**
    * Nobody goes on alone: the way out stays shut until everybody in the level is
    * there. `holding` says who is waiting for whom: us for them ('here'), or them for us ('there').
