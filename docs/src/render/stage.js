@@ -485,6 +485,11 @@ export class Stage {
         case 'bossland': this.shake(0.55); this.puff(e.x, e.y, 34, 1, 0, 9); break;
         case 'bossdash': this.shake(0.2); this.puff(e.x, e.y, 14, 1, 0, 5); break;
         case 'bossbump': this.shake(0.5); this.burst(e.x, e.y, 12, 7, [KEY.idle, KEY.white]); break;
+        case 'bossstep': this.shake(0.16); this.puff(e.x, e.y, 9, 1, 0, 4); break;
+        case 'peck': this.shake(0.5); this.puff(e.x, e.y, 18, 1, 0, 6); this.burst(e.x, e.y + 0.2, 12, 7, [KEY.idle, KEY.white]); break;
+        case 'windup': this.ringOut(e.x, e.y, KEY.note, 8 + e.n * 3, 5 + e.n); this.shake(0.08 * e.n); break;
+        case 'topple': this.shake(0.35); this.burst(e.x, e.y + 2, 20, 7, [KEY.white, KEY.ink], { grav: 6 }); break;
+        case 'unstuck': this.shake(0.15); this.puff(e.x, e.y, 10, 1, 0, 4); this.burst(e.x, e.y + 1, 8, 5, [KEY.white], { grav: 4 }); break;
         case 'clank': this.cubby.kick(8); this.ringOut(e.x, e.y, KEY.flip, 10, 6); break;
         case 'bosshit':
           this.cur.cast.boss.flash = 1.2; this.cubby.kick(9); this.shake(0.7);
@@ -993,7 +998,7 @@ export class Stage {
       if (n.at && world.tick < n.at) {
         // On its way from the boss to the floor.
         const k = 1 - (n.at - world.tick) / 45;
-        n = { x: lerp(n.from, n.x, k), y: n.y + (L.boss.h - 1) * (1 - k) + Math.sin(k * Math.PI) * 2.6 };
+        n = { x: lerp(n.from, n.x, k), y: n.y + ((L.boss.low ?? L.boss.h) - 1) * (1 - k) + Math.sin(k * Math.PI) * 2.6 };
       }
       const yaw = Math.sin(t * 1.6 + i) * 0.75, y = n.y + Math.sin(t * 2.1 + i * 1.3) * 0.1;
       const c = Math.cos(yaw), q = Math.sin(yaw), k = 1 + pulse * 0.07;

@@ -38,6 +38,7 @@ export class Tether {
   update({ net, world: w, now, dt, out = false, fit }) {
     const s = w.s, L = w.level, me = net.office.me || '', row = out ? [] : Tether.row(net, me, now), i = row.findIndex((k) => !k.f), kept = new Set();
     w.ropes = [];
+    w.row = row.map((k) => k.id);
     w.refuge = this._refuge(w, row, now, fit);
     let lost = null;
     for (const k of [row[i - 1], row[i + 1]]) {

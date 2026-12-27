@@ -596,6 +596,11 @@ export const TR = {
   'Everybody at once, as far as it goes': 'Herkes aynı anda, ip yettiğince',
   'You know all of it now': 'Artık hepsini biliyorsunuz',
 
+  // --- leylek
+  'Long Legs': 'Uzun Bacak',
+  'Its beak gets stuck. Stretch the rope across its legs': 'Gagası saplanınca ipi bacaklarına gerin',
+  'Thank you. You see further from down here.': 'Sağ olun. Meğer aşağıdan daha uzak görünüyormuş.',
+
   // --- atölyede birlikte
   'Play it with a friend': 'Arkadaşınla oyna',
   'A rope for whoever plays it together': 'Birlikte oynayanlara ip',

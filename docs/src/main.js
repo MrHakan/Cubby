@@ -256,7 +256,7 @@ function fillRope() {
   ropeAt = game.roped && game.mode !== 'title' ? game.meta.nthRope : ropeAt ?? nextRope();
   $('#rope-tiles').replaceChildren(...ROPES.map((L, i) => {
     const can = save.ropeOpen(i, ROPES), rec = save.rope(L.id), b = BANDS[L.world];
-    const tile = el('button', { className: `tile${can ? ' open' : ''}${rec ? ' done' : ''}`, disabled: !can }, el('span', { className: 'name', textContent: can ? t(L.title) : '' }), el('span', { className: 'wrap' }, el('span', { className: 'cube' }, el('b', { textContent: i + 1 }))));
+    const tile = el('button', { className: `tile${can ? ' open' : ''}${rec ? ' done' : ''}${L.boss ? ' boss' : ''}`, disabled: !can }, el('span', { className: 'name', textContent: can ? t(L.title) : '' }), el('span', { className: 'wrap' }, el('span', { className: 'cube' }, L.boss ? el('span', { className: 'eyes' }) : el('b', { textContent: i + 1 }))));
     tile.style.setProperty('--top', b.top); tile.style.setProperty('--earth', b.earth);
     tile.setAttribute('aria-label', can ? `${i + 1} ${t(L.title)}` : t('{level}, locked', { level: i + 1 }));
     tile.onclick = () => {
@@ -448,7 +448,7 @@ function teamResult(id) {
 }
 
 /** What each thing that happens feels like: how hard, and for how long. */
-const FEEL = { die: [0.9, 180], slamland: [0.6, 90], bosshit: [1, 220], break: [0.8, 140], squash: [0.7, 90], toot: [0.7, 120], spring: [0.35, 60], leap: [0.4, 60], taut: [0.2, 40], solved: [0.5, 160], wear: [0.5, 300], mist: [0.4, 90], uncurse: [1, 600], pop: [0.35, 50], walljump: [0.15, 30], bell: [0.2, 60], note: [0.3, 90] };
+const FEEL = { die: [0.9, 180], slamland: [0.6, 90], bosshit: [1, 220], peck: [0.45, 90], topple: [0.6, 260], bossland: [0.7, 160], break: [0.8, 140], squash: [0.7, 90], toot: [0.7, 120], spring: [0.35, 60], leap: [0.4, 60], taut: [0.2, 40], solved: [0.5, 160], wear: [0.5, 300], mist: [0.4, 90], uncurse: [1, 600], pop: [0.35, 50], walljump: [0.15, 30], bell: [0.2, 60], note: [0.3, 90] };
 game.on.events = (events, world) => {
   book.events(events, world);
   for (const e of events) {

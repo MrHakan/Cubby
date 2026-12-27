@@ -11,6 +11,7 @@
  *   rise, hunt t, plunge     up, follow you about, and down
  *   wait t        nothing, for a moment
  *   rest t        worn out: come down on its head, big, and it gives up a note
+ *   stalk n, peck t       only the stork's: see stork.js
  *
  * Everything is announced before it happens, and nothing is random. Like the
  * rest of the simulation this only does arithmetic, so the solver can fight it.
@@ -21,6 +22,7 @@
  * one player's is right (see `follow`).
  */
 import { DT } from './world.js';
+import { headOf, stepStork, touchStork } from './stork.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -67,6 +69,8 @@ export function stepBoss(world) {
   const lo = (spec.range ? spec.range[0] : world.level.entry.len + 1.5) + spec.hw, hi = (spec.range ? spec.range[1] : world.w - 0.6) - spec.hw;
   // Alone, that is you. Otherwise everybody has a turn.
   let goal = s.x;
+  // The one on the rope is nothing for one alone. It nods off again.
+  if (spec.legs && world.row.length === 1 && b.mode !== 'sleep' && b.reel <= 0) { Object.assign(b, { mode: 'sleep', i: -1, t: 0, stage: 0, open: false }); }
   if (world.crowd.length) { const all = prey(world); goal = all[(b.hits + Math.max(0, b.i)) % all.length].x; }
   b.t += DT;
 
@@ -89,6 +93,7 @@ export function stepBoss(world) {
 
   switch (b.mode) {
     case 'sleep':
+      if (spec.legs && world.row.length < 2) break;
       if (Math.abs(s.x - b.x) < 11 || world.crowd.some((c) => Math.abs(c.x - b.x) < 11)) { b.mode = 'roar'; b.t = 0; look(); world.emit('roar', { x: b.x, y: b.y }); }
       break;
     case 'roar':
@@ -154,6 +159,11 @@ export function stepBoss(world) {
       b.y -= 25 * DT;
       if (b.y <= floor) { land(); next(world, b); }
       break;
+    case 'stalk':
+    case 'peck':
+    case 'down':
+      stepStork(world, b, goal, lo, hi, next);
+      break;
     case 'rest':
     case 'wait':
     default:
@@ -170,7 +180,8 @@ function hurt(world) {
   b.hits++;
   b.reel = 1.25;
   b.open = false;
-  world.emit('bosshit', { x: b.x, y: b.y + spec.h, hits: b.hits, of: spec.hits });
+  const head = spec.legs && headOf(b);
+  world.emit('bosshit', { x: head ? head.x : b.x, y: head ? head.top : b.y + spec.h, hits: b.hits, of: spec.hits });
 }
 
 /** Somebody else has got further with theirs, so ours feels it too. */
@@ -181,7 +192,8 @@ export function catchUp(world, hits) {
   hurt(world);
 }
 
-const MODES = ['sleep', 'roar', 'leap', 'dash', 'spit', 'rain', 'rise', 'hunt', 'plunge', 'wait', 'rest', 'free'];
+const MODES = ['sleep', 'roar', 'leap', 'dash', 'spit', 'rain', 'rise', 'hunt', 'plunge', 'wait', 'rest', 'free', 'stalk', 'peck', 'down'];
+const FREE = MODES.indexOf('free');
 const Q = 50;
 
 /** The whole of a boss in a few small numbers, for the others to go by. */
@@ -190,8 +202,11 @@ export function bossView(b) {
   return [MODES.indexOf(b.mode), b.i, Math.round(b.t * 1000), b.stage, q(b.x), q(b.y), b.face, q(b.from), q(b.to), Math.round(b.reel * 1000), b.hits];
 }
 
+/** Is it lying on the ground, over there? */
+export const fallen = (v) => MODES[v[0]] === 'down';
+
 /** Has it been woken, over there? */
-export const awake = (v) => v[0] > 0 && v[0] < MODES.length - 1;
+export const awake = (v) => v[0] > 0 && v[0] !== FREE && v[0] < MODES.length;
 
 /**
  * Go by somebody else's boss, `ahead` seconds after they saw it like that. If ours
@@ -202,14 +217,20 @@ export function follow(world, v, ahead) {
   if (!b || b.mode === 'free' || s.won || !awake(v) || v[10] !== b.hits) return false;
   const [mode, i, t, stage, x, y, face, from, to, reel] = v, list = moves(spec, b), name = MODES[mode];
   // It comes from a stranger: only a move it has, somewhere it could be.
-  if (!Number.isInteger(i) || i < -1 || i >= list.length || (name !== 'roar' && list[i]?.[0] !== name)) return false;
+  if (!Number.isInteger(i) || i < -1 || i >= list.length || (name !== 'roar' && list[i]?.[0] !== (name === 'down' ? 'peck' : name))) return false;
+  // A hit is felt once, by everybody, and ours has been. Word from somebody still in the middle of it, or
+  // so near the end of it that nothing is left when written down, would only have us feel it again.
+  if (reel > 0 ? b.reel <= 0 : b.reel > 0 && name === b.mode && i === b.i) return false;
+  if (b.hits >= spec.hits) return false;
+  // Once it has fallen anywhere, it has fallen: word that it still stands is old.
+  if (b.mode === 'down' && name === 'peck' && i === b.i) return false;
   const within = (n, lo, hi) => clamp(n, lo, hi), left = world.level.entry.len, right = world.w;
   const mine = { ...b }, { shots, dead } = s, { silent } = world;
-  Object.assign(b, { mode: name, arg: name === 'roar' ? 0 : list[i][1] ?? 1, i, t: within(t / 1000, 0, 12), stage: within(stage, 0, 2), face: face < 0 ? -1 : 1, open: name === 'rest' && reel <= 0,
+  Object.assign(b, { mode: name, arg: name === 'roar' ? 0 : list[i][1] ?? 1, i, t: within(t / 1000, 0, 12), stage: within(stage, 0, 2), face: face < 0 ? -1 : 1, open: (name === 'rest' || (name === 'down' && stage === 1)) && reel <= 0,
     x: within(x / Q, left, right), y: within(y / Q, spec.y, spec.y + 12), reel: within(reel / 1000, 0, 1.25),
     // For a dash these are how many lengths are left, and which way. Otherwise they are places.
     from: name === 'dash' ? within(from / Q, 0, 5) : name === 'rise' ? within(from / Q, spec.y, spec.y + 12) : within(from / Q, left, right),
-    to: name === 'dash' ? (to < 0 ? -1 : 1) : within(to / Q, left, right) });
+    to: name === 'dash' ? (to < 0 ? -1 : 1) : name === 'peck' || name === 'down' ? within(to / Q, 0, 1) : within(to / Q, left, right) });
   // Whatever it did in the meantime has been done; it is not thrown at us twice.
   s.shots = []; world.silent = true;
   for (let k = Math.round(ahead / DT); k > 0; k--) stepBoss(world);
@@ -223,6 +244,14 @@ export function follow(world, v, ahead) {
 export function touchBoss(world, body) {
   const s = world.s, b = s.boss, spec = world.level.boss;
   if (b.mode === 'free' || b.reel > 0) return false;
+  if (spec.legs) {
+    const what = touchStork(world, body);
+    if (what === 'hurt') return true;
+    if (!what) return false;
+    if (what === 'hit') { hurt(world); s.vy = 17 * s.g; } else { s.vy = (s.big ? 14.5 : 12) * s.g; world.emit('clank', { x: s.x, y: s.y - body.hh }); }
+    s.slam = false; s.charge = true; s.cut = false; s.ground = false;
+    return false;
+  }
   if (Math.abs(s.x - b.x) > body.hw + spec.hw - 0.2) return false;
   const feet = s.y - body.hh, top = b.y + spec.h;
   if (feet > top || s.y + body.hh < b.y + 0.1) return false;

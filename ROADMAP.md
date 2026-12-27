@@ -191,6 +191,17 @@ It borrows its plumbing from the netplay on
 relays, and no server of our own. It leaves out the direct connections, because
 those would show strangers your network address.
 
+### The stork
+
+- **The rope is the weapon.** Nobody can reach its head while it stands. It has to stab
+  at somebody and get stuck, and then the others pull a rope tight across its legs.
+- **Nobody has to be in time with anybody.** Pulling is something you go on doing, so half
+  a second of delay costs half a second. Every game counts for itself how far the rope is
+  wound, from who is tied to whom and where they are. Whoever sees it fall first is right.
+- **With more people there are more ropes.** They wind faster if everybody is on the other
+  side of it from whoever they are tied to: left, right, left, right.
+- It moves in steps and shows where it will stab, long enough beforehand to get away.
+
 ### Made levels, together
 
 A level from the workshop is in nobody else's game, so an invitation to one takes the

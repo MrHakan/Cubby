@@ -7,6 +7,7 @@ import { guarded } from '../sim/boss.js';
 import { T } from '../sim/level.js';
 import { FRIENDS, FREED } from '../levels/friends.js';
 import { drawCreature, drawGiant, drawSpitter, BOSS_SCALE } from './creatures.js';
+import { drawStork, storkAtRest } from './stork.js';
 import { KEY } from './themes.js';
 import { rgb, rng, clamp, damp, lerp, smooth, scalec } from './math.js';
 
@@ -69,7 +70,8 @@ export class Cast {
     this.boss = level.boss ? { healed: 0, sq: 0, sqV: 0, yaw: -0.5, lean: 0, eyes: 0, mouth: 0, flash: 0, step: 0, flap: 0, tuck: 0, vy: 0, was: 0, freed: 0 } : null;
     if (this.boss) {
       const kind = level.boss.kind;
-      this.boss.label = this.say('', FREED[kind], () => this.boss.freed > 0.9 && this.boss.freed < 7, this.boss, level.boss.h + 1.5);
+      if (level.boss.legs) Object.assign(this.boss, storkAtRest());
+      this.boss.label = this.say('', FREED[kind], () => this.boss.freed > 0.9 && this.boss.freed < 7, this.boss, level.boss.legs ? 5.7 : level.boss.h + 1.5);
     }
     this.giants = place.world.movers.map(() => ({ d: 1, walk: 0 }));
   }
@@ -186,7 +188,20 @@ export class Cast {
     }
   }
 
+  /** The one with the long legs has a drawing of its own. */
+  _stork(B, dt, t, beat) {
+    const g = this.boss, { world, level } = this.place, b = world.s.boss, free = b.mode === 'free', coat = this.stage.cubby.coat;
+    g.freed = free ? g.freed + dt : 0; g.x = b.x; g.y = b.y;
+    const { head, felled } = drawStork(B, g, { b, floor: b.y, dt, t, beat, free, healed: free ? 1.01 : (b.hits / level.boss.hits) * 0.8, spike: this.place.spike, ropes: [KEY.paper, coat.small] });
+    if (felled) {
+      for (let k = 0; k < 4; k++) { const a = t * 4 + k * 1.571; B.box(head.x + Math.cos(a) * 0.9, head.top + 0.4 + Math.sin(a * 2) * 0.08, Math.sin(a) * 0.7, 0.11, 0.11, 0.05, KEY.note, { rot: a, glow: 1.1, bevel: 0.03 }); }
+      this.stage.arrow(head.x, head.top + 1.4 + Math.abs(Math.sin(t * 5)) * 0.35);
+    }
+    if (!free) this.stage._light(b.x, b.y + (b.mode === 'down' ? 1 : 4), 2.6, 5.5, [0.35, 0.16, 0.8]);
+  }
+
   _boss(B, dt, t, beat) {
+    if (this.place.level.boss.legs) { this._stork(B, dt, t, beat); return; }
     const g = this.boss, { world } = this.place, b = world.s.boss, spec = this.place.level.boss;
     const kind = spec.kind, S = BOSS_SCALE[kind], m = b.mode, free = m === 'free';
     g.healed = damp(g.healed, free ? 1.01 : (b.hits / spec.hits) * 0.86, 5, dt);
