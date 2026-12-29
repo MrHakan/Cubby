@@ -14,7 +14,7 @@ import { KNOT_AT, getKnot } from './levels/knot.js';
 import { dateOf, dayOf, getDaily } from './levels/daily.js';
 import { MADE_AT, posted, unpack } from './levels/workshop.js';
 import { Scrapbook } from './core/stickers.js';
-import { $, el, hand, home, ICON } from './ui/dom.js';
+import { $, el, guest, hand, here, home, ICON } from './ui/dom.js';
 import { bars, cubs, glyph, outline, sign } from './ui/icons.js';
 import { Clips, handFile } from './core/clip.js';
 import { HOUSE, address, facts, formFor, listen, titleFor } from './ui/report.js';
@@ -1162,7 +1162,7 @@ async function follow() {
   const link = location.hash;
   if (!link) return;
   // What was after the question mark stays: it may say which relay to use, and an invitation has to pass that on.
-  try { history.replaceState(null, '', home() + location.search); } catch { /* some frames won't allow it */ }
+  try { history.replaceState(null, '', here() + location.search); } catch { /* some frames won't allow it */ }
   if (link === '#daily') { ACTIONS.today(); return; }
   if (link === '#knot') { const tell = () => { if (game.mode !== 'title') game.title(save.cleared > 0); ropeAt = -1; doors.use('rope'); show('rope'); }; if (game.mode !== 'title') wipe(tell); else tell(); return; }
   if (/^#(join|back)=/.test(link)) { ring(portals.read(link)); return; }
@@ -1190,4 +1190,4 @@ if (!new URLSearchParams(location.search).has('manual')) game.start();
 window.cubby = { gallery, clips, game, stage, renderer, input, audio, save, show, LEVELS, workshop, band, camera, book, portals, doors };
 
 // Keep a copy for when there is no connection.
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !guest) navigator.serviceWorker.register('sw.js').catch(() => {});

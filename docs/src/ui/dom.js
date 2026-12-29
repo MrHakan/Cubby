@@ -1,4 +1,6 @@
 /** Small helpers shared by every screen. */
+import { SITE } from '../core/site.js';
+
 export const $ = (q) => document.querySelector(q);
 export const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
@@ -32,5 +34,9 @@ export async function copy(all) {
   return ok ? 'copied' : 'no';
 }
 
-/** Where this game lives, without whatever follows the #. */
-export const home = () => location.href.split(/[?#]/)[0];
+/** Inside somebody else's page, or on a games site that hands out copies: nobody could follow an address from in there. */
+export const guest = (() => { try { return window.top !== window.self || /(^|\.)(itch\.(zone|io)|hwcdn\.net)$/.test(location.hostname); } catch { return true; } })();
+/** The address of this very page, without whatever follows the #. */
+export const here = () => location.href.split(/[?#]/)[0];
+/** What links are made of: where the game can be found from anywhere. */
+export const home = () => (guest ? SITE : here());

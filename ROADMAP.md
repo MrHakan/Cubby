@@ -249,6 +249,13 @@ together: then the level stays exactly as it was drawn, and the rope is the comp
 - The text of a sign is part of what a level is called among players. So the signs in the
   levels are as they were, and only how they are drawn has changed.
 
+### In somebody else's page
+
+Sites like itch.io play a copy of the game inside a page of their own. An address from in
+there leads nowhere, so whatever the game hands out, invitations, levels, dares and
+progress, is a link to its own address, and the gallery is read from there, too. A friend
+who follows one meets us from outside: portals never cared where the game was opened.
+
 ### On a phone
 
 None of us has measured it on many phones, so this goes by what can be known without one.

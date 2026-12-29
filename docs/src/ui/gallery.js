@@ -5,11 +5,12 @@ import { WORLDS } from '../levels/index.js';
 import { HIGH, build, forTwo, pack, posted } from '../levels/workshop.js';
 import { HEAVIEST, LONGEST_CODE, SITE, admit, look, readGallery, tidy } from '../levels/gallery.js';
 import { HOUSE, LONGEST } from './report.js';
-import { $, copy, el } from './dom.js';
+import { $, copy, el, guest } from './dom.js';
 import { drawLevel } from './draw.js';
 import { glyph } from './icons.js';
 
-const FILE = 'gallery.json';
+// A copy of the game somewhere else would only have the gallery of the day it was made.
+const FILE = guest ? `${SITE}gallery.json` : 'gallery.json';
 // A drawer of its own. The offline copy of the game is thrown away with every new version, and this is no part of it.
 const KEPT = 'cubby.gallery';
 const WIDE = 480, TALL = 240;

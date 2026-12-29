@@ -11,6 +11,13 @@ you walk out of one level and into the next.
 
 **▶ Play: https://mrhakan.github.io/Cubby/**
 
+| | |
+| --- | --- |
+| ![Cubby jumps, throws its shell away in mid-air and flies on to a note](media/shell.webp) | ![A friend steps out of a portal, and the level flies apart and builds itself again for two](media/friend.webp) |
+| Throw your shell away in mid-air, and fly. | Call a friend, and the level rebuilds itself for two. |
+| ![One Cubby on a perch holds two others who swing from its ropes](media/rope.webp) | ![Two Cubbys pull a rope tight across the legs of a stork, and over it goes](media/stork.webp) |
+| Tie yourselves together, and swing. | Trip up giants. |
+
 ![The six worlds: Morning Side, Rooftops, Windfall, Nightworks, The Hush, Encore](docs/assets/worlds.jpg)
 
 ## One button, two sizes
@@ -207,6 +214,7 @@ node tools/test-stork.mjs      # the boss at the end of the rope, fought on a ba
 node tools/test-rope.mjs        # the rope on a slow line, people coming and going, every level on it
 node tools/lint.mjs             # no floating thorns, no missing translations
 node tools/offline.mjs          # list the files for offline play; run after any change
+node tools/itch.mjs cubby.zip   # the game as a zip, for sites like itch.io
 ```
 
 The solver plays the real game, not a model of it, so a level that passes can be
