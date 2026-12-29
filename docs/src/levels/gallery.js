@@ -8,7 +8,7 @@
  */
 import { build, pack, problem, proven, readDraft, unseal } from './workshop.js';
 
-export const SITE = 'https://mrhakan.github.io/Cubby/';
+export { SITE } from '../core/site.js';
 export const MOST = 200;                      // levels in the gallery
 export const LONGEST_CODE = 12000;            // characters in one of them
 export const HEAVIEST = 900000;               // and in the whole file
